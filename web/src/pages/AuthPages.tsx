@@ -15,7 +15,7 @@ function AuthCard({ title, subtitle, children }: { title: string; subtitle?: str
       <aside className="auth-brand">
         <Link to="/" className="auth-home" aria-label="Rota-OC home"><Wordmark /></Link>
         <div className="auth-brand-copy">
-          <h2><span>Fair rotas.</span> <span>Fewer arguments.</span> <span>Done in minutes.</span></h2>
+          <h2><span>One click.</span> <span>One Rota.</span> <span>Zero Drama.</span></h2>
           <p>Automatic on-call rotas for dental officers.</p>
         </div>
         <span className="auth-brand-credit">Developed by Beseri-Tech</span>
