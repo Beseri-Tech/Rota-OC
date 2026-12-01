@@ -92,6 +92,9 @@ function useOnScreen<T extends HTMLElement>() {
   return [ref, on] as const
 }
 
+/** The tour video is served by the API from R2 (see /api/media/tour.mp4); not imported from ../api to keep this page's chunk small. */
+const TOUR_URL = `${(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')}/api/media/tour.mp4`
+
 /** The launch video in a native dialog: Escape or the close button ends it. */
 function TourButton() {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -107,7 +110,7 @@ function TourButton() {
       <dialog ref={dialog} className="lp-dialog" aria-label="Rota-OC tour video"
         onClose={() => video.current?.pause()} onClick={e => { if (e.target === dialog.current) close() }}>
         <button type="button" className="lp-dialog-close" onClick={close} aria-label="Close the tour"><IconX size={20} /></button>
-        <video ref={video} src="/media/rota-oc-tour.mp4" poster="/media/rota-oc-tour-poster.jpg" controls playsInline preload="none" />
+        <video ref={video} src={TOUR_URL} poster="/media/rota-oc-tour-poster.jpg" controls playsInline preload="none" />
       </dialog>
     </>
   )
@@ -427,7 +430,7 @@ export function LandingPage() {
       <footer className="closing lp-closing" aria-labelledby="close-h">
         <div className="wrap lp-wrap lp-closing-wrap">
           <div className="lp-close">
-            <h2 id="close-h" ref={closeRef} data-moment="liquid-type">Fair rotas, fewer arguments</h2>
+            <h2 id="close-h" ref={closeRef} data-moment="liquid-type">One click. One Rota. Zero Drama.</h2>
             <p>One admin plans the month in minutes, and every officer sees it the moment it is published.</p>
             <Link to={action.to} className="lp-btn lp-btn-lg lp-btn-inv">{action.label}</Link>
           </div>

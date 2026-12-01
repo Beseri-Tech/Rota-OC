@@ -12,6 +12,14 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.15.0', date: '2026-12-01', title: 'New tagline',
+    changes: [
+      { kind: 'improved', text: 'Rota-OC has a new tagline, One click. One Rota. Zero Drama., on the welcome page, the sign-in pages and the video tour.' },
+      { kind: 'improved', text: 'The video tour now walks through the rota in five numbered steps, with a brighter soundtrack.' },
+      { kind: 'improved', text: 'The video tour is now kept in the Rota-OC file storage instead of the app itself, so the site downloads faster and the tour plays in full quality.' },
+    ],
+  },
+  {
     version: '3.14.1', date: '2026-11-26', title: 'Help page brought up to date',
     changes: [
       { kind: 'improved', text: 'The Help page now covers the welcome page and side menu, scheduled rota opening with the countdown, the ETAP Claim page being greyed out until your profile is verified, and nightly database backups.' },

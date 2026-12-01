@@ -67,6 +67,7 @@ The API serves the web app itself, so this is optional. To host the web app on C
 2. On the server, set `WEB_ORIGIN=https://rota.example.com` and `APP_BASE_URL=https://rota.example.com` (email links point at the web app).
 3. In Cloudflare, create a Pages project with **Direct Upload**, named `oncall-rota`, and add the custom domain.
 4. In GitHub repo settings → Secrets and variables → Actions, add the secrets `CLOUDFLARE_API_TOKEN` (permission: Account → Cloudflare Pages → Edit) and `CLOUDFLARE_ACCOUNT_ID`. Optionally add the variables `VITE_API_URL` (the API address) and `CLOUDFLARE_PAGES_PROJECT`.
+5. The welcome page's video tour is `media/rota-oc-tour.mp4` in this repository. When it changes on `staging` or `master`, CI uploads it to both document buckets at `media/rota-oc-tour.mp4`, and the API sends browsers to a signed link (`/api/media/tour.mp4`). Add the secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` (an R2 API token with Object Read & Write on both buckets), `R2_BUCKET_NAME` (production's bucket) and `STAGING_R2_BUCKET_NAME` (staging's).
 
 Every push to `master` then deploys the web app to Pages after the tests pass.
 
