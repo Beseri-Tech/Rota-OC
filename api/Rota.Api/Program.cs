@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Rota.Api.Auth;
 using Rota.Api.Data;
 using Rota.Api.Endpoints;
+using Rota.Api.Storage;
 using Rota.Api.Services;
 using Rota.Core.Leave;
 
@@ -158,7 +159,7 @@ app.UseAuthorization();
 // A master works in one hospital at a time: until they pick one, only the pages that aren't about a hospital answer.
 string[] noFacilityNeeded =
 [
-    "/api/auth", "/api/health", "/api/facilities", "/api/notifications", "/api/feedback", "/api/documents",
+    "/api/auth", "/api/health", "/api/media", "/api/facilities", "/api/notifications", "/api/feedback", "/api/documents",
     "/api/admin/facilities", "/api/admin/states", "/api/admin/districts", "/api/admin/clinics", "/api/admin/accounts",
     "/api/admin/feedback", "/api/admin/audit", "/api/admin/settings", "/api/admin/reports",
 ];
@@ -174,6 +175,11 @@ app.Use(async (http, next) =>
 });
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+// The welcome-page video tour is kept in the private R2 bucket at media/rota-oc-tour.mp4 (uploaded by CI, shared by staging
+// and production); the browser is sent to a signed link that lasts long enough to watch and seek.
+app.MapGet("/api/media/tour.mp4", async (IDocumentStorage storage) => storage.IsEnabled
+    ? Results.Redirect(await storage.CreateDownloadUrlAsync("media/rota-oc-tour.mp4", "rota-oc-tour.mp4", "video/mp4", TimeSpan.FromHours(6), inline: true))
+    : Results.NotFound()).AllowAnonymous();
 app.MapAuthEndpoints();
 app.MapPublicEndpoints();
 app.MapSwapEndpoints();

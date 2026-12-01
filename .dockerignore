@@ -8,3 +8,5 @@ web/dist
 .vs
 .env
 *.xlsx
+media
+brag-output

@@ -20,6 +20,7 @@ jobs:
       api: ${{ steps.all.outputs.api == 'true' || steps.filter.outputs.api == 'true' }}
       web: ${{ steps.all.outputs.web == 'true' || steps.filter.outputs.web == 'true' }}
       docker: ${{ steps.all.outputs.docker == 'true' || steps.filter.outputs.docker == 'true' }}
+      media: ${{ steps.filter.outputs.media == 'true' }}
     steps:
       - id: all
         run: |
@@ -45,6 +46,8 @@ jobs:
               - 'Dockerfile'
               - '.dockerignore'
               - 'docker-compose.yml'
+            media:
+              - 'media/**'
 
   api:
     needs: changes
@@ -121,6 +124,35 @@ jobs:
             --project-name=${{ github.ref == 'refs/heads/staging'
               && (vars.STAGING_PAGES_PROJECT || 'rota-staging')
               || (vars.CLOUDFLARE_PAGES_PROJECT || 'oncall-rota') }}
+
+  # Uploads the welcome-page video tour (media/rota-oc-tour.mp4) to production's and staging's private R2 document
+  # buckets, at the key media/rota-oc-tour.mp4; each API hands browsers a signed link to its own copy.
+  # Secrets: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY (an R2 API token with Object Read & Write on both
+  # buckets), R2_BUCKET_NAME (production's bucket) and STAGING_R2_BUCKET_NAME (staging's, e.g. rota-staging).
+  media:
+    if: >-
+      github.event_name == 'push' && needs.changes.outputs.media == 'true'
+      && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/staging')
+    needs: changes
+    runs-on: ubuntu-latest
+    concurrency: r2-media
+    steps:
+      - uses: actions/checkout@v4
+      - name: Upload the video tour to R2
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          # R2 rejects the newer default checksum headers of AWS CLI v2.
+          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+          ENDPOINT: https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com
+          BUCKETS: ${{ secrets.R2_BUCKET_NAME }} ${{ secrets.STAGING_R2_BUCKET_NAME }}
+        run: |
+          if [ -z "${BUCKETS// /}" ]; then echo "::error::Set the R2_BUCKET_NAME and STAGING_R2_BUCKET_NAME secrets."; exit 1; fi
+          for bucket in $BUCKETS; do
+            aws s3 cp media/rota-oc-tour.mp4 "s3://$bucket/media/rota-oc-tour.mp4"               --endpoint-url "$ENDPOINT" --content-type video/mp4 --no-progress
+          done
 
   # Pull requests only check the image builds. master, staging and v* tags push it to GHCR once the tests pass:
   # master → :latest and :sha-xxxxxxx, staging → :staging and :sha-xxxxxxx, tag v1.2.3 → :1.2.3 and :1.2.
