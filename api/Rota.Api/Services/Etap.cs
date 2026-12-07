@@ -124,6 +124,7 @@ public static class Etap
         bool verified = profile is not null && ProfileEndpoints.IsVerified(me, profile);
         return new EtapDto($"{year:0000}-{month:00}", verified, specialist, rowDtos, rotaDates, lines, lines.Sum(l => l.Days),
             lines.Sum(l => l.Amount), patients, letter, claim is not null,
-            rotaDates.Where(d => rows.All(r => r.Date != d)).Select(d => DefaultRow(d, TypeOf(d))).ToList());
+            rotaDates.Where(d => rows.All(r => r.Date != d)).Select(d => DefaultRow(d, TypeOf(d))).ToList(),
+            Enumerable.Range(0, end.DayNumber - first.DayNumber).Select(i => first.AddDays(i)).Where(d => TypeOf(d) != EtapDayType.Working).ToList());
     }
 }
