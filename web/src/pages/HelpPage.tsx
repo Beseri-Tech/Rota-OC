@@ -272,7 +272,7 @@ export function HelpPage() {
           <Items>
             <List.Item>You can't swap onto a day you're on leave, or give someone a day they're on leave.</List.Item>
             <List.Item>The app warns you if a swap would give someone back-to-back days, but still allows it.</List.Item>
-            <List.Item>Swaps close on the <b>swap deadline</b>, or when the rota is published. After that, ask the admin.</List.Item>
+            <List.Item>Swaps close on the <b>swap deadline</b>, or when the rota is published. After that, ask the admin, who can swap or replace dates on the published rota. If your date changes you get a notification and an email.</List.Item>
             <List.Item>Requests that no longer fit after the rota changes are closed automatically, and both officers are told.</List.Item>
             <List.Item>You can withdraw your own request before it's answered.</List.Item>
           </Items>
@@ -421,7 +421,7 @@ export function HelpPage() {
       body: (
         <Items>
           <List.Item>The <b>bell</b> shows rota, swap and leave updates, including when a rota period will open and when it has.</List.Item>
-          <List.Item>You get an email for swap requests, confirmed leave and when the final rota is published.</List.Item>
+          <List.Item>You get an email for swap requests, confirmed leave, when the final rota is published and when an admin changes your date on a published rota.</List.Item>
           <List.Item>Report a problem or share an idea with <b>Send feedback</b>: the speech-bubble icon in the header, or <b>Send feedback</b> in the side menu on a phone. You can choose whether your hospital's admins or the app team read it.</List.Item>
         </Items>
       ),
@@ -441,7 +441,13 @@ export function HelpPage() {
             <List.Item><b>Send for review</b> with an optional swap deadline. Officers swap among themselves; <b>Back to draft</b> pulls it back.</List.Item>
             <List.Item><b>Publish.</b> Everyone is told, open swaps close and the shifts go into the tally. A <b>PDF report</b> is saved to private storage automatically.</List.Item>
           </List>
-          <Text size="sm" c="dimmed">Unpublish reverses publishing. Timetable (Excel) and Report (PDF) are on a published rota.</Text>
+          <Text size="sm"><b>Changing a published rota.</b> You don't need to unpublish. On the Rota tab of a published rota, click a day and choose:</Text>
+          <List size="sm" spacing={4}>
+            <List.Item><b>Swap with another date:</b> two different officers trade dates.</List.Item>
+            <List.Item><b>Replace officer:</b> someone else takes the date and the original officer comes off it. A date can't be left unassigned.</List.Item>
+          </List>
+          <Text size="sm">You get the same warnings as on a draft (leave, a blocked weekday or clinic, an officer not on call, back-to-back shifts) and can press <b>Apply anyway</b>. Only the officers involved are told, by notification and email linking to My on-call; nobody else is, and no "rota published" email goes out. The date is marked as changed by hand, tallies update by themselves, and the change is listed in the report (counted in Admin overrides), whose saved PDF is refreshed.</Text>
+          <Text size="sm" c="dimmed">Unpublish still reverses publishing for bigger corrections. Timetable (Excel) and Report (PDF) are on a published rota.</Text>
         </>
       ),
     },

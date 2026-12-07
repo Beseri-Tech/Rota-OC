@@ -258,6 +258,7 @@ export interface RunStat {
   leaveDays: number; priorWeekendHoliday: number | null
 }
 export interface RunDetail { run: Run; days: RotaDay[]; stats: RunStat[] }
+export interface PublishedChangeResponse { applied: boolean; warnings: string[] }
 export interface OverrideResponse { day: RotaDay; warnings: string[] }
 
 /** One audit-log entry. detail, before and after are whatever the change was logged with (before is null for something
@@ -504,6 +505,8 @@ export const api = {
     run: (id: string) => get<RunDetail>(`/api/admin/runs/${id}`),
     override: (runId: string, date: IsoDate, personId: string | null) =>
       put<OverrideResponse>(`/api/admin/runs/${runId}/assignments/${date}`, { personId }),
+    changePublished: (runId: string, body: { kind: 'swap' | 'replace'; dateA: IsoDate; dateB?: IsoDate | null; personId?: string | null; force?: boolean }) =>
+      post<PublishedChangeResponse>(`/api/admin/runs/${runId}/published-change`, body),
     publish: (runId: string) => post<void>(`/api/admin/runs/${runId}/publish`),
     sendForReview: (runId: string, swapDeadline: IsoDate | null) => post<void>(`/api/admin/runs/${runId}/review`, { swapDeadline }),
     withdrawReview: (runId: string) => post<void>(`/api/admin/runs/${runId}/withdraw-review`),
