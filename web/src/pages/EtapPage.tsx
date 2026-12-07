@@ -25,6 +25,8 @@ const CATEGORY: Record<string, { label: string; color: string }> = {
 /** What the officer edits for one row: the on-call date, start time, end time and whether it ends the next day. */
 interface Draft { date: IsoDate; from: string; to: string; nextDay: boolean }
 const toDraft = (r: EtapRowInput): Draft => ({ date: r.date, from: hm(r.fromTime), to: hm(r.toTime), nextDay: r.toDate > r.date })
+/** The usual times for a date: 08:00 to 08:00 the next day on a weekend or public holiday, else 17:00 to 08:00. */
+const usual = (rest: boolean) => ({ from: rest ? '08:00' : '17:00', to: '08:00', nextDay: true })
 const toInput = (d: Draft): EtapRowInput => ({
   date: d.date, fromDate: d.date, fromTime: `${d.from}:00`, toDate: d.nextDay ? addDays(d.date, 1) : d.date, toTime: `${d.to}:00`,
 })
@@ -74,6 +76,7 @@ function Claim({ month, claim }: { month: string; claim: EtapClaim }) {
   const set = (i: number, patch: Partial<Draft>) => setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)))
   const computed = new Map(claim.rows.map(r => [r.date, r]))
   const free = (d: IsoDate) => !rows.some(r => r.date === d)
+  const isRest = (d: IsoDate) => claim.restDates.includes(d)
   const nextFree = () => { for (let d = first; d <= last; d = addDays(d, 1)) if (free(d)) return d; return first }
 
   return (
@@ -90,7 +93,7 @@ function Claim({ month, claim }: { month: string; claim: EtapClaim }) {
                 </Button>
               )}
               <Button size="xs" variant="default" leftSection={<IconPlus size={14} />} disabled={rows.length >= 30}
-                onClick={() => setRows(rs => [...rs, { date: nextFree(), from: '17:00', to: '08:00', nextDay: true }])}>Add a day</Button>
+                onClick={() => setRows(rs => [...rs, (d => ({ date: d, ...usual(isRest(d)) }))(nextFree())])}>Add a day</Button>
             </Group>
           </Group>
           <Text size="xs" c="dimmed">
@@ -115,7 +118,7 @@ function Claim({ month, claim }: { month: string; claim: EtapClaim }) {
                     <Table.Tr key={i}>
                       <Table.Td>
                         <DatePickerInput size="xs" w={150} value={r.date} minDate={first} maxDate={last} valueFormat="ddd D MMM"
-                          onChange={d => d && set(i, { date: d as string })} excludeDate={d => !free(d as string) && d !== r.date} />
+                          onChange={d => d && set(i, { date: d as string, ...(isRest(r.date) !== isRest(d as string) && JSON.stringify({ from: r.from, to: r.to, nextDay: r.nextDay }) === JSON.stringify(usual(isRest(r.date))) ? usual(isRest(d as string)) : {}) })} excludeDate={d => !free(d as string) && d !== r.date} />
                         {c?.holidayName && <Text size="xs" c="dimmed">{c.holidayName}</Text>}
                       </Table.Td>
                       <Table.Td><TimeInput size="xs" w={90} value={r.from} onChange={e => set(i, { from: e.currentTarget.value })} /></Table.Td>
