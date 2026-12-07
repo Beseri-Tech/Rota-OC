@@ -5,7 +5,7 @@ import { DatePickerInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  IconAlertTriangle, IconArrowsExchange, IconChevronDown, IconChevronUp, IconDownload, IconEye, IconEyeOff, IconFileText, IconLock, IconTrash, IconWand,
+  IconAlertTriangle, IconArrowsExchange, IconChevronDown, IconChevronUp, IconDownload, IconEye, IconEyeOff, IconFileText, IconLock, IconLockOpen, IconTrash, IconWand,
 } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { api, type Period, type RotaDay, type RunDetail } from '../../api'
@@ -35,6 +35,11 @@ export function RotaTab() {
   const lock = useMutation({
     mutationFn: () => api.admin.lock(periodId!),
     onSuccess: () => { refreshAll(); notifyOk('Leave is locked. You can generate the rota now.', 'Locked') },
+    onError: e => notifyError(e),
+  })
+  const unlock = useMutation({
+    mutationFn: () => api.admin.unlock(periodId!),
+    onSuccess: () => { refreshAll(); notifyOk('Leave is open again. People can change their leave.', 'Reopened') },
     onError: e => notifyError(e),
   })
   const generate = useMutation({
@@ -77,7 +82,7 @@ export function RotaTab() {
               {period.status === 'Open' ? (
                 <Button variant="default" leftSection={<IconLock size={16} />} loading={lock.isPending} onClick={() => modals.openConfirmModal({
                   title: `Lock leave for ${period.name}?`,
-                  children: <Text size="sm">People won't be able to change their leave. You can reopen it later from “Periods & holidays”.</Text>,
+                  children: <Text size="sm">People won't be able to change their leave. You can reopen it later from here or from “Periods & holidays”.</Text>,
                   labels: { confirm: 'Lock', cancel: 'Cancel' },
                   onConfirm: () => lock.mutate(),
                 })}>
@@ -85,6 +90,16 @@ export function RotaTab() {
                 </Button>
               ) : (
                 <>
+                  {period.status === 'Locked' && (
+                    <Button variant="default" leftSection={<IconLockOpen size={16} />} loading={unlock.isPending} onClick={() => modals.openConfirmModal({
+                      title: `Reopen leave for ${period.name}?`,
+                      children: <Text size="sm">People will be able to change their leave again. You will need to generate a new draft afterwards.</Text>,
+                      labels: { confirm: 'Reopen', cancel: 'Cancel' },
+                      onConfirm: () => unlock.mutate(),
+                    })}>
+                      Reopen for leave
+                    </Button>
+                  )}
                   <NumberInput label="Seed (optional)" description="Same seed = same rota" value={seed}
                     onChange={v => setSeed(v === '' ? '' : Number(v))} w={150} allowDecimal={false} />
                   <Button leftSection={<IconWand size={16} />} loading={generate.isPending} onClick={() => generate.mutate()}>

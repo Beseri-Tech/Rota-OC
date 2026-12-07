@@ -186,6 +186,8 @@ export interface EtapClaim {
   month: string; profileVerified: boolean; specialist: boolean; rows: EtapRow[]; rotaDates: IsoDate[]; lines: EtapLine[]
   totalDays: number; totalAmount: number; patients: EtapPatient[]; suratArahan: SuratArahan | null; saved: boolean
   unclaimedRotaRows: EtapRowInput[]
+  /** Weekend or public holiday dates this month (for the usual 08:00 to 08:00 times). */
+  restDates: IsoDate[]
 }
 /** The officer's own ETAP details (section A). Only they can see it. */
 export interface ProfileInput {

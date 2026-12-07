@@ -12,6 +12,13 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.15.3', date: '2026-12-07', title: 'Reopen leave from the Rota tab, ETAP default times',
+    changes: [
+      { kind: 'improved', text: 'Admins can now reopen leave for a locked period straight from the Rota tab, next to Generate draft, as well as from Periods & holidays.' },
+      { kind: 'fixed', text: 'In the ETAP claim, a day you add by hand now defaults to 08:00 to 08:00 the next day on weekends and public holidays. Working days stay 17:00 to 08:00.' },
+    ],
+  },
+  {
     version: '3.15.2', date: '2026-12-07', title: 'Help page covers changing a published rota',
     changes: [
       { kind: 'improved', text: 'The Help page now explains how admins swap dates or replace an officer on a published rota, who gets told, and what the rota report shows. Officers are told to expect a notification and email if their date changes.' },
