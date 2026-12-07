@@ -75,17 +75,7 @@ public static class AdminRotaEndpoints
             {
                 var person = await db.People.FindAsync([pid], ct);
                 if (person is null) return Results.NotFound();
-                if (person.Status != OfficerStatus.OnCall) warnings.Add($"{person.Name} is not on call ({person.StatusReason ?? person.Status.ToString()}).");
-                if (await db.LeaveDays.AnyAsync(l => l.PersonId == pid && l.Date == date, ct))
-                    warnings.Add($"{person.Name} is on leave on {LeaveText.Format(date)}.");
-                if (BlockedDays.IsBlocked(person.BlockedWeekdays, date))
-                    warnings.Add($"{person.Name} can't be on call on {date.DayOfWeek}s{(person.BlockedReason is null ? "" : $" ({person.BlockedReason})")}.");
-
-                if (await ClinicBlocks.OnAsync(db, pid, date, ct) is (true, var clinicReason))
-                    warnings.Add($"{person.Name}'s clinic is blocked on {LeaveText.Format(date)}{(clinicReason is null ? "" : $" ({clinicReason})")}.");
-
-                var neighbours = run.Assignments.Where(a => a.PersonId == pid && Math.Abs(a.Date.DayNumber - date.DayNumber) == 1);
-                warnings.AddRange(neighbours.Select(a => $"{person.Name} also works {LeaveText.Format(a.Date)} (back-to-back)."));
+                warnings.AddRange(await PlacementWarningsAsync(db, run, person, date, [], ct));
             }
 
             var previous = slot.PersonId;
@@ -111,6 +101,86 @@ public static class AdminRotaEndpoints
 
             var detail = await RunDetailAsync(db, id, ct);
             return Results.Ok(new OverrideResponse(detail!.Days.Single(d => d.Date == date), warnings));
+        });
+
+        // Change a published rota without unpublishing it: swap two officers' dates, or give one date to someone else.
+        // Only the officers involved are told (in the app and by email); everyone else's rota is untouched.
+        g.MapPost("/runs/{id:guid}/published-change", async (Guid id, PublishedChangeRequest req, RotaDbContext db, Notifier notify,
+            ReportArchive archive, HttpContext http, CancellationToken ct) =>
+        {
+            bool isSwap = req.Kind == "swap";
+            if (!isSwap && req.Kind != "replace") return Results.Problem("Kind must be swap or replace.", statusCode: StatusCodes.Status400BadRequest);
+
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+            var run = await db.Runs.Include(r => r.Assignments).Include(r => r.Period).FirstOrDefaultAsync(r => r.Id == id, ct);
+            if (run?.Period is null) return Results.NotFound();
+            if (!run.IsPublished)
+                return Results.Problem("Only a published rota can be changed this way. Edit a draft rota directly.", statusCode: StatusCodes.Status409Conflict);
+
+            var slotA = run.Assignments.FirstOrDefault(a => a.Date == req.DateA);
+            if (slotA?.PersonId is not { } officerA)
+                return Results.Problem($"Nobody is on call on {SwapEndpoints.Day(req.DateA)}.", statusCode: StatusCodes.Status400BadRequest);
+
+            var warnings = new List<string>();
+            Person? personA = await db.People.FindAsync([officerA], ct), personB;
+            string day = SwapEndpoints.Day(req.DateA), period = run.Period.Name;
+
+            if (isSwap)
+            {
+                var slotB = req.DateB is { } db2 ? run.Assignments.FirstOrDefault(a => a.Date == db2) : null;
+                if (slotB?.PersonId is not { } officerB)
+                    return Results.Problem("Pick a second date where someone is on call.", statusCode: StatusCodes.Status400BadRequest);
+                if (officerA == officerB)
+                    return Results.Problem("Both dates belong to the same officer.", statusCode: StatusCodes.Status400BadRequest);
+                personB = await db.People.FindAsync([officerB], ct);
+                var dateB = slotB.Date;
+                string dayB = SwapEndpoints.Day(dateB);
+                HashSet<DateOnly> moved = [slotA.Date, dateB];
+                warnings.AddRange(await PlacementWarningsAsync(db, run, personA!, dateB, moved, ct));
+                warnings.AddRange(await PlacementWarningsAsync(db, run, personB!, slotA.Date, moved, ct));
+                if (warnings.Count > 0 && !req.Force) return Results.Ok(new PublishedChangeResponse(false, warnings));
+
+                (slotA.PersonId, slotB.PersonId) = (officerB, officerA);
+                slotA.IsManual = slotB.IsManual = true;
+                await notify.ToPeopleAsync([officerA], Notifier.ShiftChanged, "Your on-call dates have changed",
+                    $"The admin changed the published {period} rota. You're now on call on {dayB} instead of {day}.",
+                    "/my-oncall", email: true, ct);
+                await notify.ToPeopleAsync([officerB], Notifier.ShiftChanged, "Your on-call dates have changed",
+                    $"The admin changed the published {period} rota. You're now on call on {day} instead of {dayB}.",
+                    "/my-oncall", email: true, ct);
+                Mapping.Log(db, http, "run.swap-published", null,
+                    new { period, dateA = slotA.Date, dateB, officerA = personA!.Name, officerB = personB!.Name }, id,
+                    new Dictionary<string, string> { [day] = personA.Name, [dayB] = personB.Name },
+                    new Dictionary<string, string> { [day] = personB.Name, [dayB] = personA.Name });
+            }
+            else
+            {
+                if (req.PersonId is not { } newId)
+                    return Results.Problem("Pick the officer who takes this date.", statusCode: StatusCodes.Status400BadRequest);
+                if (newId == officerA)
+                    return Results.Problem("That officer is already on call on this date.", statusCode: StatusCodes.Status400BadRequest);
+                personB = await db.People.FindAsync([newId], ct);
+                if (personB is null) return Results.NotFound();
+                warnings.AddRange(await PlacementWarningsAsync(db, run, personB, slotA.Date, [], ct));
+                if (warnings.Count > 0 && !req.Force) return Results.Ok(new PublishedChangeResponse(false, warnings));
+
+                slotA.PersonId = newId;
+                slotA.IsManual = true;
+                await notify.ToPeopleAsync([officerA], Notifier.ShiftChanged, $"You're no longer on call on {day}",
+                    $"The admin changed the published {period} rota: {personB.Name} now covers {day}.", "/my-oncall", email: true, ct);
+                await notify.ToPeopleAsync([newId], Notifier.ShiftChanged, $"You're now on call on {day}",
+                    $"The admin changed the published {period} rota: you now cover {day} in place of {personA!.Name}.",
+                    "/my-oncall", email: true, ct);
+                Mapping.Log(db, http, "run.replace-published", null,
+                    new { period, date = slotA.Date, officer = personA!.Name, replacement = personB.Name }, id,
+                    new { date = slotA.Date, Officer = personA.Name }, new { date = slotA.Date, Officer = personB.Name });
+            }
+
+            await db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+            // Keep the saved PDF record in step with the rota (never blocks the change).
+            await archive.TrySaveAsync(id, http.User.AccountId(), ct);
+            return Results.Ok(new PublishedChangeResponse(true, warnings));
         });
 
         // Show a draft to officers so they can check their dates and swap before it's published.
@@ -296,6 +366,26 @@ public static class AdminRotaEndpoints
                 .ToListAsync(ct);
             return Results.File(ExcelExports.LeaveSheet(rows, period.StartDate, period.EndDate), Xlsx, $"Leave {period.Name}.xlsx");
         });
+    }
+
+    /// <summary>
+    /// Reasons the admin may not want this officer on this date. <paramref name="ignoreDates"/> are dates whose current
+    /// owner is being moved in the same change, so they don't count as the officer's other shifts.
+    /// </summary>
+    private static async Task<List<string>> PlacementWarningsAsync(RotaDbContext db, RotaRun run, Person person, DateOnly date,
+        HashSet<DateOnly> ignoreDates, CancellationToken ct)
+    {
+        var warnings = new List<string>();
+        if (person.Status != OfficerStatus.OnCall) warnings.Add($"{person.Name} is not on call ({person.StatusReason ?? person.Status.ToString()}).");
+        if (await db.LeaveDays.AnyAsync(l => l.PersonId == person.Id && l.Date == date, ct))
+            warnings.Add($"{person.Name} is on leave on {LeaveText.Format(date)}.");
+        if (BlockedDays.IsBlocked(person.BlockedWeekdays, date))
+            warnings.Add($"{person.Name} can't be on call on {date.DayOfWeek}s{(person.BlockedReason is null ? "" : $" ({person.BlockedReason})")}.");
+        if (await ClinicBlocks.OnAsync(db, person.Id, date, ct) is (true, var clinicReason))
+            warnings.Add($"{person.Name}'s clinic is blocked on {LeaveText.Format(date)}{(clinicReason is null ? "" : $" ({clinicReason})")}.");
+        var neighbours = run.Assignments.Where(a => a.PersonId == person.Id && !ignoreDates.Contains(a.Date) && Math.Abs(a.Date.DayNumber - date.DayNumber) == 1);
+        warnings.AddRange(neighbours.Select(a => $"{person.Name} also works {LeaveText.Format(a.Date)} (back-to-back)."));
+        return warnings;
     }
 
     internal static async Task<RotaInput> BuildInputAsync(RotaDbContext db, RotaPeriod period, int? seed, CancellationToken ct)

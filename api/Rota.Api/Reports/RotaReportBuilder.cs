@@ -201,6 +201,10 @@ public static class RotaReportBuilder
                 "run.generate" => ("Rota generated", $"Seed {run.Seed}"),
                 "run.override" => ($"Override on {(Str(l.Detail, "date") is { } d && DateOnly.TryParse(d, CultureInfo.InvariantCulture, out var dd) ? Day(dd) : "a day")}",
                     $"{Str(l.Before, "officer") ?? "nobody"} replaced by {Str(l.After, "officer") ?? "nobody"}"),
+                "run.swap-published" => ($"Swap on published rota: {Day(Date(l.Detail, "dateA"))} and {Day(Date(l.Detail, "dateB"))}",
+                    $"{Str(l.Detail, "officerA")} and {Str(l.Detail, "officerB")} traded dates"),
+                "run.replace-published" => ($"Replacement on published rota: {Day(Date(l.Detail, "date"))}",
+                    $"{Str(l.Detail, "officer")} replaced by {Str(l.Detail, "replacement")}"),
                 "run.review" => ("Sent to officers for review", Str(l.Detail, "swapDeadline") is { } sd ? $"Swap deadline {sd}" : "Open until published"),
                 "run.withdraw-review" => ("Taken back to draft", null),
                 "run.publish" => ("Published", null),
@@ -223,7 +227,7 @@ public static class RotaReportBuilder
         var assignedDays = run.Assignments.Count(a => a.PersonId != null);
         int backToBack = assigned.GroupBy(a => a.PersonId).Sum(g => g.OrderBy(a => a.Date).Zip(g.OrderBy(a => a.Date).Skip(1))
             .Count(pair => pair.Second.Date.DayNumber - pair.First.Date.DayNumber == 1));
-        int overrides = logs.Count(l => l.Action == "run.override");
+        int overrides = logs.Count(l => l.Action is "run.override" or "run.swap-published" or "run.replace-published");
         int totalDays = period.EndDate.DayNumber - period.StartDate.DayNumber + 1;
         var summary = new List<ReportFact>
         {
@@ -277,6 +281,9 @@ public static class RotaReportBuilder
 
     private static string Join(IReadOnlyList<string> names, int max) =>
         names.Count <= max ? string.Join(", ", names) : $"{string.Join(", ", names.Take(max))} and {names.Count - max} more";
+
+    private static DateOnly Date(string? json, string property) =>
+        DateOnly.TryParse(Str(json, property), CultureInfo.InvariantCulture, out var d) ? d : default;
 
     /// <summary>A string property from an audit entry's JSON, or null.</summary>
     private static string? Str(string? json, string property)

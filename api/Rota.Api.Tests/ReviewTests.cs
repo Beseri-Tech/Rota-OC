@@ -109,4 +109,57 @@ public class ReviewTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.BadRequest, late.StatusCode);
         Assert.Contains("Swaps closed", await late.Content.ReadAsStringAsync());
     }
+
+    [Fact]
+    public async Task Admin_swaps_and_replaces_on_a_published_rota_and_only_those_officers_are_told()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        await ApiFixture.AddPeopleAsync(admin, "Dr A\nDr B\nDr C\nDr D");
+        var people = await Read<List<AdminPersonDto>>(await admin.GetAsync("/api/admin/people"));
+        Guid a = people[0].Id, b = people[1].Id, c = people[2].Id, d = people[3].Id;
+        var period = await Read<PeriodDto>(await admin.PostAsJsonAsync("/api/admin/periods",
+            new UpsertPeriodRequest("Oct 2026", new DateOnly(2026, 10, 1), new DateOnly(2026, 10, 31), null), ApiFixture.Json));
+        var officers = new Dictionary<Guid, HttpClient>();
+        foreach (var id in new[] { a, b, c, d }) officers[id] = await ApiFixture.OfficerClientAsync(app, admin, id);
+
+        (await admin.PostAsync($"/api/admin/periods/{period.Id}/lock", null)).EnsureSuccessStatusCode();
+        var run = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{period.Id}/generate", new GenerateRequest(1)));
+        string url = $"/api/admin/runs/{run.Run.Id}/published-change";
+
+        // Only a published rota can be changed this way.
+        var early = await admin.PostAsJsonAsync(url, new PublishedChangeRequest("swap", run.Days[0].Date, run.Days[1].Date, null), ApiFixture.Json);
+        Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        (await admin.PostAsync($"/api/admin/runs/{run.Run.Id}/publish", null)).EnsureSuccessStatusCode();
+
+        async Task<int> Changed(Guid who) => (await Read<NotificationsDto>(await officers[who].GetAsync("/api/notifications")))
+            .Items.Count(n => n.Kind == "shift-changed");
+        async Task<List<RotaDayDto>> Days() => (await Read<RunDetailDto>(await admin.GetAsync($"/api/admin/runs/{run.Run.Id}"))).Days.ToList();
+        async Task<int> TotalOf(Guid who) => (await Read<List<TallyRowDto>>(await admin.GetAsync("/api/admin/tally"))).Single(r => r.PersonId == who).Total;
+
+        var days = await Days();
+        DateOnly x = days.First(z => z.PersonId == a).Date, y = days.First(z => z.PersonId == b).Date;
+        var response = await Read<PublishedChangeResponse>(await admin.PostAsJsonAsync(url,
+            new PublishedChangeRequest("swap", x, y, null, true), ApiFixture.Json));
+        Assert.True(response.Applied);
+
+        days = await Days();
+        Assert.Equal(b, days.Single(z => z.Date == x).PersonId);
+        Assert.Equal(a, days.Single(z => z.Date == y).PersonId);
+        Assert.Equal((1, 1, 0, 0), (await Changed(a), await Changed(b), await Changed(c), await Changed(d)));
+        Assert.Equal(31, (await Read<List<TallyRowDto>>(await admin.GetAsync("/api/admin/tally"))).Sum(r => r.Total));
+
+        // Replace: C takes A's date from the swap; A and C are told, B and D are not.
+        int cBefore = await TotalOf(c), aBefore = await TotalOf(a);
+        Assert.True((await Read<PublishedChangeResponse>(await admin.PostAsJsonAsync(url,
+            new PublishedChangeRequest("replace", y, null, c, true), ApiFixture.Json))).Applied);
+        Assert.Equal(c, (await Days()).Single(z => z.Date == y).PersonId);
+        Assert.Equal((cBefore + 1, aBefore - 1), (await TotalOf(c), await TotalOf(a)));
+        Assert.Equal((2, 1, 1, 0), (await Changed(a), await Changed(b), await Changed(c), await Changed(d)));
+
+        // The change shows in the audit trail, and the rota is still published.
+        Assert.True((await Read<RunDetailDto>(await admin.GetAsync($"/api/admin/runs/{run.Run.Id}"))).Run.IsPublished);
+        var bad = await admin.PostAsJsonAsync(url, new PublishedChangeRequest("replace", y, null, c, true), ApiFixture.Json);
+        Assert.Equal(HttpStatusCode.BadRequest, bad.StatusCode);
+    }
 }
