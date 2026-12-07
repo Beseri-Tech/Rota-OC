@@ -12,6 +12,12 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.15.2', date: '2026-12-07', title: 'Help page covers changing a published rota',
+    changes: [
+      { kind: 'improved', text: 'The Help page now explains how admins swap dates or replace an officer on a published rota, who gets told, and what the rota report shows. Officers are told to expect a notification and email if their date changes.' },
+    ],
+  },
+  {
     version: '3.15.1', date: '2026-12-07', title: 'Change a published rota without unpublishing it',
     changes: [
       { kind: 'new', text: 'Admins can now swap two officers\' dates, or replace the officer on a date, directly on a published rota. Click a day on the Rota tab. The rota stays published.' },
