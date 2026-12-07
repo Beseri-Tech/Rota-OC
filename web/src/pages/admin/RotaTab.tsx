@@ -1,5 +1,5 @@
 import {
-  Alert, Badge, Button, Collapse, Group, List, ScrollArea, Modal, NumberInput, Paper, Select, Stack, Table, Text, Title, Tooltip,
+  Alert, Badge, Button, Collapse, Group, List, ScrollArea, Modal, NumberInput, Paper, SegmentedControl, Select, Stack, Table, Text, Title, Tooltip,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
@@ -128,6 +128,7 @@ function RunView({ runId, period, onChanged, onDeleted }: {
   const qc = useQueryClient()
   const detail = useQuery({ queryKey: ['admin', 'run', runId], queryFn: () => api.admin.run(runId) })
   const [editing, setEditing] = useState<RotaDay | null>(null)
+  const [editingPublished, setEditingPublished] = useState<RotaDay | null>(null)
 
   const [reviewOpen, setReviewOpen] = useState(false)
   const act = useMutation({
@@ -210,11 +211,11 @@ function RunView({ runId, period, onChanged, onDeleted }: {
           <Group justify="space-between" mb="sm">
             <Title order={5}>Calendar</Title>
             <Text size="xs" c="dimmed">
-              {run.isPublished ? 'Unpublish to make changes.'
+              {run.isPublished ? 'Click a day to swap two officers or give it to someone else. Only the officers involved are notified.'
                 : run.isInReview ? 'Click a day to change it – the officers involved are notified.' : 'Click a day to change who is on call.'}
             </Text>
           </Group>
-          <RotaCalendar days={d.days} onDayClick={run.isPublished ? undefined : setEditing} />
+          <RotaCalendar days={d.days} onDayClick={run.isPublished ? setEditingPublished : setEditing} />
         </Paper>
         <Stats detail={d} />
       </Stack>
@@ -223,6 +224,13 @@ function RunView({ runId, period, onChanged, onDeleted }: {
         qc.invalidateQueries({ queryKey: ['admin', 'run', runId] })
         onChanged()
       }} />}
+
+      {editingPublished && (
+        <PublishedChangeModal day={editingPublished} detail={d} onClose={() => setEditingPublished(null)} onApplied={() => {
+          qc.invalidateQueries({ queryKey: ['admin'] })
+          qc.invalidateQueries({ queryKey: ['rota'] })
+        }} />
+      )}
 
       {editing && (
         <OverrideModal day={editing} detail={d} onClose={() => setEditing(null)}
@@ -309,6 +317,73 @@ function Stats({ detail }: { detail: RunDetail }) {
         </Table>
       </Table.ScrollContainer>
     </Paper>
+  )
+}
+
+/** Change a published rota in place: swap two officers' dates, or give one date to someone else. */
+function PublishedChangeModal({ day, detail, onClose, onApplied }: {
+  day: RotaDay; detail: RunDetail; onClose: () => void; onApplied: () => void
+}) {
+  const [kind, setKind] = useState<'swap' | 'replace'>('swap')
+  const [dateB, setDateB] = useState<string | null>(null)
+  const [personId, setPersonId] = useState<string | null>(null)
+  const [warnings, setWarnings] = useState<string[]>([])
+
+  const names = new Map(detail.stats.map(s => [s.personId, s.name]))
+  const dayOptions = detail.days
+    .filter(x => x.personId && x.personId !== day.personId)
+    .map(x => ({ value: x.date, label: `${formatWeekday(x.date)}: ${names.get(x.personId!) ?? x.personName}` }))
+  const personOptions = detail.stats.filter(s => s.personId !== day.personId).map(s => ({ value: s.personId, label: s.name }))
+  const current = day.personId ? names.get(day.personId) ?? day.personName : null
+  const ready = kind === 'swap' ? !!dateB : !!personId
+
+  const apply = useMutation({
+    mutationFn: (force: boolean) => api.admin.changePublished(detail.run.id, { kind, dateA: day.date, dateB, personId, force }),
+    onSuccess: r => {
+      if (r.applied) {
+        onApplied(); onClose()
+        notifyOk('Rota updated. Only the officers involved were notified.')
+      } else setWarnings(r.warnings)
+    },
+    onError: e => notifyError(e),
+  })
+
+  if (!day.personId) {
+    return (
+      <Modal opened onClose={onClose} title={formatWeekday(day.date)}>
+        <Text size="sm">Nobody is on call on this date. Unpublish the rota to assign it.</Text>
+      </Modal>
+    )
+  }
+
+  return (
+    <Modal opened onClose={onClose} title={`Change published rota: ${formatWeekday(day.date)}`}>
+      <Stack>
+        <Text size="sm">Currently: <b>{current}</b></Text>
+        <SegmentedControl value={kind} onChange={v => { setKind(v as 'swap' | 'replace'); setWarnings([]) }}
+          data={[{ value: 'swap', label: 'Swap with another date' }, { value: 'replace', label: 'Replace officer' }]} />
+        {kind === 'swap' ? (
+          <Select label="Swap with" description={`${current} takes that date and the other officer takes ${formatWeekday(day.date)}.`}
+            searchable placeholder="Pick a date" data={dayOptions} value={dateB} onChange={v => { setDateB(v); setWarnings([]) }} />
+        ) : (
+          <Select label="New officer" description={`${current} is taken off ${formatWeekday(day.date)}.`}
+            searchable placeholder="Pick an officer" data={personOptions} value={personId} onChange={v => { setPersonId(v); setWarnings([]) }} />
+        )}
+        <Text size="xs" c="dimmed">The rota stays published. The officers involved get an app notification and an email.</Text>
+        {warnings.length > 0 && (
+          <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="Check this first">
+            <List size="sm">{warnings.map((w, i) => <List.Item key={i}>{w}</List.Item>)}</List>
+          </Alert>
+        )}
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Cancel</Button>
+          <Button loading={apply.isPending} disabled={!ready} color={warnings.length ? 'yellow' : undefined}
+            onClick={() => apply.mutate(warnings.length > 0)}>
+            {warnings.length ? 'Apply anyway' : kind === 'swap' ? 'Swap' : 'Replace'}
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 

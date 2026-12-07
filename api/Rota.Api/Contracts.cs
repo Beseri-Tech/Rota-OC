@@ -220,6 +220,11 @@ public sealed record RunDetailDto(RunDto Run, IReadOnlyList<RotaDayDto> Days, IR
 
 public sealed record OverrideRequest(Guid? PersonId);
 
+/// <summary>Kind is "swap" (DateA and DateB trade officers) or "replace" (PersonId takes DateA). Force confirms past warnings.</summary>
+public sealed record PublishedChangeRequest(string Kind, DateOnly DateA, DateOnly? DateB, Guid? PersonId, bool Force = false);
+
+public sealed record PublishedChangeResponse(bool Applied, IReadOnlyList<string> Warnings);
+
 public sealed record OverrideResponse(RotaDayDto Day, IReadOnlyList<string> Warnings);
 
 public sealed record UpsertLeaveApprovalRequest(Guid PersonId, DateOnly StartDate, DateOnly EndDate, string? Reason, string? Reference,
