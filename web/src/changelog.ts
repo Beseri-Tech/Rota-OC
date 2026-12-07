@@ -12,12 +12,6 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
-    version: '3.15.3', date: '2026-12-07', title: 'ETAP: weekend and holiday days default to 08:00 to 08:00',
-    changes: [
-      { kind: 'fixed', text: 'In the ETAP claim, a day you add by hand now starts at 08:00 and ends 08:00 the next day when it falls on a weekend or public holiday in your state. Working days stay 17:00 to 08:00. Changing the date of a day you have not edited switches the times too.' },
-    ],
-  },
-  {
     version: '3.15.2', date: '2026-12-07', title: 'Help page covers changing a published rota',
     changes: [
       { kind: 'improved', text: 'The Help page now explains how admins swap dates or replace an officer on a published rota, who gets told, and what the rota report shows. Officers are told to expect a notification and email if their date changes.' },
