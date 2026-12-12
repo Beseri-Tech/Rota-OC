@@ -127,6 +127,16 @@ public sealed class LeaveRules
         return errors;
     }
 
+    /// <summary>
+    /// Days the change adds on which nobody would be left to be on call: every other on-call officer is already off or blocked.
+    /// This holds for admins too (they may go past the leave limits, never below one officer available).
+    /// </summary>
+    public List<DateOnly> NoCoverDays(Guid personId, IReadOnlyCollection<DateOnly> before, IReadOnlyCollection<DateOnly> after) =>
+        after.Except(before).Distinct()
+            .Where(d => !IsBlocked(personId, d) &&
+                        !LeaveByPerson.Any(kv => kv.Key != personId && !IsBlocked(kv.Key, d) && !kv.Value.Contains(d)))
+            .Order().ToList();
+
     /// <summary>The days the change adds that are already full.</summary>
     public List<DateOnly> FullDays(Guid personId, IReadOnlyCollection<DateOnly> before, IReadOnlyCollection<DateOnly> after) =>
         Policy.FullDays(before, after, OthersOff(personId), OnCall, ConfirmedOff());
