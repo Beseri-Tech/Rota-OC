@@ -548,3 +548,12 @@
   #faq > .lp-wrap.lp-faq { align-content: center; }
 }
 .wordmark, .lp-home { white-space: nowrap; }
+
+/* coming soon: phone apps */
+.lp-new-soon { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--p-inv-surface); }
+.lp-new-soon h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 8px; font-size: 20px; }
+.lp-new-soon p { margin: 0; color: var(--p-inv-muted); line-height: 1.55; }
+.lp-new-tag { padding: 3px 10px; border-radius: 999px; border: 1px solid #67e8f9; color: #67e8f9; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
+.lp-new .lp-new-list + .lp-new-soon { margin-top: 24px; }
+.lp-nav nav a { white-space: nowrap; }
+@media (max-width: 900px) { .lp-nav nav { gap: 0; } .lp-nav nav a { padding: 10px 10px; } }

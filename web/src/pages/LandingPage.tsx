@@ -1,4 +1,4 @@
-import { IconArrowsExchange, IconBell, IconCalendarEvent, IconCheck, IconClipboardList, IconClock, IconLock, IconMail, IconPlayerPause, IconPlayerPlay, IconReceipt, IconX } from '@tabler/icons-react'
+import { IconArrowsExchange, IconBell, IconCalendarEvent, IconCheck, IconClipboardList, IconClock, IconDeviceMobile, IconLock, IconMail, IconPlayerPause, IconPlayerPlay, IconReceipt, IconX } from '@tabler/icons-react'
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { useMe } from '../auth'
@@ -140,6 +140,10 @@ function Announcement() {
                 <p>{text}</p>
               </div>
             ))}
+          </div>
+          <div className="lp-new-soon">
+            <h3><span className="lp-new-icon"><IconDeviceMobile size={20} stroke={1.75} /></span>Android and iPhone app<span className="lp-new-tag">Coming soon</span></h3>
+            <p>Rota-OC is on its way to your phone, so you can check your rota and log cases from an app.</p>
           </div>
           <p className="lp-new-ready"><b>Get ready now:</b> open Account › My ETAP profile, complete it and press Verify. You need this before your first claim.</p>
         </div>
