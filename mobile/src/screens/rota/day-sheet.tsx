@@ -3,9 +3,8 @@ import { useRouter } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { useMe, useRota } from '@/api/queries'
-import { Icon, styles as ui } from '@/components/ui'
+import { Avatar, Icon, styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
-import { initials } from '@/utils/names'
 
 /** Who is on call on one day. Sized to its content (sheet detent fitToContents), so no flex: 1 here. */
 export function DaySheet({ date, periodId }: { date: string; periodId: string }) {
@@ -33,9 +32,7 @@ export function DaySheet({ date, periodId }: { date: string; periodId: string })
 
       {day?.personName ? (
         <View style={styles.person}>
-          <View style={[styles.avatar, { backgroundColor: mine ? t.brand : t.brandSoft }]}>
-            <Text style={{ fontSize: 15, fontWeight: '600', color: mine ? t.onBrand : t.brand }}>{initials(day.personName)}</Text>
-          </View>
+          <Avatar name={day.personName} mine={mine} />
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[ui.meta, { color: t.text2 }]}>{mine ? 'On-call officer · You' : 'On-call officer'}</Text>
             <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>{day.personName}</Text>
@@ -57,5 +54,4 @@ const styles = StyleSheet.create({
   chip: { borderRadius: radius.pill, paddingHorizontal: space.sm + 4, paddingVertical: space.xs },
   close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
   person: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 52 },
-  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
 })

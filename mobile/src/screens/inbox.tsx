@@ -159,7 +159,13 @@ export function Inbox() {
       ) : (
         sections.map(s => (
           <View key={s.title} style={{ gap: space.sm }}>
-            <Text style={[ui.label, styles.margin, { color: t.text2 }]}>{s.title}</Text>
+            {/* Own View for the margin: ui.label's marginLeft would win over marginHorizontal and pin it to the edge. */}
+            <View style={[styles.margin, styles.heading]}>
+              <Text style={[styles.headingText, { color: t.ink }]} accessibilityRole="header">{s.title}</Text>
+              <View style={[styles.count, { backgroundColor: t.brandSoft }]}>
+                <Text style={[styles.countText, { color: t.brand }]}>{s.rows.length}</Text>
+              </View>
+            </View>
             <View style={[styles.block, { backgroundColor: t.card, borderColor: t.line }]}>
               {s.rows.map((r, i) => {
                 const isOpen = expanded.has(r.n.id)
@@ -201,8 +207,12 @@ const TEXT_LEFT = space.page + ICON + space.sm + 4
 
 const styles = StyleSheet.create({
   // One row layout: title, headings and icons on the 20 margin; dividers line up with the text column.
-  page: { paddingTop: space.md, paddingBottom: space.xl, gap: space.lg },
+  page: { paddingTop: space.md, paddingBottom: space.xl, gap: space.xl },
   margin: { marginHorizontal: space.page },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  headingText: { fontSize: 15, fontWeight: '600' },
+  count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
+  countText: { fontSize: 12, fontWeight: '600' },
   block: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm + 4, paddingHorizontal: space.page, paddingVertical: space.md },
   subRow: { paddingTop: space.xs },

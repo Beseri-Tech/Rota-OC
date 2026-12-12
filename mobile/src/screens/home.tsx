@@ -2,13 +2,13 @@ import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import type { ReactNode } from 'react'
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { WEB_URL } from '@/api/client'
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
-import { Card, Empty, ErrorState, Freshness, Icon, Logo, styles as ui } from '@/components/ui'
+import { Avatar, Card, Empty, ErrorState, Freshness, Icon, Logo, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 
@@ -101,12 +101,21 @@ export function Home() {
 
           {/* Who's covering today, unless it's you (the main card already says so). */}
           {todayText ? (
-            <Pressable onPress={toRota} accessibilityRole="link" accessibilityHint="Opens the rota"
-              style={[styles.todayRow, { backgroundColor: t.card, borderColor: t.line }]}>
-              <Icon name={{ ios: 'person', md: 'person' }} color={t.brand} size={20} />
-              <View style={{ flex: 1 }}>
+            <Pressable
+              onPress={todayDay?.personName ? () => router.push({ pathname: '/day/[date]', params: { date: today, periodId: todayPeriod!.id } }) : toRota}
+              accessibilityRole="button"
+              accessibilityHint={todayDay?.personName ? "Shows today's on-call details" : 'Opens the rota'}
+              style={({ pressed }) => [styles.todayRow, { backgroundColor: pressed ? t.surface : t.card, borderColor: t.line }]}>
+              {todayDay?.personName ? (
+                <Avatar name={todayDay.personName} />
+              ) : (
+                <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
+                  <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
+                </View>
+              )}
+              <View style={{ flex: 1, gap: 2 }}>
                 <Text style={[ui.meta, { color: t.text2 }]}>On call today</Text>
-                <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>{todayText}</Text>
+                <Text style={[styles.todayName, { color: t.ink }]}>{todayText}</Text>
               </View>
               <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
             </Pressable>
@@ -174,12 +183,13 @@ function LeaveOpen({ period }: { period: Period }) {
   const t = useTheme()
   const left = daysUntil(period.leaveDeadline!)
   const soon = left <= SOON_DAYS
+  const stacked = useWindowDimensions().fontScale > 1.2   // large text: the button moves under the deadline
   return (
     <View style={[styles.leave, soon ? { backgroundColor: t.warnBg } : { backgroundColor: t.card, borderColor: t.line, borderWidth: StyleSheet.hairlineWidth }]}>
       <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>Leave is open for {period.name}</Text>
-      <View style={styles.leaveLine}>
-        <Text style={[ui.meta, { flex: 1, color: soon ? t.warnText : t.text2 }]}>
-          Closes {format(parseISO(period.leaveDeadline!), 'EEEE, d MMMM')} · {left === 0 ? 'closes today' : left === 1 ? '1 day left' : `${left} days left`}
+      <View style={stacked ? { gap: space.sm, alignItems: 'flex-start' } : styles.leaveLine}>
+        <Text style={[ui.meta, { flex: stacked ? 0 : 1, color: soon ? t.warnText : t.text2 }]}>
+          Closes {format(parseISO(period.leaveDeadline!), 'EEE, d MMM')} · {left === 0 ? 'closes today' : left === 1 ? '1 day left' : `${left} days left`}
         </Text>
         <Pressable
           onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/my-leave`)}
@@ -206,7 +216,10 @@ const styles = StyleSheet.create({
   pageMonth: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
   pageDay: { fontSize: 24, fontWeight: '700', marginTop: 2 },
   moon: { position: 'absolute', top: 0, right: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
-  todayRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 60, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.md },
+  // Compact contact card: grows when the name wraps; avatar and chevron centre on the whole text block.
+  todayRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.md, paddingVertical: space.sm + 6 },
+  noAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  todayName: { fontSize: 17, fontWeight: '600', lineHeight: 22 },
   leave: { borderRadius: radius.card, padding: space.md, gap: space.sm },
   leaveLine: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   leaveButton: { minHeight: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md },

@@ -5,6 +5,7 @@ import { Children, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native'
 
 import { radius, space, useTheme } from '@/theme'
+import { initials } from '@/utils/names'
 
 /** An icon: SF Symbol on iOS, Material Symbol on Android. */
 export type IconName = { ios: SFSymbol; md: AndroidSymbol }
@@ -137,3 +138,14 @@ export const styles = StyleSheet.create({
   body: { fontSize: 16, fontWeight: '400' },
   meta: { fontSize: 13, fontWeight: '400', fontVariant: ['tabular-nums'] },
 })
+
+/** Initials avatar: deep teal on mint, or white on teal for you. Shared by Home's "On call today" and the day sheet. */
+export function Avatar({ name, mine = false, size = 44 }: { name: string; mine?: boolean; size?: number }) {
+  const t = useTheme()
+  return (
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: mine ? t.brand : t.brandSoft }}>
+      <Text style={{ fontSize: Math.round(size * 0.36), fontWeight: '600', color: mine ? t.onBrand : t.brand }}>{initials(name)}</Text>
+    </View>
+  )
+}
+
