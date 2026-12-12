@@ -77,17 +77,30 @@ export function Home() {
         <Text style={[ui.meta, { color: t.text2 }]}>Loading...</Text>
       ) : me.data && !me.data.personId ? (
         <Empty title="No on-call shifts" hint="This account is not an officer on the rota." />
-      ) : next ? (
+      ) : (
         <>
-          <HeroCard t={t} label={next.date === today ? "You're on call today" : 'Next on call'} date={next.date}>
-            <Text style={[styles.heroDate, { color: t.onHero }]}>{format(parseISO(next.date), 'EEE, d MMM')}</Text>
-            <Text style={[ui.meta, { color: t.onHero, opacity: 0.85 }]}>
-              {capitalise(inDays(daysUntil(next.date)))} · {next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
-              {next.inReview ? ' · provisional' : ''}
-            </Text>
+          {/* The main card is always about you: your next shift, or that there is none. */}
+          <HeroCard t={t} label={next?.date === today ? "You're on call today" : 'Next on call'} date={next?.date ?? today}>
+            {next ? (
+              <>
+                <Text style={[styles.heroDate, { color: t.onHero }]}>{format(parseISO(next.date), 'EEE, d MMM')}</Text>
+                <Text style={[ui.meta, { color: t.onHero, opacity: 0.85 }]}>
+                  {capitalise(inDays(daysUntil(next.date)))} · {next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
+                  {next.inReview ? ' · provisional' : ''}
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.heroName, { color: t.onHero }]}>No upcoming shift</Text>
+                <Pressable onPress={toRota} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start', marginTop: space.xs }}>
+                  <Text style={[ui.body, { color: MINT, fontWeight: '600' }]}>View rota →</Text>
+                </Pressable>
+              </>
+            )}
           </HeroCard>
 
-          {todayText && next.date !== today ? (
+          {/* Who's covering today, unless it's you (the main card already says so). */}
+          {todayText ? (
             <Pressable onPress={toRota} accessibilityRole="link" accessibilityHint="Opens the rota"
               style={[styles.todayRow, { backgroundColor: t.card, borderColor: t.line }]}>
               <Icon name={{ ios: 'person', md: 'person' }} color={t.brand} size={20} />
@@ -101,13 +114,11 @@ export function Home() {
 
           {openForLeave ? <LeaveOpen period={openForLeave} /> : null}
 
-          <View style={{ gap: space.sm }}>
-            <Text style={[ui.label, { color: t.text2 }]}>My shifts in {format(now, 'MMMM')}</Text>
-            <Card style={{ paddingVertical: 0, gap: 0, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line }}>
-              {thisMonth.length === 0 ? (
-                <Text style={[ui.body, { color: t.text2, paddingVertical: space.md }]}>No shifts this month.</Text>
-              ) : (
-                thisMonth.map((s, i) => (
+          {thisMonth.length > 0 ? (
+            <View style={{ gap: space.sm }}>
+              <Text style={[ui.label, { color: t.text2 }]}>My shifts in {format(now, 'MMMM')}</Text>
+              <Card style={{ paddingVertical: 0, gap: 0, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line }}>
+                {thisMonth.map((s, i) => (
                   <View key={s.date} style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line }, s.date < today && { opacity: 0.5 }]}>
                     <View style={[styles.dateTile, { backgroundColor: t.brandSoft }]}>
                       <Text style={{ fontSize: 11, color: t.brand }}>{format(parseISO(s.date), 'EEE')}</Text>
@@ -118,26 +129,10 @@ export function Home() {
                     </Text>
                     <Text style={[ui.meta, { color: t.text2 }]}>{s.date < today ? 'done' : inDays(daysUntil(s.date))}</Text>
                   </View>
-                ))
-              )}
-            </Card>
-          </View>
-        </>
-      ) : (
-        <>
-          <HeroCard t={t} label={meToday ? "You're on call today" : 'On call today'} date={today}>
-            <Text style={[styles.heroName, { color: t.onHero }]}>{meToday ? todayDay?.personName : todayText}</Text>
-            <Pressable onPress={toRota} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start', marginTop: space.xs }}>
-              <Text style={[ui.body, { color: MINT, fontWeight: '600' }]}>View today’s rota →</Text>
-            </Pressable>
-          </HeroCard>
-
-          {openForLeave ? <LeaveOpen period={openForLeave} /> : null}
-
-          <View style={{ gap: space.sm }}>
-            <Text style={[ui.label, { color: t.text2 }]}>Your schedule</Text>
-            <Text style={[ui.body, { color: t.text2, marginLeft: space.xs }]}>No upcoming shifts for you.</Text>
-          </View>
+                ))}
+              </Card>
+            </View>
+          ) : null}
         </>
       )}
       {shifts.data ? <Freshness updatedAt={shifts.dataUpdatedAt} error={shifts.error ?? me.error} onRetry={refresh} /> : null}
@@ -204,12 +199,13 @@ const styles = StyleSheet.create({
   hero: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.card, padding: space.page },
   heroDate: { fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginVertical: 2 },
   heroName: { fontSize: 20, fontWeight: '600', lineHeight: 26 },
-  art: { width: 72, flexShrink: 1, minWidth: 48, aspectRatio: 72 / 80, justifyContent: 'flex-end' },
-  page_: { width: '86%', aspectRatio: 1, borderRadius: 12, overflow: 'hidden', alignItems: 'center' },
+  // Fixed box: the page sits bottom-left, the moon top-right in its own corner, so they never overlap.
+  art: { width: 80, height: 76 },
+  page_: { position: 'absolute', left: 0, bottom: 0, width: 56, height: 56, borderRadius: 12, overflow: 'hidden', alignItems: 'center' },
   pageTop: { alignSelf: 'stretch', paddingVertical: 2, alignItems: 'center' },
   pageMonth: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
   pageDay: { fontSize: 24, fontWeight: '700', marginTop: 2 },
-  moon: { position: 'absolute', top: 0, right: 0 },
+  moon: { position: 'absolute', top: 0, right: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   todayRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 60, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.md },
   leave: { borderRadius: radius.card, padding: space.md, gap: space.sm },
   leaveLine: { flexDirection: 'row', alignItems: 'center', gap: space.md },
