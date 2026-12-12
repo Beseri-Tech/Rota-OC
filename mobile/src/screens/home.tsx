@@ -6,7 +6,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
-import { Avatar, Card, Empty, ErrorState, Freshness, Icon, Logo, styles as ui } from '@/components/ui'
+import { Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, Logo, styles as ui } from '@/components/ui'
+import { askForPush, declinePush, pushState } from '@/push'
 import { SwapCard } from '@/screens/swaps/home-card'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
@@ -27,6 +28,7 @@ export function Home() {
   const me = useMe()
   const shifts = useShifts(me.data?.personId)
   const periods = usePeriods()
+  const push = pushState.useValue()
   const now = new Date()
   const today = todayIso()
   const month = today.slice(0, 7)
@@ -71,6 +73,15 @@ export function Home() {
         </View>
         <Logo size={40} />
       </View>
+
+      {push.status === 'undetermined' && !push.declined ? (
+        <Card style={{ gap: space.sm }}>
+          <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>Turn on notifications?</Text>
+          <Text style={[ui.meta, { color: t.text2 }]}>Get told when the rota is published, a swap needs you, or your leave changes.</Text>
+          <Button title="Allow" onPress={() => void askForPush()} />
+          <Button title="Not now" kind="quiet" onPress={declinePush} />
+        </Card>
+      ) : null}
 
       {failed ? (
         <ErrorState message={failed.message} onRetry={refresh} />

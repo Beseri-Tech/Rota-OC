@@ -11,6 +11,7 @@ import { loadSession, session } from '@/api/session'
 import { LockOverlay, UpdateRequired } from '@/components/overlays'
 import { sheetOptions } from '@/components/tab-stack'
 import { useAppLock } from '@/lock'
+import { PushHandler } from '@/push'
 import { loadAppearance } from '@/theme'
 
 SplashScreen.preventAutoHideAsync()
@@ -49,6 +50,7 @@ export default function RootLayout() {
             <Stack.Screen name="swap/new" options={{ presentation: 'modal', headerShown: true, title: 'Ask for a swap', headerShadowVisible: false }} />
           </Stack.Protected>
         </Stack>
+        {signedIn && !mustChangePassword ? <PushHandler /> : null}
         {signedIn ? <LockOverlay /> : null}
         {mustUpdate ? <UpdateRequired /> : null}
       </ThemeProvider>
