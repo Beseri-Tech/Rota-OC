@@ -10,7 +10,8 @@ namespace Rota.Api.Data;
 /// can't show another hospital's data by forgetting a Where. No facility (a master who hasn't picked one, login, background
 /// services) = no filter; every non-master account has a facility, so only masters and system code see across hospitals.
 /// </summary>
-public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttpContextAccessor? http = null)
+public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttpContextAccessor? http = null,
+    Microsoft.Extensions.Caching.Memory.IMemoryCache? cache = null)
     : DbContext(options), IDataProtectionKeyContext
 {
     /// <summary>The hospital this request works in, from the login cookie.</summary>
@@ -23,6 +24,7 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
     public DbSet<SuratArahan> SuratArahan => Set<SuratArahan>();
     public DbSet<EtapClaim> EtapClaims => Set<EtapClaim>();
     public DbSet<Person> People => Set<Person>();
+    public DbSet<Device> Devices => Set<Device>();
 
     /// <summary>The people on the rota (officers and on-call admins): every rota, leave and tally list starts here.</summary>
     public IQueryable<Person> Officers => People.Where(p => p.Role == AccountRole.Officer || p.Role == AccountRole.Admin);
@@ -247,6 +249,18 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
             e.HasIndex(o => o.SentAt);
         });
 
+        b.Entity<Device>(e =>
+        {
+            e.ToTable("devices");
+            e.Property(d => d.Platform).HasMaxLength(16);
+            e.Property(d => d.AppVersion).HasMaxLength(32);
+            e.Property(d => d.PushToken).HasMaxLength(256);
+            e.Property(d => d.RefreshTokenHash).HasMaxLength(64);
+            e.Property(d => d.SecurityStamp).HasMaxLength(64);
+            e.HasIndex(d => d.AccountId);
+            e.HasOne<Person>().WithMany().HasForeignKey(d => d.AccountId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         b.Entity<Notification>(e =>
         {
             e.ToTable("notifications");
@@ -447,6 +461,9 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
     /// <summary>New rows get the current hospital (and its state, for holidays) unless the code set one.</summary>
     public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
+        // Anyone edited or removed is checked afresh at their next request (password, role, enabled, status, stamp).
+        var changedPeople = cache is null ? [] : ChangeTracker.Entries<Person>()
+            .Where(e => e.State is EntityState.Modified or EntityState.Deleted).Select(e => e.Entity.Id).ToList();
         if (FacilityId is { } fid)
         {
             Guid? stateId = null;
@@ -465,7 +482,9 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
                 }
             }
         }
-        return await base.SaveChangesAsync(ct);
+        int saved = await base.SaveChangesAsync(ct);
+        foreach (var id in changedPeople) cache!.Remove(Session.CacheKey(id));
+        return saved;
     }
 
     /// <summary>

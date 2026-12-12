@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Rota.Api.Data;
 
 namespace Rota.Api.Auth;
@@ -20,6 +21,7 @@ public static class Session
     private const string StampClaim = "stamp";
     private const string MustChangeClaim = "must_change";
     private const string FacilityIdClaim = "fid";
+    private const string DeviceIdClaim = "did";
     private const string RememberClaim = "rm";      // "1" = "Stay signed in on this device" was ticked
     private const string SignedInAtClaim = "since"; // unix seconds of the password sign-in (re-sign-ins keep it)
 
@@ -37,6 +39,9 @@ public static class Session
         !IsRemembered(user) ? ShortLifetime : user.IsAdmin() ? AdminRememberLifetime : OfficerRememberLifetime;
 
     public static Guid? AccountId(this ClaimsPrincipal user) => GuidClaim(user, AccountIdClaim);
+    /// <summary>The phone this bearer token was issued to (null for a cookie session).</summary>
+    public static Guid? DeviceId(this ClaimsPrincipal user) => GuidClaim(user, DeviceIdClaim);
+    public static string? Stamp(this ClaimsPrincipal user) => user.FindFirstValue(StampClaim);
     public static Guid? PersonId(this ClaimsPrincipal user) => GuidClaim(user, PersonIdClaim);
 
     /// <summary>The hospital the user works in: their own, or the one a master picked (null = none picked).</summary>
@@ -59,6 +64,20 @@ public static class Session
         bool keep = remember ?? IsRemembered(http.User);
         long since = fresh || !long.TryParse(http.User.FindFirstValue(SignedInAtClaim), out var prev)
             ? DateTimeOffset.UtcNow.ToUnixTimeSeconds() : prev;
+        var claims = BaseClaims(a, facilityId);
+        claims.Add(new(SignedInAtClaim, since.ToString()));
+        if (keep) claims.Add(new(RememberClaim, "1"));
+
+        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+        var principal = new ClaimsPrincipal(identity);
+        var now = DateTimeOffset.UtcNow;
+        var props = new AuthenticationProperties { IsPersistent = keep, IssuedUtc = now, ExpiresUtc = ExpiryFor(principal, now) };
+        return http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, props);
+    }
+
+    /// <summary>The claims shared by the cookie and the phone app's access token.</summary>
+    public static List<Claim> BaseClaims(Person a, Guid? facilityId, Guid? deviceId = null)
+    {
         var claims = new List<Claim>
         {
             new(AccountIdClaim, a.Id.ToString()),
@@ -70,15 +89,29 @@ public static class Session
         if (a.OnRota) claims.Add(new(PersonIdClaim, a.Id.ToString()));
         if (a.MustChangePassword) claims.Add(new(MustChangeClaim, "1"));
         if ((a.Role == AccountRole.Master ? facilityId : a.FacilityId) is { } fid) claims.Add(new(FacilityIdClaim, fid.ToString()));
+        if (deviceId is { } did) claims.Add(new(DeviceIdClaim, did.ToString()));
+        return claims;
+    }
 
-        claims.Add(new(SignedInAtClaim, since.ToString()));
-        if (keep) claims.Add(new(RememberClaim, "1"));
+    public static string CacheKey(Guid accountId) => "account-stamp:" + accountId;
 
-        var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
-        var principal = new ClaimsPrincipal(identity);
-        var now = DateTimeOffset.UtcNow;
-        var props = new AuthenticationProperties { IsPersistent = keep, IssuedUtc = now, ExpiresUtc = ExpiryFor(principal, now) };
-        return http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, props);
+    /// <summary>
+    /// Is the account still allowed in with this stamp (enabled, same stamp, not Left)? One check for the cookie and the
+    /// bearer token, remembered 30 s per account; <see cref="RotaDbContext"/> evicts it when a person is saved.
+    /// ponytail: the cache is per container; another container sees a change within 30 s. Add a shared evict (Redis or
+    /// pub/sub) if containers grow.
+    /// </summary>
+    public static async Task<bool> AccountIsCurrentAsync(IServiceProvider sp, Guid? id, string? stamp)
+    {
+        if (id is not { } aid || stamp is null) return false;
+        var current = await sp.GetRequiredService<IMemoryCache>().GetOrCreateAsync(CacheKey(aid), async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30);
+            return await sp.GetRequiredService<RotaDbContext>().People.IgnoreQueryFilters()
+                .Where(a => a.Id == aid && a.Enabled && a.Status != OfficerStatus.Left)
+                .Select(a => a.SecurityStamp).FirstOrDefaultAsync();
+        });
+        return current == stamp;
     }
 
     private static DateTimeOffset ExpiryFor(ClaimsPrincipal user, DateTimeOffset now)
@@ -101,11 +134,8 @@ public static class Session
         var user = ctx.Principal;
         var id = user?.AccountId();
         string? stamp = user?.FindFirstValue(StampClaim);
-        var db = ctx.HttpContext.RequestServices.GetRequiredService<RotaDbContext>();
 
-        bool ok = id is not null && await db.People.IgnoreQueryFilters().AnyAsync(a =>
-            a.Id == id && a.Enabled && a.SecurityStamp == stamp && a.Status != OfficerStatus.Left);
-        if (!ok)
+        if (!await AccountIsCurrentAsync(ctx.HttpContext.RequestServices, id, stamp))
         {
             ctx.RejectPrincipal();
             await ctx.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);

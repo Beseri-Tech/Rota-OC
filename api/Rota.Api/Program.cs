@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -60,7 +61,14 @@ builder.Services.AddOpenApi();
 
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+builder.Services.AddMemoryCache();
+// The web uses the cookie; the phone app sends "Authorization: Bearer" (a 15-minute token, see /api/auth/token).
+const string SmartScheme = "CookieOrBearer";
+builder.Services.AddAuthentication(SmartScheme)
+    .AddPolicyScheme(SmartScheme, null, o => o.ForwardDefaultSelector = ctx =>
+        ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? BearerTokenDefaults.AuthenticationScheme : CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddBearerToken(BearerTokenDefaults.AuthenticationScheme, o => o.BearerTokenExpiration = AuthEndpoints.AccessLifetime)
     .AddCookie(o =>
     {
         o.Cookie.Name = "rota_session";
@@ -131,6 +139,20 @@ app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
+// Phone apps older than App:MinMobileVersion must update (unset = no minimum). The web sends no X-App-Version, so it is never blocked.
+app.Use(async (http, next) =>
+{
+    if (Version.TryParse(app.Configuration["App:MinMobileVersion"], out var min) &&
+        Version.TryParse(http.Request.Headers["X-App-Version"].ToString(), out var have) && have < min &&
+        !http.Request.Path.StartsWithSegments("/api/health"))
+    {
+        await Results.Problem("Please update the Rota-OC app to keep using it.", statusCode: StatusCodes.Status426UpgradeRequired,
+            extensions: new Dictionary<string, object?> { ["code"] = "update-required" }).ExecuteAsync(http);
+        return;
+    }
+    await next();
+});
+
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 
@@ -155,6 +177,17 @@ string[] webOrigins = (app.Configuration["App:WebOrigin"] ?? "")
 app.UseCors(p => p.WithOrigins(webOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials());
 app.UseRateLimiter();
 app.UseAuthentication();
+// A bearer token carries the account's stamp: check it like the cookie does (disabled, password/role changed, Left).
+app.Use(async (http, next) =>
+{
+    if (http.User.DeviceId() is not null && http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null &&
+        !await Session.AccountIsCurrentAsync(http.RequestServices, http.User.AccountId(), http.User.Stamp()))
+    {
+        http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+    await next();
+});
 app.UseAuthorization();
 
 // A master works in one hospital at a time: until they pick one, only the pages that aren't about a hospital answer.
