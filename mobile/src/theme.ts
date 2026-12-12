@@ -14,7 +14,7 @@ const light = {
   confirmedBg: '#f3e8ff', confirmedBorder: '#a855f7', confirmedText: '#6b21a8',
   okBg: '#d1fae5', okText: '#047857',
   holidayText: '#047857', warnBg: '#fef3c7', warnText: '#92400e', error: '#b91c1c',
-  unreadBg: '#f5fdff', heroBg: '#0e7490', onHero: '#ffffff',
+  unreadBg: '#f5fdff', heroBg: '#0b5868', heroTo: '#10798a', onHero: '#ffffff',
   /** Design review: spacing and fine dividers instead of shadows. Kept as a token so one card can opt back in. */
   shadow: undefined as string | undefined,
   heroShadow: undefined as string | undefined,
@@ -31,7 +31,7 @@ const dark: Theme = {
   confirmedBg: '#3b0764', confirmedBorder: '#a855f7', confirmedText: '#f3e8ff',
   okBg: '#064e3b', okText: '#a7f3d0',
   holidayText: '#34d399', warnBg: '#3a2a10', warnText: '#fcd34d', error: '#f87171',
-  unreadBg: '#15303a', heroBg: '#155e75', onHero: '#ecfeff',
+  unreadBg: '#15303a', heroBg: '#0a3f4b', heroTo: '#0f5c6b', onHero: '#ecfeff',
   shadow: undefined,
   heroShadow: undefined,
 }

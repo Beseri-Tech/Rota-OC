@@ -152,7 +152,8 @@ export function Home() {
 /** The deep teal main card: text on the left, the calendar-and-moon art on the right (it shrinks for long names). */
 function HeroCard({ t, label, date, children }: { t: Theme; label: string; date: string; children: ReactNode }) {
   return (
-    <View style={[styles.hero, { backgroundColor: t.heroBg }]}>
+    // Gentle light source: deep teal behind the text, brightening diagonally toward the artwork.
+    <View style={[styles.hero, { backgroundColor: t.heroBg, experimental_backgroundImage: `linear-gradient(to top right, ${t.heroBg}, ${t.heroTo})` }]}>
       <View style={{ flex: 1, gap: space.xs }}>
         <Text style={[ui.meta, { color: MINT, fontWeight: '600' }]}>{label}</Text>
         {children}
@@ -162,19 +163,27 @@ function HeroCard({ t, label, date, children }: { t: Theme; label: string; date:
   )
 }
 
-/** A small calendar page with the date highlighted and a crescent moon: the one illustration on Home. */
+/**
+ * A little desk calendar (two binding tabs like the logo, a second sheet behind, a soft shadow) with a pale-mint
+ * crescent tucked behind its upper-right corner. Drawn back to front: moon, back sheet, page, tabs.
+ */
 function CalendarArt({ t, date }: { t: Theme; date: string }) {
+  const d = parseISO(date)
   return (
     <View style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[styles.page_, { backgroundColor: t.onHero }]}>
+      <View style={[styles.moon, { backgroundColor: MINT }]}>
+        {/* The bite matches the card's upper-right gradient colour, leaving a solid crescent. */}
+        <View style={[styles.moonBite, { backgroundColor: t.heroTo }]} />
+      </View>
+      <View style={[styles.sheetBack, { backgroundColor: '#d5ecef' }]} />
+      <View style={[styles.sheetFront, { backgroundColor: '#ffffff' }]}>
         <View style={[styles.pageTop, { backgroundColor: MINT }]}>
-          <Text style={[styles.pageMonth, { color: t.heroBg }]}>{format(parseISO(date), 'MMM').toUpperCase()}</Text>
+          <Text style={[styles.pageMonth, { color: '#0b5868' }]}>{format(d, 'MMM').toUpperCase()}</Text>
         </View>
-        <Text style={[styles.pageDay, { color: t.heroBg }]}>{format(parseISO(date), 'd')}</Text>
+        <Text style={[styles.pageDay, { color: '#0b5868' }]}>{format(d, 'd')}</Text>
       </View>
-      <View style={styles.moon}>
-        <Icon name={{ ios: 'moon.fill', md: 'bedtime' }} color={MINT} size={22} />
-      </View>
+      <View style={[styles.tab, { left: CAL_LEFT + 14 }]} />
+      <View style={[styles.tab, { left: CAL_LEFT + CAL - 14 - TAB_W }]} />
     </View>
   )
 }
@@ -203,6 +212,11 @@ function LeaveOpen({ period }: { period: Period }) {
   )
 }
 
+// Desk calendar geometry.
+const CAL = 60
+const CAL_LEFT = 0
+const TAB_W = 6
+
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space.page, paddingBottom: space.xl, gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
@@ -210,12 +224,18 @@ const styles = StyleSheet.create({
   heroDate: { fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginVertical: 2 },
   heroName: { fontSize: 20, fontWeight: '600', lineHeight: 26 },
   // Fixed box: the page sits bottom-left, the moon top-right in its own corner, so they never overlap.
-  art: { width: 80, height: 76 },
-  page_: { position: 'absolute', left: 0, bottom: 0, width: 56, height: 56, borderRadius: 12, overflow: 'hidden', alignItems: 'center' },
-  pageTop: { alignSelf: 'stretch', paddingVertical: 2, alignItems: 'center' },
-  pageMonth: { fontSize: 10, fontWeight: '700', letterSpacing: 0.5 },
-  pageDay: { fontSize: 24, fontWeight: '700', marginTop: 2 },
-  moon: { position: 'absolute', top: 0, right: 0, width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  art: { width: 90, height: 84 },
+  moon: { position: 'absolute', top: 2, right: 8, width: 34, height: 34, borderRadius: 17, overflow: 'hidden' },
+  moonBite: { position: 'absolute', top: -7, right: -9, width: 32, height: 32, borderRadius: 16 },
+  sheetBack: { position: 'absolute', left: CAL_LEFT + 3, bottom: 0, width: CAL, height: CAL, borderRadius: 12 },
+  sheetFront: {
+    position: 'absolute', left: CAL_LEFT, bottom: 3, width: CAL, height: CAL, borderRadius: 12, overflow: 'hidden', alignItems: 'center',
+    boxShadow: '0px 4px 8px rgba(4, 40, 48, 0.35)',
+  },
+  tab: { position: 'absolute', bottom: 3 + CAL - 6, width: TAB_W, height: 12, borderRadius: 3, backgroundColor: '#e6f7f5', boxShadow: '0px 1px 2px rgba(4, 40, 48, 0.3)' },
+  pageTop: { alignSelf: 'stretch', paddingTop: 7, paddingBottom: 2, alignItems: 'center' },
+  pageMonth: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+  pageDay: { fontSize: 26, fontWeight: '700', marginTop: 1, fontVariant: ['tabular-nums'] },
   // Compact contact card: grows when the name wraps; avatar and chevron centre on the whole text block.
   todayRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.md, paddingVertical: space.sm + 6 },
   noAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
