@@ -22,6 +22,10 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
         <NativeTabs.Trigger.Label>Rota</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(leave)">
+        <NativeTabs.Trigger.Icon sf="calendar.badge.plus" md="edit_calendar" />
+        <NativeTabs.Trigger.Label>My Leave</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(inbox)">
         <NativeTabs.Trigger.Icon sf={{ default: 'bell', selected: 'bell.fill' }} md="notifications" />
         <NativeTabs.Trigger.Label>Inbox</NativeTabs.Trigger.Label>

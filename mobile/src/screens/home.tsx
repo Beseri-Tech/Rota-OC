@@ -1,11 +1,9 @@
 import { differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
-import * as WebBrowser from 'expo-web-browser'
 import type { ReactNode } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { WEB_URL } from '@/api/client'
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
 import { Avatar, Card, Empty, ErrorState, Freshness, Icon, Logo, styles as ui } from '@/components/ui'
@@ -234,6 +232,7 @@ function CalendarArt({ t, date }: { t: Theme; date: string }) {
 
 function LeaveOpen({ period }: { period: Period }) {
   const t = useTheme()
+  const router = useRouter()
   const deadline = parseISO(period.leaveDeadline!)
   const left = daysUntil(period.leaveDeadline!)
   const soon = left <= SOON_DAYS
@@ -270,12 +269,11 @@ function LeaveOpen({ period }: { period: Period }) {
           Closes <Text style={{ fontWeight: '600', color: t.ink }}>{format(deadline, 'EEE, d MMM')}</Text>
         </Text>
         <Pressable
-          onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/my-leave`)}
-          accessibilityRole="link"
-          accessibilityLabel="Enter leave on the website"
+          onPress={() => router.navigate('/(tabs)/(leave)')}
+          accessibilityRole="button"
+          accessibilityLabel="Enter leave"
           style={({ pressed }) => [styles.leaveButton, stacked && { alignSelf: 'stretch' }, { backgroundColor: t.brand, opacity: pressed ? 0.8 : 1 }]}>
           <Text style={[ui.meta, { color: t.onBrand, fontWeight: '600' }]}>Enter leave</Text>
-          <Icon name={{ ios: 'arrow.up.right', md: 'open_in_new' }} color={t.onBrand} size={14} />
         </Pressable>
       </View>
     </View>
