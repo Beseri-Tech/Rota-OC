@@ -269,6 +269,7 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
             e.Property(n => n.Body).HasMaxLength(1000);
             e.Property(n => n.Link).HasMaxLength(200);
             e.HasIndex(n => new { n.AccountId, n.CreatedAt });
+            e.HasIndex(n => n.Id).HasFilter("\"PushedAt\" IS NULL").HasDatabaseName("IX_notifications_unpushed");
             e.HasOne<Person>().WithMany().HasForeignKey(n => n.AccountId).OnDelete(DeleteBehavior.Cascade);
         });
 
