@@ -35,7 +35,9 @@ export function Rota() {
   const refresh = () => { void periods.refetch(); void rota.refetch() }
 
   const byDate = useMemo(() => new Map((rota.data?.days ?? []).map(d => [d.date, d])), [rota.data])
-  const myCount = useMemo(() => (rota.data?.days ?? []).filter(d => mineId && d.personId === mineId).length, [rota.data, mineId])
+  const myDays = useMemo(() => (rota.data?.days ?? []).filter(d => mineId && d.personId === mineId).map(d => d.date).sort(), [rota.data, mineId])
+  const myCount = myDays.length
+  const nextMine = myDays.find(d => d >= today)
 
   // One Sunday-first grid per calendar month the period touches; days outside the period are blank.
   const months = useMemo(() => {
@@ -46,9 +48,10 @@ export function Rota() {
       const cells: (string | null)[] = Array(getDay(first)).fill(null)
       for (let d = first; d <= endOfMonth(first); d = addDays(d, 1)) cells.push(iso(d))
       while (cells.length % 7) cells.push(null)
-      return { key: iso(first), title: format(first, 'MMMM yyyy'), cells }
+      const month = iso(first).slice(0, 7)
+      return { key: iso(first), title: format(first, 'MMMM yyyy'), cells, mine: myDays.filter(d => d.startsWith(month)).length }
     })
-  }, [rota.data])
+  }, [rota.data, myDays])
 
   if (!periods.data && periods.error) return <ErrorState message={periods.error.message} onRetry={refresh} />
   if (periods.data && !period) return <Empty title="No published rota yet" hint="The rota appears here once it is published." />
@@ -65,20 +68,41 @@ export function Rota() {
 
       {rota.data ? (
         <>
-          {/* Design review: the personal summary is secondary text under the period dates, so the first month sits higher. */}
-          <Text style={[ui.meta, { color: t.text2, marginTop: -space.sm }]}>
-            {myCount === 0 ? 'No on-call days for you this period' : `You're on call ${myCount} ${myCount === 1 ? 'day' : 'days'} this period`}
-            {rota.data.inReview ? ' · in review, may change' : ''}
-          </Text>
+          {/* Your period at a glance: two stats in one quiet card, so the first month still sits high. */}
+          <View style={[styles.summary, { backgroundColor: t.card, borderColor: t.line }]}>
+            <View style={styles.stat}>
+              <Text style={[ui.meta, { color: t.text2 }]}>Your on-call days</Text>
+              <Text style={[styles.statValue, { color: t.ink }]}>{myCount}</Text>
+            </View>
+            <View style={[styles.statDivider, { backgroundColor: t.line }]} />
+            <View style={styles.stat}>
+              <Text style={[ui.meta, { color: t.text2 }]}>Your next</Text>
+              <Text style={[styles.statValue, { color: nextMine ? t.brand : t.text3 }]} numberOfLines={1}>
+                {nextMine ? format(parseISO(nextMine), 'EEE, d MMM') : myCount ? 'Done' : 'None'}
+              </Text>
+            </View>
+            {rota.data.inReview ? (
+              <View style={[styles.reviewPill, { backgroundColor: t.warnBg }]}>
+                <Text style={[styles.reviewText, { color: t.warnText }]}>In review</Text>
+              </View>
+            ) : null}
+          </View>
 
           <Legend t={t} />
 
           {months.map(m => (
             <View key={m.key} style={[styles.month, { backgroundColor: t.card, borderColor: t.line }]}>
-              <Text style={[ui.h2, { color: t.ink }]}>{m.title}</Text>
+              <View style={styles.monthHead}>
+                <Text style={[ui.h2, { color: t.ink, flex: 1 }]}>{m.title}</Text>
+                {m.mine > 0 ? (
+                  <View style={[styles.minePill, { backgroundColor: t.brandSoft }]}>
+                    <Text style={[styles.minePillText, { color: t.brand }]}>{m.mine} {m.mine === 1 ? 'shift' : 'shifts'}</Text>
+                  </View>
+                ) : null}
+              </View>
               <View style={styles.grid}>
                 {WEEKDAYS.map((w, i) => (
-                  <Text key={i} style={[styles.cell, ui.meta, styles.weekday, { color: t.text3 }]}>{w}</Text>
+                  <Text key={i} style={[styles.cell, ui.meta, styles.weekday, { color: i === 0 || i === 6 ? t.text2 : t.text3, fontWeight: i === 0 || i === 6 ? '700' : '500' }]}>{w}</Text>
                 ))}
                 {m.cells.map((date, i) => {
                   const day = date ? byDate.get(date) : undefined
@@ -105,7 +129,9 @@ export function Rota() {
                         style={({ pressed }) => [
                           styles.day,
                           {
-                            backgroundColor: mine ? t.brand : day.isWeekendHoliday ? t.surface : t.card,
+                            backgroundColor: mine ? t.heroBg : day.isWeekendHoliday ? t.surface : t.card,
+                            // Your shifts share the Home card's teal light.
+                            experimental_backgroundImage: mine ? `linear-gradient(to top right, ${t.heroBg}, ${t.heroTo})` : undefined,
                             // Today on your own shift: an ink ring, so it still shows on the teal fill.
                             borderColor: isToday ? (mine ? t.ink : t.brand) : 'transparent',
                             transform: [{ scale: pressed ? 0.94 : 1 }],
@@ -222,6 +248,15 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
   swatch: { width: 14, height: 14, borderRadius: 5 },
+  summary: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 4, paddingHorizontal: space.md, gap: space.md },
+  stat: { flex: 1, gap: 2 },
+  statValue: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
+  reviewPill: { position: 'absolute', top: space.sm, right: space.sm, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
+  reviewText: { fontSize: 11, fontWeight: '700' },
+  monthHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  minePill: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3 },
+  minePillText: { fontSize: 12, fontWeight: '600' },
   month: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, padding: space.md, gap: space.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, padding: 2.5 },
