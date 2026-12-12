@@ -86,4 +86,16 @@ public class RoleTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         for (int i = 0; i < 300 && !(Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any()); i++) await Task.Delay(100);
         Assert.True(Directory.Exists(dir) && Directory.EnumerateFiles(dir).Any());
     }
+
+    [Fact]
+    public async Task Api_role_health_is_503_until_the_database_is_migrated()
+    {
+        await using var app = fixture.CreateApp(new() { ["Role"] = "api", ["Database:MigrateOnStartup"] = "false" });
+        var client = app.CreateClient();
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/api/health")).StatusCode);
+
+        using (var scope = app.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<RotaDbContext>().Database.MigrateAsync();   // what the worker does
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/health")).StatusCode);
+    }
 }

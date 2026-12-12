@@ -116,6 +116,8 @@ Switching over (the commented example is at the end of `docker-compose.yml`; in 
 2. Set `Role: api` and `Database__MigrateOnStartup: "false"` on `app`, and make it `depends_on` the worker with `condition: service_healthy`.
 3. Redeploy. Check that the worker logs show mail/backup activity and that only one container has `Role: worker`.
 
+Migrations: only the worker migrates. An `api` container's `/api/health` answers 503 ("waiting for database migrations") until the database has no pending migrations, so compose and monitoring see it as unhealthy until the worker has finished; once it is up to date it stays healthy. Because Watchtower or Portainer may restart an API container before the worker has migrated, and old API containers may briefly run against the new schema, keep migrations backward-compatible for one release: add columns and tables, and don't rename or drop in the same release.
+
 Because the worker is another process, switching email on or off under Settings takes effect on the worker's next mail poll, not instantly.
 
 ### Database backups to R2 (optional)

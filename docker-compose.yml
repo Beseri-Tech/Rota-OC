@@ -84,6 +84,7 @@ services:
   #    environment:
   #      Role: worker
   #      Database__MigrateOnStartup: "true"
+  #      DOTNET_gcServer: "0"   # workstation GC: smaller memory
   #      # ...same ConnectionStrings__Rota, Admin__*, App__*, Smtp__*, Push__*, R2__*, Backup__* as `app`...
   #    healthcheck:
   #      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health || exit 1"]

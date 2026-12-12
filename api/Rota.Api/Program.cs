@@ -248,7 +248,15 @@ app.Use(async (http, next) =>
     await next();
 });
 
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+// An api container leaves migrations to the worker, so it reports unhealthy until the database has caught up
+// (checked until it first is, then remembered: a running API only ever sees its own image's migrations).
+bool migrated = role != "api";
+app.MapGet("/api/health", async (RotaDbContext db) =>
+{
+    if (!migrated && !(await db.Database.GetPendingMigrationsAsync()).Any()) migrated = true;
+    return migrated ? Results.Ok(new { status = "ok" })
+        : Results.Json(new { status = "waiting for database migrations" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+}).AllowAnonymous();
 // The welcome-page videos are kept in the private R2 bucket under media/ (uploaded by CI, shared by staging and
 // production); the browser is sent to a signed link that lasts long enough to watch and seek. Only these names are served; announcements go in media/announcements/.
 var mediaVideos = new Dictionary<string, string> { ["tour.mp4"] = "media/rota-oc-tour.mp4", ["launch-2027.mp4"] = "media/announcements/rota-oc-launch-2027.mp4" };
