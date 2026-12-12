@@ -1,4 +1,5 @@
 import { differenceInCalendarDays, format, isToday } from 'date-fns'
+import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { type ReactNode, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
@@ -93,6 +94,7 @@ function build(items: AppNotification[], strong: (s: string) => ReactNode) {
 
 export function Inbox() {
   const t = useTheme()
+  const router = useRouter()
   const q = useNotifications()
   const { readOne, readAll } = useReadNotifications()
   const { fontScale } = useWindowDimensions()
@@ -110,6 +112,7 @@ export function Inbox() {
   const open = (n: AppNotification, shown: Shown) => {
     if (!n.read) readOne.mutate(n.id)
     if (shown.webLink) void WebBrowser.openBrowserAsync(shown.webLink)
+    else if (n.kind.startsWith('swap-')) router.navigate('/(tabs)/(more)/swaps')
   }
 
   const line = (n: AppNotification, shown: Shown, sub = false) => {

@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
 import { Avatar, Card, Empty, ErrorState, Freshness, Icon, Logo, styles as ui } from '@/components/ui'
+import { SwapCard } from '@/screens/swaps/home-card'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 
@@ -126,6 +127,8 @@ export function Home() {
               <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
             </Pressable>
           ) : null}
+
+          <SwapCard />
 
           {openForLeave ? <LeaveOpen period={openForLeave} /> : null}
 
