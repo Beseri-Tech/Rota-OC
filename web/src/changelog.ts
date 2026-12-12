@@ -12,6 +12,13 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.16.1', date: '2026-12-12', title: 'Home page fits large screens',
+    changes: [
+      { kind: 'fixed', text: 'On 1440p and 4K monitors the home page now scales up to match how it looks on a 1080p screen, instead of sitting in a small column with empty space around it.' },
+      { kind: 'improved', text: 'The "What\'s new" section and the closing screen are centred on their screen, and the closing headline is a little smaller.' },
+    ],
+  },
+  {
     version: '3.16.0', date: '2026-12-12', title: 'Stay signed in on this device',
     changes: [
       { kind: 'new', text: 'The sign-in page has a "Stay signed in on this device" tick box. Officers stay signed in for 30 days of use, admins and supervisors for 7 days, and everyone must type the password again after 90 days. Leave it unticked on a shared computer.' },
