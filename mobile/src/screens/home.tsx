@@ -1,4 +1,4 @@
-import { differenceInCalendarDays, format, parseISO } from 'date-fns'
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import type { ReactNode } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
@@ -12,6 +12,7 @@ import { SwapCard } from '@/screens/swaps/home-card'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { leavePhase } from '@/utils/leave-phase'
+import { onCallNow } from '@/utils/on-call-now'
 
 /** A leave deadline this close turns amber (design review: amber only when it needs attention soon). */
 const SOON_DAYS = 3
@@ -34,13 +35,19 @@ export function Home() {
   const today = todayIso()
   const month = today.slice(0, 7)
 
-  // Who's covering today: the period holding today, once its rota is in review or published.
-  const todayPeriod = (periods.data ?? []).find(p => p.startDate <= today && today <= p.endDate)
-  const hasRota = todayPeriod?.status === 'Published' || todayPeriod?.status === 'Review'
-  const todayRota = useRota(hasRota ? todayPeriod!.id : undefined)
-  const todayDay = todayRota.data?.days.find(d => d.date === today)
+  // Who's covering right now (before 08:00 that is yesterday's officer), from the rota of the period holding each day.
+  const yesterday = format(addDays(parseISO(today), -1), 'yyyy-MM-dd')
+  const periodOf = (date: string) => (periods.data ?? []).find(p => p.startDate <= date && date <= p.endDate)
+  const visible = (p: Period | undefined) => p?.status === 'Published' || p?.status === 'Review'
+  const todayPeriod = periodOf(today)
+  const yesterdayPeriod = periodOf(yesterday)
+  const todayRota = useRota(visible(todayPeriod) ? todayPeriod!.id : undefined)
+  const yesterdayRota = useRota(visible(yesterdayPeriod) && yesterdayPeriod!.id !== todayPeriod?.id ? yesterdayPeriod!.id : undefined)
+  const dayOf = (date: string) => [todayRota.data, yesterdayRota.data].flatMap(r => r?.days ?? []).find(d => d.date === date)
+  // ponytail: worked out on render (focus, refresh, data change), not on a timer; a ticking clock if 08:00/17:00 handovers matter live.
+  const cover = onCallNow(now, today, yesterday, dayOf)
+  const coverPeriod = periodOf(cover.date)
   const myId = me.data?.personId
-  const meToday = !!myId && todayDay?.personId === myId
 
   const all = [...(shifts.data ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const next = all.find(s => s.date >= today)
@@ -55,14 +62,15 @@ export function Home() {
   const firstName = (me.data?.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
   const refreshing = (me.isRefetching || shifts.isRefetching) && !me.isLoading
-  const refresh = () => { void me.refetch(); void shifts.refetch(); void periods.refetch(); void todayRota.refetch() }
+  const refresh = () => { void me.refetch(); void shifts.refetch(); void periods.refetch(); void todayRota.refetch(); void yesterdayRota.refetch() }
   const failed = !shifts.data && (me.error ?? shifts.error)
   const loading = !shifts.data && (me.isLoading || shifts.isLoading)
   const toRota = () => router.navigate('/(tabs)/(rota)')
 
-  // Today's coverage as words: a name, "you", or why there is none.
-  const todayText = meToday ? null
-    : todayDay?.personName ?? (todayDay ? 'No one assigned' : todayPeriod && !hasRota ? "Today's rota isn't published yet" : 'No rota covers today')
+  // The coverage as words: a name, "You", or why there is none.
+  const coverMe = !!myId && cover.day?.personId === myId
+  const coverName = coverMe ? 'You'
+    : cover.day?.personName ?? (cover.day ? 'No one assigned' : coverPeriod && !visible(coverPeriod) ? "The rota isn't published yet" : 'No rota covers this day')
 
   return (
     <View style={{ flex: 1, backgroundColor: t.appBg }}>
@@ -122,40 +130,46 @@ export function Home() {
             )}
           </HeroCard>
 
-          {/* Who's covering today, unless it's you (the main card already says so). */}
-          {todayText ? (
+          {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
+          <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
             <Pressable
-              onPress={todayDay?.personName ? () => router.push({ pathname: '/day/[date]', params: { date: today, periodId: todayPeriod!.id } }) : toRota}
+              onPress={cover.day?.personName ? () => router.push({ pathname: '/day/[date]', params: { date: cover.date, periodId: coverPeriod!.id } }) : toRota}
               accessibilityRole="button"
-              accessibilityHint={todayDay?.personName ? "Shows today's on-call details" : 'Opens the rota'}
-              style={({ pressed }) => [styles.todayRow, { backgroundColor: pressed ? t.surface : t.card, borderColor: t.line }]}>
-              {todayDay?.personName ? (
-                <Avatar name={todayDay.personName} />
+              accessibilityHint={cover.day?.personName ? 'Shows the on-call details' : 'Opens the rota'}
+              style={({ pressed }) => [styles.secondary, { backgroundColor: pressed ? t.surface : t.card, borderColor: t.line }]}>
+              {cover.day?.personName ? (
+                <Avatar name={cover.day.personName} mine={coverMe} />
               ) : (
                 <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
                   <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
                 </View>
               )}
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[ui.meta, { color: t.text2 }]}>On call today</Text>
-                <Text style={[styles.todayName, { color: t.ink }]}>{todayText}</Text>
+                <Text style={[styles.todayName, { color: t.ink }]}>{coverName}</Text>
+                {cover.day ? (
+                  <View style={styles.hoursRow}>
+                    {cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
+                    <Text style={[ui.meta, { color: t.text2 }]}>{cover.hours}</Text>
+                  </View>
+                ) : null}
               </View>
               <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
             </Pressable>
-          ) : null}
+          </Section>
 
           <SwapCard />
 
           {review ? (
+            <Section title="Rota in review">
             <Pressable
               onPress={() => router.navigate({ pathname: '/(tabs)/(rota)', params: { period: review.id } })}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.review, { backgroundColor: t.card, borderColor: t.line, opacity: pressed ? 0.85 : 1 }]}>
+              style={({ pressed }) => [styles.secondary, { backgroundColor: pressed ? t.surface : t.card, borderColor: t.line }]}>
               <View style={[styles.reviewIcon, { backgroundColor: t.warnBg }]}>
                 <Icon name={{ ios: 'eye', md: 'visibility' }} color={t.warnText} size={20} />
               </View>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[ui.meta, { color: t.text2 }]}>{review.name} rota is in review</Text>
+                <Text style={[ui.meta, { color: t.text2 }]}>{review.name}</Text>
                 <Text style={[styles.todayName, { color: t.ink }]}>
                   {reviewMine.length
                     ? `Your ${reviewMine.length === 1 ? 'date' : 'dates'}: ${reviewMine.map(s => format(parseISO(s.date), 'EEE d MMM')).join(', ')}`
@@ -167,13 +181,13 @@ export function Home() {
               </View>
               <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
             </Pressable>
+            </Section>
           ) : null}
 
-          {leavePeriod ? <LeaveCard period={leavePeriod} /> : null}
+          {leavePeriod ? <Section title="Leave entry"><LeaveCard period={leavePeriod} /></Section> : null}
 
           {thisMonth.length > 0 ? (
-            <View style={{ gap: space.sm }}>
-              <Text style={[ui.label, { color: t.text2 }]}>My shifts in {format(now, 'MMMM')}</Text>
+            <Section title={`My shifts in ${format(now, 'MMMM')}`}>
               <Card style={{ paddingVertical: 0, gap: 0, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line }}>
                 {thisMonth.map((s, i) => (
                   <View key={s.date} style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line }, s.date < today && { opacity: 0.5 }]}>
@@ -188,7 +202,7 @@ export function Home() {
                   </View>
                 ))}
               </Card>
-            </View>
+            </Section>
           ) : null}
         </>
       )}
@@ -272,6 +286,17 @@ function CalendarArt({ t, date }: { t: Theme; date: string }) {
   )
 }
 
+/** A labelled group under the main card: the label carries the hierarchy, the cards keep one shape. */
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const t = useTheme()
+  return (
+    <View style={{ gap: space.sm }}>
+      <Text style={[ui.label, { color: t.text2 }]} accessibilityRole="header">{title}</Text>
+      {children}
+    </View>
+  )
+}
+
 /** Leave entry for the coming period, in one of three colours: yellow opening soon, green open, red closed. */
 function LeaveCard({ period }: { period: Period }) {
   const t = useTheme()
@@ -285,9 +310,9 @@ function LeaveCard({ period }: { period: Period }) {
   const toOpen = opensAt ? differenceInCalendarDays(opensAt, now) : null
 
   const tone = {
-    soon: { bg: t.warnBg, fg: t.warnText, label: 'Leave entry opens soon', icon: { ios: 'clock', md: 'schedule' } },
-    open: { bg: t.okBg, fg: t.okText, label: 'Leave entry is open', icon: { ios: 'calendar.badge.plus', md: 'edit_calendar' } },
-    closed: { bg: t.leaveBg, fg: t.leaveText, label: 'Leave entry is closed', icon: { ios: 'lock', md: 'lock' } },
+    soon: { bg: t.warnBg, fg: t.warnText, label: 'Opens soon', icon: { ios: 'clock', md: 'schedule' } },
+    open: { bg: t.okBg, fg: t.okText, label: 'Open now', icon: { ios: 'calendar.badge.plus', md: 'edit_calendar' } },
+    closed: { bg: t.leaveBg, fg: t.leaveText, label: 'Closed', icon: { ios: 'lock', md: 'lock' } },
   }[phase] as { bg: string; fg: string; label: string; icon: IconName }
   // Open, in the last days before the deadline: the counter turns red as a nudge.
   const urgent = phase === 'open' && left !== null && left <= SOON_DAYS
@@ -305,7 +330,7 @@ function LeaveCard({ period }: { period: Period }) {
     : phase === 'open'
       ? deadline ? <>Closes <Text style={{ fontWeight: '600', color: t.ink }}>{format(deadline, 'EEE, d MMM')}</Text></> : 'No closing date set'
       : 'The rota is being prepared.'
-  const button = phase === 'soon' ? null : phase === 'open' ? 'Enter leave' : 'View my leave'
+  const button = phase === 'soon' ? 'Preview' : phase === 'open' ? 'Enter leave' : 'View my leave'
 
   return (
     <View style={[styles.leave, { backgroundColor: tone.bg }]}>
@@ -363,7 +388,10 @@ const CAL_BOTTOM = 4
 const TAB_W = 6
 
 const styles = StyleSheet.create({
-  review: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 4, paddingHorizontal: space.md },
+  // Every card under the main one: same radius, border and padding, so the page reads as one system.
+  secondary: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 76, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 6, paddingHorizontal: space.md },
+  hoursRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  liveDot: { width: 7, height: 7, borderRadius: 4 },
   reviewIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   skyline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 180, opacity: 0.6 },
   skyMoon: { position: 'absolute', right: '14%', top: 10, width: 22, height: 22, borderRadius: 11 },
@@ -394,8 +422,6 @@ const styles = StyleSheet.create({
   pageTop: { alignSelf: 'stretch', paddingTop: 7, paddingBottom: 2, alignItems: 'center' },
   pageMonth: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
   pageDay: { fontSize: 26, fontWeight: '700', marginTop: 1, fontVariant: ['tabular-nums'] },
-  // Compact contact card: grows when the name wraps; avatar and chevron centre on the whole text block.
-  todayRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.md, paddingVertical: space.sm + 6 },
   noAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   todayName: { fontSize: 17, fontWeight: '600', lineHeight: 22 },
   leave: { borderRadius: radius.card, padding: space.md, gap: space.md },
