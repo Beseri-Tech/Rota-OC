@@ -84,10 +84,16 @@ export function Home() {
             {next ? (
               <>
                 <Text style={[styles.heroDate, { color: t.onHero }]}>{format(parseISO(next.date), 'EEE, d MMM')}</Text>
-                <Text style={[ui.meta, { color: t.onHero, opacity: 0.85 }]}>
-                  {capitalise(inDays(daysUntil(next.date)))} · {next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
-                  {next.inReview ? ' · provisional' : ''}
-                </Text>
+                {/* Countdown as a pill, the shift type as quieter text beside it. */}
+                <View style={styles.heroMeta}>
+                  <View style={styles.countdown}>
+                    <Text style={[ui.meta, { color: t.onHero, fontWeight: '600' }]}>{capitalise(inDays(daysUntil(next.date)))}</Text>
+                  </View>
+                  <Text style={[ui.meta, { color: t.onHero, opacity: 0.8 }]}>
+                    {next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
+                    {next.inReview ? ' · provisional' : ''}
+                  </Text>
+                </View>
               </>
             ) : (
               <>
@@ -154,6 +160,8 @@ function HeroCard({ t, label, date, children }: { t: Theme; label: string; date:
   return (
     // Gentle light source: deep teal behind the text, brightening diagonally toward the artwork.
     <View style={[styles.hero, { backgroundColor: t.heroBg, experimental_backgroundImage: `linear-gradient(to top right, ${t.heroBg}, ${t.heroTo})` }]}>
+      {/* A soft pool of light behind the artwork, cut off by the card's corner. */}
+      <View style={styles.glow} />
       <View style={{ flex: 1, gap: space.xs }}>
         <Text style={[ui.meta, { color: MINT, fontWeight: '600' }]}>{label}</Text>
         {children}
@@ -172,7 +180,11 @@ function CalendarArt({ t, date }: { t: Theme; date: string }) {
   return (
     <View style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
       {/* Crescent = the offset shadow of an empty circle (outset shadows aren't drawn under their box), so no bite to colour-match. */}
+      {/* The moon's dark side as a faint full disc, then the crescent (the offset shadow of an empty circle). */}
+      <View style={styles.moonDisc} />
       <View style={styles.moon} />
+      <View style={[styles.star, { top: 8, right: 44, width: 4, height: 4 }]} />
+      <View style={[styles.star, { top: 38, right: 2, width: 3, height: 3 }]} />
       <View style={[styles.sheetBack, { backgroundColor: '#d5ecef' }]} />
       <View style={[styles.sheetFront, { backgroundColor: '#ffffff' }]}>
         <View style={[styles.pageTop, { backgroundColor: MINT }]}>
@@ -220,7 +232,12 @@ const TAB_W = 6
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space.page, paddingBottom: space.xl, gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  hero: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.card, padding: space.page },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.card, padding: space.page, overflow: 'hidden' },
+  glow: { position: 'absolute', top: -70, right: -50, width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(255,255,255,0.07)' },
+  heroMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, marginTop: 2 },
+  countdown: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3, backgroundColor: 'rgba(255,255,255,0.16)' },
+  moonDisc: { position: 'absolute', top: 5, right: -1, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(153,246,228,0.18)' },
+  star: { position: 'absolute', borderRadius: 2, backgroundColor: MINT, opacity: 0.7 },
   heroDate: { fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginVertical: 2 },
   heroName: { fontSize: 20, fontWeight: '600', lineHeight: 26 },
   // Fixed box: the page sits bottom-left, the moon top-right in its own corner, so they never overlap.
