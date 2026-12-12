@@ -488,3 +488,26 @@
   .lp-app .rota-cell { min-height: 44px; }
   .lp-tour { margin-top: 20px; }
 }
+
+/* ---------- 1 January 2027 announcement ---------- */
+.lp-new-pill { display: inline-flex; align-items: center; gap: 10px; min-height: 36px; margin-bottom: 20px; padding: 0 14px 0 4px; border: 1px solid var(--p-line); border-radius: 999px; background: white; color: var(--p-ink); font-size: 14px; font-weight: 500; text-decoration: none; transition: border-color 150ms; }
+.lp-new-pill:hover { border-color: var(--p-accent); }
+.lp-new-pill b { padding: 3px 10px; border-radius: 999px; background: #fcd34d; color: #422006; font-size: 12px; font-weight: 700; }
+.lp-new { height: auto; min-height: 100svh; background: var(--p-inv-bg); color: var(--p-inv-ink); }
+.lp-new h2, .lp-new h3 { color: var(--p-inv-ink); }
+.lp-new > .lp-new-grid { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 56px; align-items: center; }
+.lp-new-date { display: inline-block; margin-bottom: 20px; padding: 6px 14px; border-radius: 999px; background: #fcd34d; color: #422006; font-size: 15px; font-weight: 700; }
+.lp-new .lp-new-text h2 { margin-bottom: 32px; }
+.lp-new-list { display: grid; gap: 24px; }
+.lp-new-list h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; font-size: 20px; }
+.lp-new-list p, .lp-new-ready { margin: 0; color: var(--p-inv-muted); line-height: 1.55; }
+.lp-new-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--p-inv-surface); color: #67e8f9; }
+.lp-new-ready { margin-top: 28px; padding: 16px 18px; border-radius: 12px; background: var(--p-inv-surface); }
+.lp-new-ready b { color: #6ee7b7; }
+.lp-new-video { position: relative; display: block; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: #000; cursor: pointer; box-shadow: 0 30px 80px rgb(0 0 0 / 0.45); transition: transform 150ms; }
+.lp-new-video:hover { transform: translateY(-2px); }
+.lp-new-video:active { transform: scale(0.99); }
+.lp-new-video img { display: block; width: 100%; height: auto; }
+.lp-new-play { position: absolute; left: 16px; bottom: 16px; display: inline-flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 18px 0 6px; border-radius: 999px; background: white; color: var(--p-ink); font: inherit; font-weight: 500; }
+@media (max-width: 900px) { .lp-new > .lp-new-grid { grid-template-columns: 1fr; gap: 32px; } }
+@media (max-width: 639px) { .lp-new-play { left: 10px; bottom: 10px; font-size: 14px; } }
