@@ -152,7 +152,7 @@ Pull to refresh.
 
 ## 4. API changes
 
-Ordered so each one ships on its own (web first, then the app can rely on it). Each is a normal PR into `staging` with a version bump and changelog entry.
+Ordered so each one ships on its own (web first, then the app can rely on it). Each lands in `staging` without a version bump; everything is released later as one new version when the owner decides.
 
 ### A. Token sign-in for the app (item 1) and instant revocation (item 3)
 
