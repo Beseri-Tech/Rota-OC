@@ -1,27 +1,28 @@
 import { addDays, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { useMe, usePeriods, useRota } from '@/api/queries'
-import type { RotaDay } from '@/api/types'
-import { Empty, ErrorState, Freshness, styles as ui } from '@/components/ui'
+import type { Period, RotaDay } from '@/api/types'
+import { Empty, ErrorState, Freshness, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
+import { initials } from '@/utils/names'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
 
-const initials = (name: string | null) =>
-  (name ?? '').split(/\s+/).filter(w => w && w[0] === w[0].toUpperCase()).slice(0, 2).map(w => w[0]).join('')
 
 export function Rota() {
   const t = useTheme()
   const router = useRouter()
   const me = useMe()
   const periods = usePeriods()
+  // Officers see a rota once it is in review (they can swap there) as well as once it is published.
   const published = useMemo(
-    () => (periods.data ?? []).filter(p => p.status === 'Published').sort((a, b) => b.startDate.localeCompare(a.startDate)),
+    () => (periods.data ?? []).filter(p => p.status === 'Published' || p.status === 'Review')
+      .sort((a, b) => b.startDate.localeCompare(a.startDate)),
     [periods.data],
   )
   const [chosen, setChosen] = useState<string | null>(null)
@@ -60,22 +61,7 @@ export function Rota() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.page}
       refreshControl={<RefreshControl refreshing={periods.isRefetching || rota.isRefetching} onRefresh={refresh} tintColor={t.brand} />}>
-      {published.length > 1 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipRow}
-          accessibilityRole="tablist">
-          {published.map(p => {
-            const on = p.id === period?.id
-            return (
-              <Pressable key={p.id} onPress={() => setChosen(p.id)} accessibilityRole="tab" accessibilityState={{ selected: on }}
-                style={[styles.chip, { backgroundColor: on ? t.brand : t.card, borderColor: on ? t.brand : t.line, borderWidth: StyleSheet.hairlineWidth }]}>
-                <Text style={[ui.meta, { color: on ? t.onBrand : t.text2, fontWeight: '600' }]}>{p.name}</Text>
-              </Pressable>
-            )
-          })}
-        </ScrollView>
-      ) : period ? (
-        <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>{period.name}</Text>
-      ) : null}
+      {period ? <PeriodPicker periods={published} current={period} onPick={setChosen} /> : null}
 
       {rota.data ? (
         <>
@@ -150,6 +136,61 @@ export function Rota() {
   )
 }
 
+/** The period button: always shown, opens a list of the periods with a rota (published or in review). */
+function PeriodPicker({ periods, current, onPick }: { periods: Period[]; current: Period; onPick: (id: string) => void }) {
+  const t = useTheme()
+  const [open, setOpen] = useState(false)
+  const status = (p: Period) => (p.status === 'Review' ? 'In review' : 'Published')
+  return (
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel={`Rota period: ${current.name}. Change period`}
+        style={({ pressed }) => [styles.picker, { backgroundColor: t.card, borderColor: pressed ? t.brand : t.line }]}>
+        <Icon name={{ ios: 'calendar', md: 'calendar_month' }} color={t.brand} size={20} />
+        <View style={{ flex: 1 }}>
+          <Text style={[ui.meta, { color: t.text2 }]}>Rota period</Text>
+          <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]} numberOfLines={1}>{current.name}</Text>
+        </View>
+        <Icon name={{ ios: 'chevron.down', md: 'expand_more' }} color={t.brand} size={22} />
+      </Pressable>
+
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
+        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Close">
+          <Pressable style={[styles.sheet, { backgroundColor: t.card }]} onPress={() => {}}>
+            <Text style={[ui.h2, { color: t.ink, paddingHorizontal: space.page, paddingBottom: space.sm }]}>Choose a period</Text>
+            {periods.map(p => {
+              const on = p.id === current.id
+              return (
+                <Pressable
+                  key={p.id}
+                  onPress={() => { onPick(p.id); setOpen(false) }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  style={({ pressed }) => [styles.option, { backgroundColor: pressed ? t.surface : on ? t.brandSoft : 'transparent' }]}>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <Text style={[ui.body, { color: t.ink, fontWeight: on ? '600' : '400' }]}>{p.name}</Text>
+                    <Text style={[ui.meta, { color: t.text2 }]}>
+                      {format(parseISO(p.startDate), 'd MMM yyyy')} – {format(parseISO(p.endDate), 'd MMM yyyy')} · {status(p)}
+                    </Text>
+                  </View>
+                  {on ? <Icon name={{ ios: 'checkmark', md: 'check' }} color={t.brand} size={20} /> : null}
+                </Pressable>
+              )
+            })}
+            {periods.length === 1 ? (
+              <Text style={[ui.meta, { color: t.text2, paddingHorizontal: space.page, paddingTop: space.sm }]}>
+                Other periods appear here once their rota is in review or published.
+              </Text>
+            ) : null}
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </>
+  )
+}
+
 function Legend({ t }: { t: Theme }) {
   const item = (swatch: object, label: string) => (
     <View style={styles.legendItem}>
@@ -168,9 +209,10 @@ function Legend({ t }: { t: Theme }) {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space.page, paddingTop: space.md, gap: space.md, paddingBottom: space.xl },
-  chipRow: { marginHorizontal: -space.page },
-  chips: { paddingHorizontal: space.page, gap: space.sm },
-  chip: { borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 40, justifyContent: 'center' },
+  picker: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 60, borderRadius: radius.card, borderWidth: 1, paddingHorizontal: space.md },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
+  sheet: { borderTopLeftRadius: radius.card + 4, borderTopRightRadius: radius.card + 4, paddingTop: space.lg, paddingBottom: space.xl + space.md },
+  option: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 60, paddingHorizontal: space.page, paddingVertical: space.sm },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
   swatch: { width: 14, height: 14, borderRadius: 5 },

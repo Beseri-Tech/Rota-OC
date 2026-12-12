@@ -4,9 +4,8 @@ import { StyleSheet, Text, View } from 'react-native'
 import { useMe, useRota } from '@/api/queries'
 import { styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
+import { initials } from '@/utils/names'
 
-const initials = (name: string) =>
-  name.split(/\s+/).filter(w => w && w[0] === w[0].toUpperCase()).slice(0, 2).map(w => w[0]).join('') || name.charAt(0).toUpperCase()
 
 /** Who is on call on one day. Read only: swap actions come later. */
 export function DaySheet({ date, periodId }: { date: string; periodId: string }) {

@@ -7,6 +7,7 @@ import { useMe } from '@/api/queries'
 import { Icon, type IconName, ListGroup, ListRow, styles as ui } from '@/components/ui'
 import { lockState, setLockEnabled } from '@/lock'
 import { appearance, type AppearanceMode, radius, setAppearance, space, useTheme } from '@/theme'
+import { initials } from '@/utils/names'
 
 const MODES: { mode: AppearanceMode; label: string; icon: IconName }[] = [
   { mode: 'system', label: 'System', icon: { ios: 'circle.lefthalf.filled', md: 'contrast' } },
@@ -14,8 +15,6 @@ const MODES: { mode: AppearanceMode; label: string; icon: IconName }[] = [
   { mode: 'dark', label: 'Dark', icon: { ios: 'moon', md: 'dark_mode' } },
 ]
 
-const initials = (name: string) =>
-  name.split(/\s+/).filter(w => w && w[0] === w[0].toUpperCase()).slice(0, 2).map(w => w[0]).join('') || name.charAt(0).toUpperCase() || '?'
 
 export function More() {
   const t = useTheme()
