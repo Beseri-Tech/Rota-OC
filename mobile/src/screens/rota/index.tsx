@@ -1,11 +1,12 @@
 import { addDays, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
-import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { useMe, usePeriods, useRota } from '@/api/queries'
-import type { Period, RotaDay } from '@/api/types'
-import { Empty, ErrorState, Freshness, Icon, styles as ui } from '@/components/ui'
+import type { RotaDay } from '@/api/types'
+import { PeriodPicker } from '@/components/period-picker'
+import { Empty, ErrorState, Freshness, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { initials } from '@/utils/names'
@@ -64,7 +65,10 @@ export function Rota() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.page}
       refreshControl={<RefreshControl refreshing={periods.isRefetching || rota.isRefetching} onRefresh={refresh} tintColor={t.brand} />}>
-      {period ? <PeriodPicker periods={published} current={period} onPick={setChosen} /> : null}
+      {period ? <PeriodPicker
+          periods={published} current={period} onPick={setChosen} label="Rota period"
+          status={p => (p.status === 'Review' ? 'In review' : 'Published')}
+          hint="Other periods appear here once their rota is in review or published." /> : null}
 
       {rota.data ? (
         <>
@@ -164,61 +168,6 @@ export function Rota() {
       )}
       <Freshness updatedAt={rota.dataUpdatedAt} error={rota.data ? rota.error : null} onRetry={refresh} />
     </ScrollView>
-  )
-}
-
-/** The period button: always shown, opens a list of the periods with a rota (published or in review). */
-function PeriodPicker({ periods, current, onPick }: { periods: Period[]; current: Period; onPick: (id: string) => void }) {
-  const t = useTheme()
-  const [open, setOpen] = useState(false)
-  const status = (p: Period) => (p.status === 'Review' ? 'In review' : 'Published')
-  return (
-    <>
-      <Pressable
-        onPress={() => setOpen(true)}
-        accessibilityRole="button"
-        accessibilityLabel={`Rota period: ${current.name}. Change period`}
-        style={({ pressed }) => [styles.picker, { backgroundColor: t.card, borderColor: pressed ? t.brand : t.line }]}>
-        <Icon name={{ ios: 'calendar', md: 'calendar_month' }} color={t.brand} size={20} />
-        <View style={{ flex: 1 }}>
-          <Text style={[ui.meta, { color: t.text2 }]}>Rota period</Text>
-          <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]} numberOfLines={1}>{current.name}</Text>
-        </View>
-        <Icon name={{ ios: 'chevron.down', md: 'expand_more' }} color={t.brand} size={22} />
-      </Pressable>
-
-      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
-        <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Close">
-          <Pressable style={[styles.sheet, { backgroundColor: t.card }]} onPress={() => {}}>
-            <Text style={[ui.h2, { color: t.ink, paddingHorizontal: space.page, paddingBottom: space.sm }]}>Choose a period</Text>
-            {periods.map(p => {
-              const on = p.id === current.id
-              return (
-                <Pressable
-                  key={p.id}
-                  onPress={() => { onPick(p.id); setOpen(false) }}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: on }}
-                  style={({ pressed }) => [styles.option, { backgroundColor: pressed ? t.surface : on ? t.brandSoft : 'transparent' }]}>
-                  <View style={{ flex: 1, gap: 2 }}>
-                    <Text style={[ui.body, { color: t.ink, fontWeight: on ? '600' : '400' }]}>{p.name}</Text>
-                    <Text style={[ui.meta, { color: t.text2 }]}>
-                      {format(parseISO(p.startDate), 'd MMM yyyy')} – {format(parseISO(p.endDate), 'd MMM yyyy')} · {status(p)}
-                    </Text>
-                  </View>
-                  {on ? <Icon name={{ ios: 'checkmark', md: 'check' }} color={t.brand} size={20} /> : null}
-                </Pressable>
-              )
-            })}
-            {periods.length === 1 ? (
-              <Text style={[ui.meta, { color: t.text2, paddingHorizontal: space.page, paddingTop: space.sm }]}>
-                Other periods appear here once their rota is in review or published.
-              </Text>
-            ) : null}
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </>
   )
 }
 
