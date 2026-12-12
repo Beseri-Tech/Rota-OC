@@ -12,6 +12,12 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.16.3', date: '2026-12-12', title: 'Email switch always takes effect',
+    changes: [
+      { kind: 'fixed', text: 'Switching email off on the admin page now always stops email straight away.' },
+    ],
+  },
+  {
     version: '3.16.2', date: '2026-12-12', title: 'Home page fits large screens',
     changes: [
       { kind: 'fixed', text: 'On 1440p and 4K monitors the home page now scales up to match how it looks on a 1080p screen, instead of sitting in a small column with empty space around it.' },
