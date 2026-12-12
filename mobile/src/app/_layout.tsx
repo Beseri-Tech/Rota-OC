@@ -10,9 +10,11 @@ import { CACHE_MAX_AGE, persister, queryClient } from '@/api/cache'
 import { loadSession, session } from '@/api/session'
 import { LockOverlay, UpdateRequired } from '@/components/overlays'
 import { useAppLock } from '@/lock'
+import { loadAppearance } from '@/theme'
 
 SplashScreen.preventAutoHideAsync()
 void loadSession()
+void loadAppearance()
 
 export default function RootLayout() {
   const dark = useColorScheme() === 'dark'

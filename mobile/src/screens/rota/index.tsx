@@ -79,12 +79,9 @@ export function Rota() {
                   accessibilityLabel={`${format(parseISO(iso), 'EEEE d MMMM')}${mine ? ', you are on call' : ''}`}
                   style={[
                     styles.cell, styles.day,
-                    {
-                      backgroundColor: mine ? t.shiftBg : day?.isWeekendHoliday ? t.surface : t.card,
-                      borderColor: mine ? t.shiftBorder : t.line,
-                    },
+                    { backgroundColor: mine ? t.brand : day?.isWeekendHoliday ? t.surface : t.card },
                   ]}>
-                  <Text style={[ui.body, { color: mine ? t.shiftText : day?.holidayName ? t.holidayText : t.ink, fontWeight: mine ? '600' : '400' }]}>
+                  <Text style={[ui.body, { color: mine ? t.onBrand : day?.holidayName ? t.holidayText : t.ink, fontWeight: mine ? '600' : '400' }]}>
                     {format(parseISO(iso), 'd')}
                   </Text>
                 </Pressable>
@@ -110,5 +107,5 @@ const styles = StyleSheet.create({
   page: { padding: space.md, gap: space.md },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, padding: 2 },
-  day: { aspectRatio: 1, minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  day: { aspectRatio: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 })
