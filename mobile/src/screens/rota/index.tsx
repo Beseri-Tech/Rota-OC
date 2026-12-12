@@ -81,7 +81,10 @@ export function Rota() {
       refreshControl={<RefreshControl refreshing={periods.isRefetching || rota.isRefetching} onRefresh={refresh} tintColor={t.brand} />}>
       {period ? <PeriodPicker
           periods={published} current={period} onPick={setChosen} label="Rota period"
-          status={p => (p.status === 'Review' ? 'In review' : 'Published')}
+          status={p => (p.status === 'Review' ? { label: 'In review', tone: 'review' }
+            : p.endDate < today ? { label: 'Past', tone: 'past' }
+            : p.startDate > today ? { label: 'Upcoming', tone: 'upcoming' }
+            : { label: 'Current', tone: 'current' })}
           hint="Other periods appear here once their rota is in review or published." /> : null}
 
       {review ? (

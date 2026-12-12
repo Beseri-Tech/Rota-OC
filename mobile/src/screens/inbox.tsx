@@ -128,11 +128,15 @@ export function Inbox() {
         onPress={() => open(n, shown)}
         accessibilityRole="button"
         accessibilityLabel={`${n.read ? '' : 'Unread. '}${shown.title}`}
-        style={({ pressed }) => [styles.row, sub && styles.subRow, pressed && { backgroundColor: t.surface }]}>
+        // Unread: a tinted row with a teal edge, coloured icon, bold title. Read: plain row, grey icon, muted text.
+        style={({ pressed }) => [styles.row, sub && styles.subRow,
+          !n.read && { backgroundColor: t.brandSoft + '8c' },
+          pressed && { backgroundColor: t.surface }]}>
+        {n.read ? null : <View style={[styles.edge, { backgroundColor: t.brand }]} />}
         {sub ? <View style={styles.iconSpace} /> : (
           <View>
-            <View style={[styles.icon, { backgroundColor: neutral ? t.surface : t.brandSoft }]}>
-              <Icon name={ICONS[n.kind] ?? BELL} color={neutral ? t.text2 : t.brand} size={18} />
+            <View style={[styles.icon, { backgroundColor: n.read ? t.surface : neutral ? t.card : t.brandSoft }]}>
+              <Icon name={ICONS[n.kind] ?? BELL} color={n.read ? t.text3 : neutral ? t.text2 : t.brand} size={18} />
             </View>
             {/* Unread: a teal dot on the icon's corner, ringed in the card colour so it stays crisp. */}
             {n.read ? null : <View style={[styles.dot, { backgroundColor: t.brand, borderColor: t.card }]} />}
@@ -140,10 +144,10 @@ export function Inbox() {
         )}
         <View style={{ flex: 1, gap: 3 }}>
           <View style={styles.titleLine}>
-            <Text style={[styles.title, { color: t.ink, fontWeight: n.read ? '500' : '700' }]}>{shown.title}</Text>
+            <Text style={[styles.title, { color: n.read ? t.text2 : t.ink, fontWeight: n.read ? '400' : '700' }]}>{shown.title}</Text>
             {bigText ? null : time}
           </View>
-          {shown.detail ? <Text style={[styles.detail, { color: t.text2 }]} numberOfLines={3}>{shown.detail}</Text> : null}
+          {shown.detail ? <Text style={[styles.detail, { color: n.read ? t.text3 : t.text2 }]} numberOfLines={n.read ? 2 : 3}>{shown.detail}</Text> : null}
           {bigText ? time : null}
         </View>
       </Pressable>
@@ -252,6 +256,7 @@ const styles = StyleSheet.create({
   // Rounded-square category tiles, so notices read differently from people (round avatars).
   icon: { width: ICON, height: ICON, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   iconSpace: { width: ICON },
+  edge: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 3 },
   dot: { position: 'absolute', top: -3, right: -3, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
   titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   title: { flex: 1, fontSize: 16, lineHeight: 21 },

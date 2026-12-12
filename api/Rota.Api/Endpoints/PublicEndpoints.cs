@@ -304,8 +304,15 @@ public static class PublicEndpoints
 
             var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var holidays = await Mapping.HolidaysAsync(db, period.Id, ct);
-            return Results.Ok(new PublishedRotaDto(period.ToDto(clock.Today), run.Id, Mapping.ToDays(run.Assignments, names, holidays),
-                !run.IsPublished));
+            var days = Mapping.ToDays(run.Assignments, names, holidays);
+            // The phone of whoever covers yesterday, today or tomorrow, so the app can call the officer on call now and next.
+            // Only those three days: the rest of the rota carries no contact details.
+            var today = clock.Today;
+            bool near(DateOnly d) => Math.Abs(d.DayNumber - today.DayNumber) <= 1;
+            var ids = days.Where(d => near(d.Date) && d.PersonId is not null).Select(d => d.PersonId!.Value).ToList();
+            var phones = await db.People.Where(p => ids.Contains(p.Id) && p.Phone != null).ToDictionaryAsync(p => p.Id, p => p.Phone, ct);
+            days = days.Select(d => d.PersonId is { } pid && near(d.Date) && phones.TryGetValue(pid, out var phone) ? d with { PersonPhone = phone } : d).ToList();
+            return Results.Ok(new PublishedRotaDto(period.ToDto(today), run.Id, days, !run.IsPublished));
         }).AddEndpointFilter<ETagFilter>();
     }
 

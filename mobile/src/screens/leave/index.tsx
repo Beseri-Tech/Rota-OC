@@ -57,9 +57,9 @@ export function MyLeave() {
       picker={
         <PeriodPicker
           periods={open} current={period} onPick={setChosen} label="Leave period"
-          status={p => (p.status === 'Locked' ? 'Closed'
-            : p.opensAt && new Date(p.opensAt) > new Date() ? `Opens ${format(new Date(p.opensAt), 'd MMM')}`
-            : p.leaveDeadline ? `Until ${format(parseISO(p.leaveDeadline), 'd MMM')}` : 'Open')} />
+          status={p => (p.status === 'Locked' ? { label: 'Closed', tone: 'past' }
+            : p.opensAt && new Date(p.opensAt) > new Date() ? { label: `Opens ${format(new Date(p.opensAt), 'd MMM')}`, tone: 'review' }
+            : { label: p.leaveDeadline ? `Until ${format(parseISO(p.leaveDeadline), 'd MMM')}` : 'Open', tone: 'current' })} />
       }
       onRefresh={() => void periods.refetch()}
     />
