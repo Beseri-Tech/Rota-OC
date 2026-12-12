@@ -46,6 +46,7 @@ export default function RootLayout() {
           <Stack.Protected guard={signedIn && !mustChangePassword}>
             <Stack.Screen name="(tabs)" />
             <Stack.Screen name="day/[date]" options={sheetOptions} />
+            <Stack.Screen name="swap/new" options={{ presentation: 'modal', headerShown: true, title: 'Ask for a swap', headerShadowVisible: false }} />
           </Stack.Protected>
         </Stack>
         {signedIn ? <LockOverlay /> : null}
