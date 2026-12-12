@@ -12,6 +12,13 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.16.0', date: '2026-12-12', title: 'Case Log and ETAP Claim announced on the welcome page',
+    changes: [
+      { kind: 'new', text: 'The welcome page now announces Case Log and ETAP Claim, used by every on-call officer from 1 January 2027, with a short video showing both.' },
+      { kind: 'improved', text: 'The welcome page tells officers to get ready now by completing and verifying My ETAP profile before their first claim.' },
+    ],
+  },
+  {
     version: '3.15.3', date: '2026-12-07', title: 'Reopen leave from the Rota tab, ETAP default times',
     changes: [
       { kind: 'improved', text: 'Admins can now reopen leave for a locked period straight from the Rota tab, next to Generate draft, as well as from Periods & holidays.' },

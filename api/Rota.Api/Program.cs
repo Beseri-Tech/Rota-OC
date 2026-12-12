@@ -175,11 +175,13 @@ app.Use(async (http, next) =>
 });
 
 app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
-// The welcome-page video tour is kept in the private R2 bucket at media/rota-oc-tour.mp4 (uploaded by CI, shared by staging
-// and production); the browser is sent to a signed link that lasts long enough to watch and seek.
-app.MapGet("/api/media/tour.mp4", async (IDocumentStorage storage) => storage.IsEnabled
-    ? Results.Redirect(await storage.CreateDownloadUrlAsync("media/rota-oc-tour.mp4", "rota-oc-tour.mp4", "video/mp4", TimeSpan.FromHours(6), inline: true))
-    : Results.NotFound()).AllowAnonymous();
+// The welcome-page videos are kept in the private R2 bucket under media/ (uploaded by CI, shared by staging and
+// production); the browser is sent to a signed link that lasts long enough to watch and seek. Only these names are served; announcements go in media/announcements/.
+var mediaVideos = new Dictionary<string, string> { ["tour.mp4"] = "media/rota-oc-tour.mp4", ["launch-2027.mp4"] = "media/announcements/rota-oc-launch-2027.mp4" };
+app.MapGet("/api/media/{name}", async (string name, IDocumentStorage storage) =>
+    storage.IsEnabled && mediaVideos.TryGetValue(name, out var key)
+        ? Results.Redirect(await storage.CreateDownloadUrlAsync(key, Path.GetFileName(key), "video/mp4", TimeSpan.FromHours(6), inline: true))
+        : Results.NotFound()).AllowAnonymous();
 app.MapAuthEndpoints();
 app.MapPublicEndpoints();
 app.MapSwapEndpoints();
