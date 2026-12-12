@@ -15,9 +15,9 @@ public class EmailTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         return await scope.ServiceProvider.GetRequiredService<RotaDbContext>().OutboxEmails.AsNoTracking().OrderBy(e => e.Id).ToListAsync();
     }
 
-    private static async Task<List<OutboxEmail>> WaitForAsync(WebApplicationFactory<Program> app, Func<List<OutboxEmail>, bool> done)
+    private static async Task<List<OutboxEmail>> WaitForAsync(WebApplicationFactory<Program> app, Func<List<OutboxEmail>, bool> done, int tries = 100)
     {
-        for (int i = 0; i < 100; i++)
+        for (int i = 0; i < tries; i++)
         {
             var rows = await OutboxAsync(app);
             if (done(rows)) return rows;
@@ -70,6 +70,61 @@ public class EmailTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             .EnsureSuccessStatusCode();
         Assert.Equal(System.Net.HttpStatusCode.Forbidden,
             (await officer.PutAsJsonAsync("/api/admin/settings/email", new EmailSettingsRequest(false))).StatusCode);
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+    }
+
+    private static async Task QueueDirectAsync(WebApplicationFactory<Program> app)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RotaDbContext>();
+        db.OutboxEmails.Add(new OutboxEmail { To = "queued@test.local", Subject = "Queued", Body = "Hi" });
+        await db.SaveChangesAsync();
+    }
+
+    // Writes the row straight to the database, as another process would (no wake-up, no cache to update).
+    private static async Task SetRowDirectAsync(WebApplicationFactory<Program> app, bool enabled)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<RotaDbContext>();
+        await db.Settings.Where(x => x.Key == "email.enabled").ExecuteDeleteAsync();
+        db.Settings.Add(new AppSetting { Key = "email.enabled", Value = enabled.ToString() });
+        await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task Switching_email_off_stops_queued_mail_and_switching_on_sends_it()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "rota-mail-" + Guid.NewGuid().ToString("N"));
+        await using var app = fixture.CreateApp(new() { ["Smtp:PickupDirectory"] = dir });
+        var master = await ApiFixture.AdminClientAsync(app);
+
+        (await master.PutAsJsonAsync("/api/admin/settings/email", new EmailSettingsRequest(false))).EnsureSuccessStatusCode();
+        await QueueDirectAsync(app);
+        (await master.PutAsJsonAsync("/api/admin/settings/email", new EmailSettingsRequest(false))).EnsureSuccessStatusCode();   // wakes the loop
+        await Task.Delay(1500);
+        Assert.All(await OutboxAsync(app), e => Assert.Null(e.SentAt));
+
+        (await master.PutAsJsonAsync("/api/admin/settings/email", new EmailSettingsRequest(true))).EnsureSuccessStatusCode();
+        var rows = await WaitForAsync(app, r => r.Count > 0 && r.All(e => e.SentAt != null));
+        Assert.All(rows, e => Assert.NotNull(e.SentAt));
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+    }
+
+    [Fact]
+    public async Task The_mail_loop_rereads_the_switch_from_the_database_each_batch()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "rota-mail-" + Guid.NewGuid().ToString("N"));
+        await using var app = fixture.CreateApp(new() { ["Smtp:PickupDirectory"] = dir });
+        await SetRowDirectAsync(app, false);   // as another process would: this app's Mailer is never told
+        await QueueDirectAsync(app);
+
+        // Waits out at least one 15 s poll.
+        var rows = await WaitForAsync(app, r => r.Any(e => e.SentAt != null), 170);
+        Assert.All(rows, e => Assert.Null(e.SentAt));
+
+        await SetRowDirectAsync(app, true);
+        rows = await WaitForAsync(app, r => r.Count > 0 && r.All(e => e.SentAt != null), 170);
+        Assert.All(rows, e => Assert.NotNull(e.SentAt));
         if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
     }
 

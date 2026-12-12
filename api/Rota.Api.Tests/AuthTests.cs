@@ -26,6 +26,23 @@ public class AuthTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = true });
 
     [Fact]
+    public async Task Spoofed_forwarding_headers_do_not_dodge_the_sign_in_limit()
+    {
+        // No App:TrustedProxies, so forwarded headers are ignored. (A trusted-proxy case needs a real RemoteIpAddress, which TestServer doesn't set.)
+        await using var app = fixture.CreateApp(new() { ["Auth:AttemptsPerMinute"] = "5" });
+        var client = NewClient(app);
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 1; i <= 6; i++)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = JsonContent.Create(new { email = ApiFixture.AdminEmail, password = "wrong" }) };
+            req.Headers.Add("CF-Connecting-IP", $"203.0.113.{i}");
+            req.Headers.Add("X-Forwarded-For", $"198.51.100.{i}");
+            statuses.Add((await client.SendAsync(req)).StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.TooManyRequests, statuses[5]);
+    }
+
+    [Fact]
     public async Task Only_the_configured_web_origin_may_call_the_api_with_the_cookie()
     {
         await using var app = fixture.CreateApp(new() { ["App:WebOrigin"] = "https://rota.example.com/" });

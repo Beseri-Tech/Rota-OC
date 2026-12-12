@@ -1,0 +1,71 @@
+{
+  "expo": {
+    "name": "Rota-OC",
+    "slug": "rota-oc",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "scheme": "rotaoc",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "uk.zogami.rotaoc",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "uk.zogami.rotaoc",
+      "adaptiveIcon": {
+        "backgroundColor": "#ecfeff",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#f3f8fa",
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "dark": {
+            "backgroundColor": "#0f2a33",
+            "image": "./assets/splash-icon.png"
+          }
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Rota-OC uses Face ID to unlock the app."
+        }
+      ],
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    },
+    "extra": {
+      "note": "uk.zogami.rotaoc is a placeholder: confirm the bundle id / package before the first store build, it cannot change later.",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "1dd67b36-9324-487b-8144-e5c6402e156a"
+      }
+    },
+    "owner": "zogami00s-team"
+  }
+}

@@ -34,24 +34,21 @@ public sealed class Mailer(IConfiguration config, IHostEnvironment env, IService
 
     public const string EnabledSetting = "email.enabled";
 
-    // The master's on/off switch, read once from app_settings and kept here (one app instance per database).
-    private bool? _enabled;
-
     /// <summary>
     /// Whether email goes out at all. A master can switch it off (e.g. on staging, so testing never emails real people);
-    /// the choice is saved. Until anyone has chosen, Smtp:Enabled decides (default true; staging sets false).
+    /// the choice is saved and read from the database every time (never cached, so a separate worker sees it too). Until anyone has chosen, Smtp:Enabled decides (default true; staging sets false).
     /// </summary>
     public bool IsEnabled(RotaDbContext db) =>
-        _enabled ??= db.Settings.AsNoTracking().FirstOrDefault(s => s.Key == EnabledSetting)?.Value is { } v
+        db.Settings.AsNoTracking().FirstOrDefault(s => s.Key == EnabledSetting)?.Value is { } v
             ? bool.Parse(v) : config.GetValue("Smtp:Enabled", true);
 
-    /// <summary>Saves the switch (with the caller's SaveChanges) and applies it once saved.</summary>
+    /// <summary>Saves the switch (with the caller's SaveChanges) and wakes the sender once saved.</summary>
     public async Task SetEnabledAsync(RotaDbContext db, bool enabled, CancellationToken ct)
     {
         var row = await db.Settings.FindAsync([EnabledSetting], ct);
         if (row is null) db.Settings.Add(new AppSetting { Key = EnabledSetting, Value = enabled.ToString() });
         else row.Value = enabled.ToString();
-        db.SavedChanges += (_, _) => { _enabled = enabled; if (enabled) _wake.Writer.TryWrite(true); };
+        db.SavedChanges += (_, _) => _wake.Writer.TryWrite(true);
     }
 
     /// <summary>Configured and switched on: an email queued now will be sent.</summary>
@@ -107,11 +104,11 @@ public sealed class Mailer(IConfiguration config, IHostEnvironment env, IService
     {
         using var scope = scopes.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<RotaDbContext>();
-        if (!IsEnabled(db)) return;   // switched off: anything already queued waits until it's back on
         var spacing = TimeSpan.FromMinutes(1) / MaxPerMinute;
 
         while (!ct.IsCancellationRequested)
         {
+            if (!IsEnabled(db)) return;   // switched off (read fresh every time): anything queued waits until it's back on
             var now = DateTimeOffset.UtcNow;
             int sentToday = await db.OutboxEmails.CountAsync(e => e.SentAt > now.AddDays(-1), ct);
             if (sentToday >= MaxPerDay)

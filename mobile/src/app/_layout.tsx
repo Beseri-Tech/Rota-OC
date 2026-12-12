@@ -1,0 +1,52 @@
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router'
+import * as SplashScreen from 'expo-splash-screen'
+import { StatusBar } from 'expo-status-bar'
+import { useEffect } from 'react'
+import { useColorScheme } from 'react-native'
+
+import { appVersion, updateRequired } from '@/api/client'
+import { CACHE_MAX_AGE, persister, queryClient } from '@/api/cache'
+import { loadSession, session } from '@/api/session'
+import { LockOverlay, UpdateRequired } from '@/components/overlays'
+import { useAppLock } from '@/lock'
+
+SplashScreen.preventAutoHideAsync()
+void loadSession()
+
+export default function RootLayout() {
+  const dark = useColorScheme() === 'dark'
+  const { ready, signedIn, mustChangePassword } = session.use()
+  const mustUpdate = updateRequired.use()
+  useAppLock()
+
+  useEffect(() => {
+    if (ready) void SplashScreen.hideAsync()
+  }, [ready])
+
+  // Wait for SecureStore before choosing Sign in or the tabs, so nothing flashes.
+  if (!ready) return null
+
+  return (
+    <PersistQueryClientProvider
+      client={queryClient}
+      persistOptions={{ persister, maxAge: CACHE_MAX_AGE, buster: appVersion }}>
+      <ThemeProvider value={dark ? DarkTheme : DefaultTheme}>
+        <StatusBar style="auto" />
+        <Stack screenOptions={{ headerShown: false }}>
+          <Stack.Protected guard={!signedIn}>
+            <Stack.Screen name="sign-in" />
+          </Stack.Protected>
+          <Stack.Protected guard={signedIn && mustChangePassword}>
+            <Stack.Screen name="change-password" />
+          </Stack.Protected>
+          <Stack.Protected guard={signedIn && !mustChangePassword}>
+            <Stack.Screen name="(tabs)" />
+          </Stack.Protected>
+        </Stack>
+        {signedIn ? <LockOverlay /> : null}
+        {mustUpdate ? <UpdateRequired /> : null}
+      </ThemeProvider>
+    </PersistQueryClientProvider>
+  )
+}

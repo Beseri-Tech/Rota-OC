@@ -711,3 +711,24 @@ public sealed class DocumentRecord
     public DateTimeOffset? UploadedAt { get; set; }
     public DateTimeOffset? DeletedAt { get; set; }
 }
+
+/// <summary>One signed-in phone (token sign-in): its refresh token, and later its push token.</summary>
+public sealed class Device
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+    public Guid AccountId { get; set; }
+
+    /// <summary>ios or android.</summary>
+    public string Platform { get; set; } = "";
+    public string AppVersion { get; set; } = "";
+    public string? PushToken { get; set; }
+
+    /// <summary>SHA-256 of the current refresh secret; only the newest token works.</summary>
+    public string RefreshTokenHash { get; set; } = "";
+    public DateTimeOffset RefreshExpiresAt { get; set; }
+
+    /// <summary>The account's security stamp when the phone signed in; a different stamp ends the device.</summary>
+    public string SecurityStamp { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset LastSeenAt { get; set; } = DateTimeOffset.UtcNow;
+}
