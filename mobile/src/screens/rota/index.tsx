@@ -79,7 +79,7 @@ export function Rota() {
 
       {rota.data ? (
         <>
-          <View style={[styles.summary, { backgroundColor: t.card }]}>
+          <View style={[styles.summary, { backgroundColor: t.card, boxShadow: t.shadow }]}>
             <Text style={[ui.body, { color: t.ink, flex: 1 }]}>
               {myCount === 0 ? 'You have no on-call days in this period.' : `You're on call ${myCount} ${myCount === 1 ? 'day' : 'days'}.`}
             </Text>
@@ -93,7 +93,7 @@ export function Rota() {
           <Legend t={t} />
 
           {months.map(m => (
-            <View key={m.key} style={[styles.month, { backgroundColor: t.card }]}>
+            <View key={m.key} style={[styles.month, { backgroundColor: t.card, boxShadow: t.shadow }]}>
               <Text style={[ui.h2, { color: t.ink }]}>{m.title}</Text>
               <View style={styles.grid}>
                 {WEEKDAYS.map((w, i) => (

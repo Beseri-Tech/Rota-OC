@@ -13,7 +13,11 @@ const light = {
   prefBg: '#e0e7ff', prefBorder: '#818cf8', prefText: '#3730a3',
   confirmedBg: '#f3e8ff', confirmedBorder: '#a855f7', confirmedText: '#6b21a8',
   okBg: '#d1fae5', okText: '#047857',
-  holidayText: '#047857', warnBg: '#fef3c7', error: '#b91c1c',
+  holidayText: '#047857', warnBg: '#fef3c7', warnText: '#92400e', error: '#b91c1c',
+  unreadBg: '#f5fdff', heroBg: '#0e7490', onHero: '#ffffff',
+  /** Soft card lift (mockup: 0 4px 16px rgba(15,42,51,0.06)); none in dark, where cards sit on a darker page. */
+  shadow: '0 4px 16px rgba(15,42,51,0.06)' as string | undefined,
+  heroShadow: '0 12px 28px rgba(14,116,144,0.28)' as string | undefined,
 }
 export type Theme = typeof light
 
@@ -26,7 +30,10 @@ const dark: Theme = {
   prefBg: '#312e81', prefBorder: '#818cf8', prefText: '#e0e7ff',
   confirmedBg: '#3b0764', confirmedBorder: '#a855f7', confirmedText: '#f3e8ff',
   okBg: '#064e3b', okText: '#a7f3d0',
-  holidayText: '#34d399', warnBg: '#451a03', error: '#f87171',
+  holidayText: '#34d399', warnBg: '#3a2a10', warnText: '#fcd34d', error: '#f87171',
+  unreadBg: '#15303a', heroBg: '#155e75', onHero: '#ecfeff',
+  shadow: undefined,
+  heroShadow: undefined,
 }
 
 export const useTheme = (): Theme => (useColorScheme() === 'dark' ? dark : light)

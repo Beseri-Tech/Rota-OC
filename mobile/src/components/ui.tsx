@@ -28,7 +28,7 @@ export function ListGroup({ title, children }: { title?: string; children: React
   return (
     <View style={{ gap: space.sm }}>
       {title ? <Text style={[styles.label, { color: t.text3 }]}>{title}</Text> : null}
-      <View style={[styles.group, { backgroundColor: t.card }]}>
+      <View style={[styles.group, { backgroundColor: t.card, boxShadow: t.shadow }]}>
         {rows.map((row, i) => (
           <View key={i}>
             {i > 0 ? <View style={[styles.separator, { backgroundColor: t.line }]} /> : null}
@@ -69,7 +69,7 @@ export function Logo({ size = 96 }: { size?: number }) {
 export function Card({ children, style }: { children: ReactNode; style?: ViewStyle }) {
   const t = useTheme()
   return (
-    <View style={[styles.card, { backgroundColor: t.card }, style]}>{children}</View>
+    <View style={[styles.card, { backgroundColor: t.card, boxShadow: t.shadow }, style]}>{children}</View>
   )
 }
 
@@ -135,7 +135,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 
 export const styles = StyleSheet.create({
   card: { borderRadius: radius.card, padding: space.lg, gap: space.sm },
-  group: { borderRadius: radius.card, overflow: 'hidden' },
+  group: { borderRadius: radius.card },
   listRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: space.md + 36 + space.md },
   label: { fontSize: 13, fontWeight: '600', marginLeft: space.xs },
