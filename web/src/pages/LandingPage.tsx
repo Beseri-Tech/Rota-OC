@@ -358,6 +358,11 @@ export function LandingPage() {
   const action = signedIn ? { to: '/home', label: 'Open Rota-OC' } : { to: '/login', label: 'Sign in to your rota' }
   const closeRef = useMoment<HTMLHeadingElement>()
   const [rotaRef, rotaSeen] = useInView<HTMLDivElement>()
+  // Arriving with a hash (the sign-in page's "New" bubble links to /#new): glide to it once the page has rendered.
+  useEffect(() => {
+    const id = decodeURIComponent(location.hash.slice(1))
+    if (id) document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [])
   return (
     <div className="lp">
       <a className="lp-skip" href="#main">Skip to content</a>
