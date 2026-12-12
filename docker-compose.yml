@@ -39,6 +39,8 @@ services:
       Smtp__User: ${SMTP_USER:-}
       Smtp__Password: ${SMTP_PASSWORD:-}
       Smtp__From: ${SMTP_FROM:-}
+      Push__Enabled: ${PUSH_ENABLED:-true}
+      Push__ExpoAccessToken: ${EXPO_ACCESS_TOKEN:-}
       R2__AccountId: ${R2_ACCOUNT_ID:-}
       R2__BucketName: ${R2_BUCKET_NAME:-}
       R2__AccessKeyId: ${R2_ACCESS_KEY_ID:-}
