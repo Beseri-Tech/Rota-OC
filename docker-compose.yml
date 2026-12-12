@@ -59,5 +59,39 @@ services:
       - "${APP_PORT:-8080}:8080"
     restart: unless-stopped
 
+  # OPTIONAL split into API + one worker (see README, "Running API and worker separately"). Role is "all" when unset,
+  # which is how the `app` service above runs: endpoints, background jobs and migrations in one container.
+  # To split: give `app` Role: api and Database__MigrateOnStartup: "false" (and add the `depends_on` below),
+  # then uncomment this service and copy the other environment lines from `app` (the worker needs the same
+  # database, SMTP, push, R2 and backup settings; it needs no ports). Run exactly ONE worker: two would send every email
+  # and push twice and take two backups.
+  #
+  #  app:
+  #    environment:
+  #      Role: api
+  #      Database__MigrateOnStartup: "false"
+  #    depends_on:
+  #      db:
+  #        condition: service_healthy
+  #      worker:
+  #        condition: service_healthy
+  #
+  #  worker:
+  #    image: ghcr.io/beseri-tech/rota-oc:${APP_TAG:-latest}
+  #    depends_on:
+  #      db:
+  #        condition: service_healthy
+  #    environment:
+  #      Role: worker
+  #      Database__MigrateOnStartup: "true"
+  #      DOTNET_gcServer: "0"   # workstation GC: smaller memory
+  #      # ...same ConnectionStrings__Rota, Admin__*, App__*, Smtp__*, Push__*, R2__*, Backup__* as `app`...
+  #    healthcheck:
+  #      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/api/health || exit 1"]
+  #      interval: 10s
+  #      timeout: 3s
+  #      retries: 12
+  #    restart: unless-stopped
+
 volumes:
   pgdata:

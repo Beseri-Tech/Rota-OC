@@ -40,6 +40,8 @@ public sealed class ApiFixture : IAsyncLifetime
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Testing");
+            // Program reads Role while building services, before the test configuration below is applied.
+            if (settings?.GetValueOrDefault("Role") is { } role) b.UseSetting("Role", role);
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Rota"] = builder.ConnectionString,

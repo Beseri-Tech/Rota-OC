@@ -102,6 +102,24 @@ dotnet test api/Rota.sln         # tests
 
 Layout: `api/Rota.Core` (rota algorithm, Excel, leave parsing), `api/Rota.Api` (endpoints, EF/Postgres), `web/` (React + Mantine). CI runs tests, lint, build and the Docker image build.
 
+### Running API and worker separately (optional)
+
+By default one container does everything (`Role` unset = `all`: endpoints, background jobs and migrations), which is right for a single server. To run several API containers, split the jobs (email, period opening, push, document cleanup, nightly backup) into one worker:
+
+- `Role=api`: endpoints only, no background jobs. Add or remove as many as you like.
+- `Role=worker`: background jobs only; answers just `/api/health`. **Run exactly one.** Two workers would send every email and push twice and take two backups.
+- Any other `Role` stops the app at startup.
+
+Switching over (the commented example is at the end of `docker-compose.yml`; in Portainer, edit the stack):
+
+1. Add a `worker` service from the same image with `Role: worker`, `Database__MigrateOnStartup: "true"`, the same database, SMTP, push, R2 and backup settings as `app`, no ports, and a healthcheck on `http://localhost:8080/api/health`.
+2. Set `Role: api` and `Database__MigrateOnStartup: "false"` on `app`, and make it `depends_on` the worker with `condition: service_healthy`.
+3. Redeploy. Check that the worker logs show mail/backup activity and that only one container has `Role: worker`.
+
+Migrations: only the worker migrates. An `api` container's `/api/health` answers 503 ("waiting for database migrations") until the database has no pending migrations, so compose and monitoring see it as unhealthy until the worker has finished; once it is up to date it stays healthy. Because Watchtower or Portainer may restart an API container before the worker has migrated, and old API containers may briefly run against the new schema, keep migrations backward-compatible for one release: add columns and tables, and don't rename or drop in the same release.
+
+Because the worker is another process, switching email on or off under Settings takes effect on the worker's next mail poll, not instantly.
+
 ### Database backups to R2 (optional)
 
 Every night at 03:00 (clinic time) the API runs `pg_dump -Fc` and uploads the dump to a **separate private** R2 bucket, as `<prefix>/rota-<date>-<time>.dump`. It is off until the four `BACKUP_R2_*` values are set. A night is skipped if the container is restarting at that moment; there is no catch-up run. The dump holds patient details, password hashes and the audit log, so treat it as sensitive and delete downloaded copies after use.
