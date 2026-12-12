@@ -12,6 +12,12 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.16.4', date: '2026-12-12', title: 'Sign-in limit sees real connections',
+    changes: [
+      { kind: 'fixed', text: 'The limit on sign-in attempts now sees each person\'s real connection, so it can no longer be bypassed by faking where a request comes from.' },
+    ],
+  },
+  {
     version: '3.16.2', date: '2026-12-12', title: 'Home page fits large screens',
     changes: [
       { kind: 'fixed', text: 'On 1440p and 4K monitors the home page now scales up to match how it looks on a 1080p screen, instead of sitting in a small column with empty space around it.' },

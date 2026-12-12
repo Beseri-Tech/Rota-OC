@@ -32,6 +32,7 @@ services:
       Admin__PasswordHash: ${ADMIN_PASSWORD_HASH:?set ADMIN_PASSWORD_HASH in .env}
       App__BaseUrl: ${APP_BASE_URL:-}
       App__WebOrigin: ${WEB_ORIGIN:-}
+      App__TrustedProxies: ${TRUSTED_PROXIES:-}
       Smtp__Host: ${SMTP_HOST:-}
       Smtp__Enabled: ${SMTP_ENABLED:-true}
       Smtp__Port: ${SMTP_PORT:-587}

@@ -109,12 +109,20 @@ builder.Services.AddRateLimiter(o =>
         }));
 });
 
-// Behind a reverse proxy (Caddy/nginx) so client IPs in the change log are real.
+// Behind Cloudflare: the real client IP comes from CF-Connecting-IP, trusted only from App:TrustedProxies
+// (comma-separated IPs/CIDRs). Empty = trust no forwarded headers, so a spoofed header can't dodge the rate limit.
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
-    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     o.KnownIPNetworks.Clear();
     o.KnownProxies.Clear();
+    var trusted = (builder.Configuration["App:TrustedProxies"] ?? "")
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (trusted.Length == 0) { o.ForwardedHeaders = ForwardedHeaders.None; return; }
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardedForHeaderName = "CF-Connecting-IP";
+    foreach (var entry in trusted)
+        if (entry.Contains('/')) o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(entry));
+        else o.KnownProxies.Add(System.Net.IPAddress.Parse(entry));
 });
 
 var app = builder.Build();
