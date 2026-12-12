@@ -141,16 +141,19 @@ function Announcement() {
               </div>
             ))}
           </div>
-          <div className="lp-new-soon">
-            <h3><span className="lp-new-icon"><IconDeviceMobile size={20} stroke={1.75} /></span>Android and iPhone app<span className="lp-new-tag">Coming soon</span></h3>
-            <p>Rota-OC is on its way to your phone, so you can check your rota and log cases from an app.</p>
-          </div>
           <p className="lp-new-ready"><b>Get ready now:</b> open Account › My ETAP profile, complete it and press Verify. You need this before your first claim.</p>
         </div>
         <VideoButton name="launch-2027.mp4" poster="/media/rota-oc-launch-2027-poster.jpg" label="Case Log and ETAP Claim video" className="lp-new-video">
           <img src="/media/rota-oc-launch-2027-poster.jpg" alt="" width={1280} height={720} loading="lazy" />
           <span className="lp-new-play"><span className="lp-tour-icon"><IconPlayerPlay size={22} /></span>Watch the Case Log and ETAP Claim video</span>
         </VideoButton>
+      </div>
+      <div className="wrap lp-wrap lp-new-soon">
+        <span className="lp-new-icon"><IconDeviceMobile size={22} stroke={1.75} /></span>
+        <div>
+          <h3>Android and iPhone app<span className="lp-new-tag">Coming soon</span></h3>
+          <p>Rota-OC is on its way to your phone, so you can check your rota and log cases from an app. Separate from the 1 January functions, with no date yet.</p>
+        </div>
       </div>
     </section>
   )

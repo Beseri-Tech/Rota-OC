@@ -15,7 +15,7 @@ export const CHANGELOG: Release[] = [
     version: '3.16.1', date: '2026-12-12', title: 'Home page fits large screens',
     changes: [
       { kind: 'fixed', text: 'On 1440p and 4K monitors the home page now scales up to match how it looks on a 1080p screen, instead of sitting in a small column with empty space around it.' },
-      { kind: 'new', text: 'The home page\'s What\'s new section now says that an Android and iPhone app is coming soon.' },
+      { kind: 'new', text: 'The home page\'s What\'s new section now has a separate "Coming soon" note for the Android and iPhone app.' },
       { kind: 'improved', text: 'The "What\'s new", features, questions and closing screens are centred instead of hugging the top, the closing headline is a little smaller, and the Rota-OC name no longer wraps in the top bar on tablets.' },
     ],
   },
