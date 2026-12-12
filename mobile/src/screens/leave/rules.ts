@@ -76,3 +76,22 @@ export function setDay(e: Entries, date: IsoDate, state: DayState, note = 'Annua
   leave.sort((x, y) => x.date.localeCompare(y.date))
   return { ...e, leave, preferred: preferred.sort() }
 }
+
+/**
+ * Apply one state to several days at once (select mode), in date order. Leave is added only where the rules allow it,
+ * counting the points and weekdays used by the days before it; the others are returned as skipped.
+ */
+export function applyMany(e: Entries, dates: Iterable<IsoDate>, state: DayState, r: LeaveRules,
+  kindOf: (d: IsoDate) => DayKind, fullOn: (d: IsoDate) => boolean): { value: Entries; skipped: IsoDate[] } {
+  let value = e
+  const skipped: IsoDate[] = []
+  for (const d of [...dates].sort()) {
+    if (state === 'leave' && stateOf(value, d) !== 'leave') {
+      const kind = kindOf(d)
+      const left = remaining(value.leave.map(l => l.date), r, kindOf)
+      if (leaveBlockedReason(kind, dayCost(kind, r), fullOn(d), left)) { skipped.push(d); continue }
+    }
+    value = setDay(value, d, state)
+  }
+  return { value, skipped }
+}

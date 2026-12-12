@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 
 import type { Entries, LeaveRules } from '../../api/types.ts'
-import { allowances, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft } from './rules.ts'
+import { allowances, applyMany, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft } from './rules.ts'
 
 const r: LeaveRules = {
   budget: 10, extra: 2, extraReason: null, weekdayAllowance: 5, busyDayCap: 1, weekdayCap: 3, onCall: 8,
@@ -46,5 +46,21 @@ const server: Entries = { ...base, preferred: ['2026-01-12'], revision: 'b' }
 assert.deepEqual(differing(base, server), ['2026-01-10', '2026-01-12'])
 // Existing note kept when re-marking as leave.
 assert.equal(setDay({ ...base, leave: [{ date: '2026-01-07', note: 'Course' }] }, '2026-01-07', 'leave').leave[0].note, 'Course')
+
+// Select mode: several days at once, in date order, skipping what the rules forbid.
+{
+  const none: Entries = { leave: [], preferred: ['2026-01-10'], excluded: false }
+  // 11 points: Sat 3 (2) + holiday 5 (3) + Sat 10 (2) + Sun 11 (2) = 9, then Sat 17 (2) = 11, Sun 18 would need 2 more.
+  const days = ['2026-01-18', '2026-01-03', '2026-01-05', '2026-01-10', '2026-01-11', '2026-01-17', '2026-01-07']
+  const { value, skipped } = applyMany(none, days, 'leave', r, kindOf, d => d === '2026-01-07')
+  assert.deepEqual(value.leave.map(l => l.date), ['2026-01-03', '2026-01-05', '2026-01-10', '2026-01-11', '2026-01-17'])
+  assert.deepEqual(skipped, ['2026-01-07', '2026-01-18'])   // 07 full, 18 out of points
+  assert.deepEqual(value.preferred, [])                    // leave replaced the preferred Sat 10
+  const pref = applyMany(value, ['2026-01-07', '2026-01-03'], 'preferred', r, kindOf, () => true)
+  assert.deepEqual(pref.skipped, [])                       // prefer on-call is allowed on full days
+  assert.deepEqual(pref.value.preferred, ['2026-01-03', '2026-01-07'])
+  assert.deepEqual(applyMany(pref.value, ['2026-01-03', '2026-01-05'], null, r, kindOf, () => false).value.leave.map(l => l.date),
+    ['2026-01-10', '2026-01-11', '2026-01-17'])
+}
 
 console.log('leave rules ok')
