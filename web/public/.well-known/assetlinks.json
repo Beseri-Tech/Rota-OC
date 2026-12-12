@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "uk.zogami.rotaoc",
+      "sha256_cert_fingerprints": [
+        "REPLACE_WITH_EAS_ANDROID_SHA256_FINGERPRINT (AA:BB:...:FF, 32 pairs)"
+      ]
+    }
+  }
+]
