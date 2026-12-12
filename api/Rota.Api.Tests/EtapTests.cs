@@ -65,7 +65,7 @@ public class EtapTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var patients = new[] { diag, "ABSCESS. I&D", "FRACTURED MANDIBLE, IMF AND ADMIT", diag, "PERICORONITIS. IRRIGATION" }
             .Select((d, i) => new EtapPatientDto(new DateOnly(2026, 10, 5 + i), "PATIENT NUMBER " + (i + 1), "900101011234", 120, d, "OMFS", false))
             .ToList();
-        var claim = new EtapDto("2026-10", true, false, [], [], [], 0, 0, patients, null, true, []);
+        var claim = new EtapDto("2026-10", true, false, [], [], [], 0, 0, patients, null, true, [], []);
         var profile = new OfficerProfile
         {
             FullName = "AMINAH BINTI ALI", IcNo = "900101091234", Jawatan = "PEGAWAI PERGIGIAN", Gred = "UD10",

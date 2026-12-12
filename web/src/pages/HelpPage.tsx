@@ -362,7 +362,7 @@ export function HelpPage() {
           </Text>
           <List type="ordered" spacing={6} size="sm">
             <List.Item>Pick the month. Add your on-call dates with one button (it says which rota it adds from), or add a day and type it yourself.</List.Item>
-            <List.Item>Set the times to match your <b>punch card</b>: usually 17:00 to 08:00 the next day on working days, and 08:00 to 08:00 (24 h) on weekends and public holidays.</List.Item>
+            <List.Item>Set the times to match your <b>punch card</b>: usually 17:00 to 08:00 the next day on working days, and 08:00 to 08:00 (24 h) on weekends and public holidays. A day you add by hand fills these times in for you from the date (using your state's weekend), and you can still change them.</List.Item>
             <List.Item><b>Save</b>. Each day is priced as passive call <b>under or over 4 hours</b>, on a <b>working day</b> or a <b>rest day / public holiday</b>.</List.Item>
             <List.Item>Download the <b>ETAP form (PDF)</b> and the latest <b>surat arahan</b> uploaded by the admin.</List.Item>
           </List>
@@ -435,7 +435,7 @@ export function HelpPage() {
         <>
           <Text size="sm">On <Anchor inherit component={Link} to="/admin">Admin → Generate rota</Anchor>, for each period:</Text>
           <List type="ordered" spacing={6} size="sm">
-            <List.Item><b>Lock leave</b> after the deadline, then <b>Generate draft</b> (a seed gives the same rota again). You can keep several drafts and compare them.</List.Item>
+            <List.Item><b>Lock leave</b> after the deadline, then <b>Generate draft</b> (a seed gives the same rota again). You can keep several drafts and compare them. If officers still need to change leave, press <b>Reopen for leave</b> (next to Generate draft while the period is locked, with a confirmation); you can also do it from Periods & holidays.</List.Item>
             <List.Item>Read the badges (unassigned, back-to-back, manual). The <b>notes from the generator</b> are folded into a one-line summary so the rota stays in view: press <b>Show all</b> to read them.</List.Item>
             <List.Item>Click a day to <b>change who is on call</b>. You get a warning if it clashes with leave.</List.Item>
             <List.Item><b>Send for review</b> with an optional swap deadline. Officers swap among themselves; <b>Back to draft</b> pulls it back.</List.Item>

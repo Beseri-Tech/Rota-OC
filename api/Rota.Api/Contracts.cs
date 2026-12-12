@@ -376,11 +376,12 @@ public sealed record EtapPatientDto(DateOnly Date, string? Name, string? RegNo, 
 /// <param name="Specialist">Specialist rates (the profile has a tarikh pewartaan pakar).</param>
 /// <param name="RotaDates">The officer's on-call dates in the published rota this month.</param>
 /// <param name="Saved">A draft is saved for this month.</param>
+/// <param name="RestDates">Every weekend (the officer's state) or public holiday date this month, so a day added by hand defaults to 08:00 to 08:00.</param>
 /// <param name="UnclaimedRotaRows">Rota dates not in the claim yet, with the usual times (for "use my rota dates").</param>
 public sealed record EtapDto(
     string Month, bool ProfileVerified, bool Specialist, IReadOnlyList<EtapRowDto> Rows, IReadOnlyList<DateOnly> RotaDates,
     IReadOnlyList<EtapLineDto> Lines, int TotalDays, int TotalAmount, IReadOnlyList<EtapPatientDto> Patients, SuratArahanDto? SuratArahan,
-    bool Saved, IReadOnlyList<EtapRowInput> UnclaimedRotaRows);
+    bool Saved, IReadOnlyList<EtapRowInput> UnclaimedRotaRows, IReadOnlyList<DateOnly> RestDates);
 
 public sealed record EtapSaveRequest(IReadOnlyList<EtapRowInput> Rows);
 

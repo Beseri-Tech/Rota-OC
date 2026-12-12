@@ -92,27 +92,63 @@ function useOnScreen<T extends HTMLElement>() {
   return [ref, on] as const
 }
 
-/** The tour video is served by the API from R2 (see /api/media/tour.mp4); not imported from ../api to keep this page's chunk small. */
-const TOUR_URL = `${(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')}/api/media/tour.mp4`
+/** Videos are served by the API from R2 (see /api/media/{name}); not imported from ../api to keep this page's chunk small. */
+const mediaUrl = (name: string) => `${(import.meta.env.VITE_API_URL ?? '').replace(/\/+$/, '')}/api/media/${name}`
 
-/** The launch video in a native dialog: Escape or the close button ends it. */
-function TourButton() {
+/** A video in a native dialog, opened by the trigger it renders: Escape or the close button ends it. */
+function VideoButton({ name, poster, label, className, children }: { name: string; poster: string; label: string; className: string; children: ReactNode }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const open = () => { dialog.current?.showModal(); video.current?.play().catch(() => {}) }
   const close = () => dialog.current?.close()
   return (
     <>
-      <button type="button" className="lp-tour" onClick={open}>
-        <span className="lp-tour-icon"><IconPlayerPlay size={18} /></span>
-        Watch the 1-minute tour
-      </button>
-      <dialog ref={dialog} className="lp-dialog" aria-label="Rota-OC tour video"
+      <button type="button" className={className} onClick={open}>{children}</button>
+      <dialog ref={dialog} className="lp-dialog" aria-label={label}
         onClose={() => video.current?.pause()} onClick={e => { if (e.target === dialog.current) close() }}>
-        <button type="button" className="lp-dialog-close" onClick={close} aria-label="Close the tour"><IconX size={20} /></button>
-        <video ref={video} src={TOUR_URL} poster="/media/rota-oc-tour-poster.jpg" controls playsInline preload="none" />
+        <button type="button" className="lp-dialog-close" onClick={close} aria-label="Close the video"><IconX size={20} /></button>
+        <video ref={video} src={mediaUrl(name)} poster={poster} controls playsInline preload="none" />
       </dialog>
     </>
+  )
+}
+
+const TourButton = () => (
+  <VideoButton name="tour.mp4" poster="/media/rota-oc-tour-poster.jpg" label="Rota-OC tour video" className="lp-tour">
+    <span className="lp-tour-icon"><IconPlayerPlay size={18} /></span>
+    Watch the 1-minute tour
+  </VideoButton>
+)
+
+/** What changes on 1 January 2027, from the launch posters. */
+const NEW_FUNCTIONS = [
+  { icon: IconClipboardList, title: 'Case Log', text: 'Record every patient you see on call in Rota-OC, not the Google Form, then copy your WhatsApp passover in one tap. Search by month, patient or diagnosis and download to Excel.' },
+  { icon: IconReceipt, title: 'ETAP Claim', text: 'Your monthly claim is built from your rota and cases, priced as under or over 4 hours on working days, rest days and public holidays, with the official ETAP form filled in for you.' },
+]
+
+function Announcement() {
+  return (
+    <section id="new" className="section lp-section lp-new" aria-labelledby="new-h">
+      <div className="wrap lp-wrap lp-new-grid">
+        <div className="lp-new-text">
+          <span className="lp-new-date">From 1 January 2027</span>
+          <h2 id="new-h">Two new functions for every on-call officer</h2>
+          <div className="lp-new-list">
+            {NEW_FUNCTIONS.map(({ icon: Icon, title, text }) => (
+              <div key={title}>
+                <h3><span className="lp-new-icon"><Icon size={20} stroke={1.75} /></span>{title}</h3>
+                <p>{text}</p>
+              </div>
+            ))}
+          </div>
+          <p className="lp-new-ready"><b>Get ready now:</b> open Account › My ETAP profile, complete it and press Verify. You need this before your first claim.</p>
+        </div>
+        <VideoButton name="launch-2027.mp4" poster="/media/rota-oc-launch-2027-poster.jpg" label="Case Log and ETAP Claim video" className="lp-new-video">
+          <img src="/media/rota-oc-launch-2027-poster.jpg" alt="" width={1280} height={720} loading="lazy" />
+          <span className="lp-new-play"><span className="lp-tour-icon"><IconPlayerPlay size={22} /></span>Watch the Case Log and ETAP Claim video</span>
+        </VideoButton>
+      </div>
+    </section>
   )
 }
 
@@ -322,6 +358,11 @@ export function LandingPage() {
   const action = signedIn ? { to: '/home', label: 'Open Rota-OC' } : { to: '/login', label: 'Sign in to your rota' }
   const closeRef = useMoment<HTMLHeadingElement>()
   const [rotaRef, rotaSeen] = useInView<HTMLDivElement>()
+  // Arriving with a hash (the sign-in page's "New" bubble links to /#new): glide to it once the page has rendered.
+  useEffect(() => {
+    const id = decodeURIComponent(location.hash.slice(1))
+    if (id) document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' })
+  }, [])
   return (
     <div className="lp">
       <a className="lp-skip" href="#main">Skip to content</a>
@@ -329,6 +370,7 @@ export function LandingPage() {
         <div className="wrap lp-wrap lp-nav-row">
           <Link to="/" className="lp-home" aria-label="Rota-OC home"><Wordmark /></Link>
           <nav aria-label="Page">
+            <a href="#new">What's new</a>
             <a href="#plan">How it works</a>
             <a href="#features">Features</a>
             <a href="#faq">Questions</a>
@@ -342,6 +384,7 @@ export function LandingPage() {
           <div className="wrap lp-wrap">
           <div className="hero-text lp-hero-grid">
             <div className="lp-hero-text">
+              <a href="#new" className="lp-new-pill"><b>New</b>Case Log and ETAP Claim from 1 January 2027</a>
               <h1 id="hero-h">Automatic on-call rotas for dental officers</h1>
               <p>Rota-OC builds a fair on-call schedule from each officer's leave and preferred days, balances weekends and public holidays, and takes each month from release to published rota in 7 stages.</p>
               <TourButton />
@@ -350,6 +393,8 @@ export function LandingPage() {
           </div>
           </div>
         </section>
+
+        <Announcement />
 
         <section id="rota" className="section lp-section" aria-labelledby="rota-h">
           <div className="wrap lp-wrap">
