@@ -47,6 +47,9 @@ export function Home() {
   const openForLeave = (periods.data ?? [])
     .filter(p => p.status === 'Open' && p.leaveDeadline && p.leaveDeadline >= today)
     .sort((a, b) => a.leaveDeadline!.localeCompare(b.leaveDeadline!))[0]
+  // A rota in review: my provisional dates in it, so they can be checked (and swapped) before it is published.
+  const review = (periods.data ?? []).filter(p => p.status === 'Review').sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+  const reviewMine = all.filter(s => s.periodId === review?.id && s.date >= today)
   const firstName = (me.data?.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
   const refreshing = (me.isRefetching || shifts.isRefetching) && !me.isLoading
@@ -140,6 +143,29 @@ export function Home() {
           ) : null}
 
           <SwapCard />
+
+          {review ? (
+            <Pressable
+              onPress={() => router.navigate({ pathname: '/(tabs)/(rota)', params: { period: review.id } })}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.review, { backgroundColor: t.card, borderColor: t.line, opacity: pressed ? 0.85 : 1 }]}>
+              <View style={[styles.reviewIcon, { backgroundColor: t.warnBg }]}>
+                <Icon name={{ ios: 'eye', md: 'visibility' }} color={t.warnText} size={20} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[ui.meta, { color: t.text2 }]}>{review.name} rota is in review</Text>
+                <Text style={[styles.todayName, { color: t.ink }]}>
+                  {reviewMine.length
+                    ? `Your ${reviewMine.length === 1 ? 'date' : 'dates'}: ${reviewMine.map(s => format(parseISO(s.date), 'EEE d MMM')).join(', ')}`
+                    : 'No on-call dates for you'}
+                </Text>
+                <Text style={[ui.meta, { color: t.text3 }]}>
+                  {review.swapDeadline ? `Provisional · swaps until ${format(parseISO(review.swapDeadline), 'EEE d MMM')}` : 'Provisional until published'}
+                </Text>
+              </View>
+              <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+            </Pressable>
+          ) : null}
 
           {openForLeave ? <LeaveOpen period={openForLeave} /> : null}
 
@@ -302,6 +328,8 @@ const CAL_BOTTOM = 4
 const TAB_W = 6
 
 const styles = StyleSheet.create({
+  review: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 4, paddingHorizontal: space.md },
+  reviewIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   skyline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 180, opacity: 0.6 },
   skyMoon: { position: 'absolute', right: '14%', top: 10, width: 22, height: 22, borderRadius: 11 },
   buildings: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },

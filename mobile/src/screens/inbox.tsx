@@ -6,6 +6,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimen
 
 import { WEB_URL } from '@/api/client'
 import { useNotifications, useReadNotifications } from '@/api/queries'
+import { noticeRoute } from '@/push-link'
 import type { AppNotification } from '@/api/types'
 import { Empty, ErrorState, Freshness, Icon, type IconName, styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
@@ -112,7 +113,10 @@ export function Inbox() {
   const open = (n: AppNotification, shown: Shown) => {
     if (!n.read) readOne.mutate(n.id)
     if (shown.webLink) void WebBrowser.openBrowserAsync(shown.webLink)
-    else if (n.kind.startsWith('swap-')) router.navigate('/(tabs)/(more)/swaps')
+    else {
+      const to = noticeRoute(n.kind, n.link)
+      if (to.pathname !== '/(tabs)/(inbox)') router.navigate(to)
+    }
   }
 
   const line = (n: AppNotification, shown: Shown, sub = false) => {

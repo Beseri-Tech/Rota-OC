@@ -31,8 +31,9 @@ public class ReviewTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         (await admin.PostAsJsonAsync($"/api/admin/runs/{run.Run.Id}/review", new ReviewRequest(null))).EnsureSuccessStatusCode();
 
         // Everyone is told; officers see their draft dates; nothing counts yet.
-        Assert.Contains((await Read<NotificationsDto>(await officerA.GetAsync("/api/notifications"))).Items,
-            n => n.Kind == "review" && n.Link == "/my-oncall");
+        var bellA = (await Read<NotificationsDto>(await officerA.GetAsync("/api/notifications"))).Items;
+        Assert.Contains(bellA, n => n.Kind == "review" && n.Link == $"/my-oncall?period={period.Id}");
+        Assert.Contains(bellA, n => n.Kind == "locked" && n.Link == $"/my-leave?period={period.Id}");   // told when leave closed
         var rota = await Read<PublishedRotaDto>(await officerA.GetAsync($"/api/periods/{period.Id}/rota"));
         Assert.True(rota.InReview);
         Assert.All(await Read<List<ShiftDto>>(await officerA.GetAsync($"/api/people/{a}/shifts")), s => Assert.True(s.InReview));

@@ -236,11 +236,11 @@ public static class AdminEndpoints
                 MarkRemindersSent(period, now);
                 await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} opens on {clock.Format(opensAt)}",
                     $"Leave for {SwapEndpoints.Day(req.StartDate)} - {SwapEndpoints.Day(req.EndDate)} opens on {clock.Format(opensAt)}. " +
-                    $"You can't enter leave until then; you'll be notified when it opens{deadline}.", "/my-leave", email: true, ct, except: excluded);
+                    $"You can't enter leave until then; you'll be notified when it opens{deadline}.", $"/my-leave?period={period.Id}", email: true, ct, except: excluded);
             }
             else
                 await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Enter your leave for {period.Name}",
-                    $"Leave for {SwapEndpoints.Day(req.StartDate)} - {SwapEndpoints.Day(req.EndDate)} is open{deadline}.", "/my-leave", email: false, ct,
+                    $"Leave for {SwapEndpoints.Day(req.StartDate)} - {SwapEndpoints.Day(req.EndDate)} is open{deadline}.", $"/my-leave?period={period.Id}", email: false, ct,
                     except: excluded);
             Mapping.Log(db, http, "period.create", null, null, period.Id, after: Audit.Period(period));
             await db.SaveChangesAsync(ct);
@@ -396,15 +396,16 @@ public static class AdminEndpoints
             return Results.Ok(new { added });
         });
 
-        g.MapPost("/{id:guid}/lock", (Guid id, RotaDbContext db, LocalClock clock, HttpContext http, CancellationToken ct) =>
-            SetStatusAsync(id, PeriodStatus.Open, PeriodStatus.Locked, db, clock, http, ct));
+        g.MapPost("/{id:guid}/lock", (Guid id, RotaDbContext db, Notifier notify, LocalClock clock, HttpContext http, CancellationToken ct) =>
+            SetStatusAsync(id, PeriodStatus.Open, PeriodStatus.Locked, db, clock, http, ct, notify));
 
         g.MapPost("/{id:guid}/unlock", (Guid id, RotaDbContext db, LocalClock clock, HttpContext http, CancellationToken ct) =>
             SetStatusAsync(id, PeriodStatus.Locked, PeriodStatus.Open, db, clock, http, ct));
     }
 
+    /// <param name="notify">Given when locking: officers in the period are told leave entry has closed.</param>
     private static async Task<IResult> SetStatusAsync(Guid id, PeriodStatus from, PeriodStatus to, RotaDbContext db,
-        LocalClock clock, HttpContext http, CancellationToken ct)
+        LocalClock clock, HttpContext http, CancellationToken ct, Notifier? notify = null)
     {
         var period = await db.Periods.FindAsync([id], ct);
         if (period is null) return Results.NotFound();
@@ -418,6 +419,12 @@ public static class AdminEndpoints
 
         var before = Audit.Period(period);
         period.Status = to;
+        if (notify is not null)
+        {
+            var excluded = await db.PeriodExclusions.Where(x => x.PeriodId == id).Select(x => x.PersonId).ToListAsync(ct);
+            await notify.ToOnCallOfficersAsync(Notifier.Locked, $"Leave entry for {period.Name} is closed",
+                "Leave can no longer be changed. The rota is being prepared.", $"/my-leave?period={id}", email: false, ct, except: excluded);
+        }
         Mapping.Log(db, http, $"period.{to.ToString().ToLowerInvariant()}", null, null, id, before, Audit.Period(period));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -464,14 +471,14 @@ public static class AdminEndpoints
             period.OpensAt = at;
             MarkRemindersSent(period, now);
             await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} now opens on {clock.Format(at)}",
-                $"The opening time for leave for {range} changed. It now opens on {clock.Format(at)}.", "/my-leave", email: true, ct,
+                $"The opening time for leave for {range} changed. It now opens on {clock.Format(at)}.", $"/my-leave?period={period.Id}", email: true, ct,
                 except: excluded, facilityId: period.FacilityId);
         }
         else
         {
             period.OpensAt = null;
             await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Enter your leave for {period.Name}",
-                $"Leave for {range} is open now.", "/my-leave", email: true, ct, except: excluded, facilityId: period.FacilityId);
+                $"Leave for {range} is open now.", $"/my-leave?period={period.Id}", email: true, ct, except: excluded, facilityId: period.FacilityId);
         }
     }
 

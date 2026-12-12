@@ -115,7 +115,7 @@ public class PushTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var (phone, account, _) = await PhoneAsync(app, admin, "Dr Push");
         await SetToken(phone, "ExponentPushToken[abc]");
         long id = await Add(app, account, Notifier.SwapRequest);
-        await Add(app, account, Notifier.Points);   // not a push kind, still unread
+        await Add(app, account, Notifier.Feedback);   // not a push kind (admins only), still unread
 
         await Run(app);
         Assert.Single(expo.Bodies);
@@ -128,6 +128,7 @@ public class PushTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal(2, msg.GetProperty("badge").GetInt32());
         Assert.Equal(id, msg.GetProperty("data").GetProperty("notificationId").GetInt64());
         Assert.Equal("/swaps", msg.GetProperty("data").GetProperty("link").GetString());
+        Assert.Equal(Notifier.SwapRequest, msg.GetProperty("data").GetProperty("kind").GetString());   // the app routes by it
         Assert.DoesNotContain("secret body", expo.Bodies[0]);
         Assert.DoesNotContain("private reason", expo.Bodies[0]);
         Assert.Equal(0, await InDb(app, db => db.Notifications.CountAsync(n => n.PushedAt == null)));

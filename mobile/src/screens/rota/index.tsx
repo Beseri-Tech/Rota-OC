@@ -1,12 +1,12 @@
 import { addDays, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
-import { useRouter } from 'expo-router'
-import { useMemo, useState } from 'react'
+import { useLocalSearchParams, useRouter } from 'expo-router'
+import { useEffect, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
-import { useMe, usePeriods, useRota } from '@/api/queries'
+import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { RotaDay } from '@/api/types'
 import { PeriodPicker } from '@/components/period-picker'
-import { Empty, ErrorState, Freshness, styles as ui } from '@/components/ui'
+import { Empty, ErrorState, Freshness, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { initials } from '@/utils/names'
@@ -26,14 +26,28 @@ export function Rota() {
       .sort((a, b) => b.startDate.localeCompare(a.startDate)),
     [periods.data],
   )
-  const [chosen, setChosen] = useState<string | null>(null)
+  // ?period= from a notice (review, published, a changed date) opens that period; the param is then cleared so the
+  // same notice can open it again after the officer picks another.
+  const { period: wanted } = useLocalSearchParams<{ period?: string }>()
+  const [chosen, setChosen] = useState<string | null>(wanted ?? null)
+  const [seen, setSeen] = useState(wanted)
+  if (wanted !== seen) {
+    setSeen(wanted)
+    if (wanted) setChosen(wanted)
+  }
+  useEffect(() => { if (wanted) router.setParams({ period: undefined }) }, [wanted, router])
   const today = todayIso()
   const period = published.find(p => p.id === chosen)
     ?? published.find(p => p.startDate <= today && today <= p.endDate)
     ?? published[0]
   const rota = useRota(period?.id)
   const mineId = me.data?.personId
-  const refresh = () => { void periods.refetch(); void rota.refetch() }
+  const shifts = useShifts(mineId)
+  const refresh = () => { void periods.refetch(); void rota.refetch(); void shifts.refetch() }
+
+  // A rota in review that isn't the one on screen: say so, with my provisional dates in it.
+  const review = published.find(p => p.status === 'Review' && p.id !== period?.id)
+  const reviewMine = (shifts.data ?? []).filter(s => s.periodId === review?.id && s.date >= today).map(s => s.date).sort()
 
   const byDate = useMemo(() => new Map((rota.data?.days ?? []).map(d => [d.date, d])), [rota.data])
   const myDays = useMemo(() => (rota.data?.days ?? []).filter(d => mineId && d.personId === mineId).map(d => d.date).sort(), [rota.data, mineId])
@@ -69,6 +83,25 @@ export function Rota() {
           periods={published} current={period} onPick={setChosen} label="Rota period"
           status={p => (p.status === 'Review' ? 'In review' : 'Published')}
           hint="Other periods appear here once their rota is in review or published." /> : null}
+
+      {review ? (
+        <Pressable
+          onPress={() => setChosen(review.id)}
+          accessibilityRole="button"
+          accessibilityHint="Shows that rota"
+          style={({ pressed }) => [styles.review, { backgroundColor: t.warnBg, opacity: pressed ? 0.85 : 1 }]}>
+          <Icon name={{ ios: 'eye', md: 'visibility' }} color={t.warnText} size={20} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[ui.body, { color: t.warnText, fontWeight: '600' }]}>{review.name} rota is in review</Text>
+            <Text style={[ui.meta, { color: t.warnText }]}>
+              {reviewMine.length
+                ? `Your ${reviewMine.length === 1 ? 'date' : 'dates'}: ${reviewMine.map(d => format(parseISO(d), 'EEE d MMM')).join(', ')}`
+                : 'Check it and ask for a swap if you need one.'}
+            </Text>
+          </View>
+          <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.warnText} size={18} />
+        </Pressable>
+      ) : null}
 
       {rota.data ? (
         <>
@@ -201,6 +234,7 @@ const styles = StyleSheet.create({
   stat: { flex: 1, gap: 2 },
   statValue: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
   statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
+  review: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, paddingVertical: space.sm + 4, paddingHorizontal: space.md },
   reviewPill: { position: 'absolute', top: space.sm, right: space.sm, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
   reviewText: { fontSize: 11, fontWeight: '700' },
   monthHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },

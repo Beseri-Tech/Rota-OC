@@ -19,6 +19,11 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
     {
         [Notifier.SwapRequest] = ("New swap request", "Open Rota-OC to respond."),
         [Notifier.SwapAccepted] = ("Swap update", "A swap you asked for has an answer."),
+        [Notifier.SwapDeclined] = ("Swap update", "A swap you asked for has an answer."),
+        [Notifier.SwapCancelled] = ("Swap update", "A swap request was withdrawn."),
+        [Notifier.Review] = ("Rota in review", "A rota is ready for you to check."),
+        [Notifier.Locked] = ("Leave entry closed", "Leave entry has closed for a period."),
+        [Notifier.Points] = ("Leave points", "Your leave points have changed."),
         [Notifier.Published] = ("Rota published", "The new rota is out."),
         [Notifier.ShiftChanged] = ("On-call change", "Your on-call dates have changed."),
         [Notifier.PeriodOpen] = ("Leave entry", "Leave entry has an update."),
@@ -69,7 +74,7 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
                                 body = Texts[n.Kind].Body,
                                 sound = "default",
                                 badge = unread,
-                                data = new { notificationId = n.Id, link = n.Link },
+                                data = new { notificationId = n.Id, kind = n.Kind, link = n.Link },
                             })).ToList();
 
             try

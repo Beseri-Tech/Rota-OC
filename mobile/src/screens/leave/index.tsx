@@ -1,7 +1,7 @@
 import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { addDays, eachDayOfInterval, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
-import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { ApiError } from '@/api/client'
@@ -25,12 +25,21 @@ const useOnline = () => useSyncExternalStore(cb => onlineManager.subscribe(cb), 
 export function MyLeave() {
   const me = useMe()
   const periods = usePeriods()
-  // Periods open for leave; one that is open but past its deadline still shows, read-only.
+  // Periods open for leave, then locked ones (read-only) until their rota goes to review: the officer can still see what they entered.
   const open = useMemo(
-    () => (periods.data ?? []).filter(p => p.status === 'Open').sort((a, b) => a.startDate.localeCompare(b.startDate)),
+    () => (periods.data ?? []).filter(p => p.status === 'Open' || p.status === 'Locked')
+      .sort((a, b) => Number(a.status === 'Locked') - Number(b.status === 'Locked') || a.startDate.localeCompare(b.startDate)),
     [periods.data],
   )
-  const [chosen, setChosen] = useState<string | null>(null)
+  // ?period= from a notice (leave open, leave closed) opens that period; cleared after, like the Rota tab.
+  const { period: wanted } = useLocalSearchParams<{ period?: string }>()
+  const [chosen, setChosen] = useState<string | null>(wanted ?? null)
+  const [seen, setSeen] = useState(wanted)
+  if (wanted !== seen) {
+    setSeen(wanted)
+    if (wanted) setChosen(wanted)
+  }
+  useEffect(() => { if (wanted) router.setParams({ period: undefined }) }, [wanted])
   const period = open.find(p => p.id === chosen) ?? open[0]
   const personId = me.data?.personId
 
@@ -48,7 +57,7 @@ export function MyLeave() {
       picker={
         <PeriodPicker
           periods={open} current={period} onPick={setChosen} label="Leave period"
-          status={p => (p.leaveDeadline ? `Until ${format(parseISO(p.leaveDeadline), 'd MMM')}` : 'Open')} />
+          status={p => (p.status === 'Locked' ? 'Closed' : p.leaveDeadline ? `Until ${format(parseISO(p.leaveDeadline), 'd MMM')}` : 'Open')} />
       }
       onRefresh={() => void periods.refetch()}
     />
