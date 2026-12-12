@@ -49,7 +49,7 @@ export interface Swap {
 export interface AppNotification { id: number; kind: string; title: string; body: string | null; link: string | null; createdAt: string; read: boolean }
 export interface Notifications { items: AppNotification[]; unread: number }
 /** leave: the officer's own leave. confirmed: read only, ignored when saving. */
-export interface Entries { leave: LeaveEntry[]; preferred: IsoDate[]; confirmed?: ConfirmedLeave[]; excluded?: boolean }
+export interface Entries { leave: LeaveEntry[]; preferred: IsoDate[]; confirmed?: ConfirmedLeave[]; excluded?: boolean; revision?: string | null }
 export interface ParseResponse { dates: IsoDate[]; error: string | null }
 export interface OverviewDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; available: number }
 export interface OverviewPerson { id: string; code: string; name: string; leave: LeaveEntry[]; preferred: IsoDate[] }
@@ -294,9 +294,12 @@ export interface FeedbackQuery { status?: 'open' | 'resolved'; category?: Feedba
 /** Error carrying the API's problem-details message. */
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** The problem-details body: machine-readable `code` ('stale', 'day-full'), `entries`, `dates`. */
+  readonly problem?: { code?: string; entries?: Entries; dates?: IsoDate[] }
+  constructor(status: number, message: string, problem?: ApiError['problem']) {
     super(message)
     this.status = status
+    this.problem = problem
   }
 }
 
@@ -313,7 +316,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   })
 
-  if (!res.ok) throw new ApiError(res.status, await problemMessage(res))
+  if (!res.ok) throw new ApiError(res.status, await problemMessage(res.clone()), await res.json().catch(() => undefined))
   if (res.status === 204 || res.status === 201 && res.headers.get('content-length') === '0') return undefined as T
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
