@@ -56,6 +56,10 @@ builder.Services.AddSingleton<PeriodOpener>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<PeriodOpener>());   // opens scheduled periods and sends reminders
 builder.Services.AddHostedService<DocumentCleanup>();
 builder.Services.AddHostedService<DatabaseBackup>();
+builder.Services.AddHttpClient(PushSender.ClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddSingleton<PushSender>();
+// ponytail: runs in every API container for now; moves to the worker role with the other jobs (plan F step 2).
+builder.Services.AddHostedService(sp => sp.GetRequiredService<PushSender>());
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
@@ -238,6 +242,7 @@ app.MapAuthEndpoints();
 app.MapPublicEndpoints();
 app.MapSwapEndpoints();
 app.MapNotificationEndpoints();
+app.MapDeviceEndpoints();
 app.MapFeedbackEndpoints();
 app.MapLeaveRequestEndpoints();
 app.MapDocumentEndpoints();
