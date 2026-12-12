@@ -200,22 +200,48 @@ function CalendarArt({ t, date }: { t: Theme; date: string }) {
 
 function LeaveOpen({ period }: { period: Period }) {
   const t = useTheme()
+  const deadline = parseISO(period.leaveDeadline!)
   const left = daysUntil(period.leaveDeadline!)
   const soon = left <= SOON_DAYS
-  const stacked = useWindowDimensions().fontScale > 1.2   // large text: the button moves under the deadline
+  const stacked = useWindowDimensions().fontScale > 1.2   // large text: the button goes full width under the deadline
+  // How much of the entry window has passed, when the opening time is known.
+  const opened = period.opensAt ? new Date(period.opensAt) : null
+  const total = opened ? differenceInCalendarDays(deadline, opened) : 0
+  const used = total > 0 ? Math.min(1, Math.max(0.04, 1 - left / total)) : null
+  const accent = soon ? t.warnText : t.brand
   return (
     <View style={[styles.leave, soon ? { backgroundColor: t.warnBg } : { backgroundColor: t.card, borderColor: t.line, borderWidth: StyleSheet.hairlineWidth }]}>
-      <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>Leave is open for {period.name}</Text>
-      <View style={stacked ? { gap: space.sm, alignItems: 'flex-start' } : styles.leaveLine}>
+      <View style={styles.leaveHead}>
+        <View style={[styles.leaveIcon, { backgroundColor: soon ? t.card : t.brandSoft }]}>
+          <Icon name={{ ios: 'calendar.badge.plus', md: 'edit_calendar' }} color={accent} size={20} />
+        </View>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text style={[ui.meta, { color: soon ? t.warnText : t.text2 }]}>Leave entry is open</Text>
+          <Text style={[styles.leaveTitle, { color: t.ink }]}>{period.name}</Text>
+        </View>
+        <View style={[styles.leftPill, { backgroundColor: soon ? t.card : t.brandSoft }]}>
+          <Text style={[styles.leftNum, { color: accent }]}>{left === 0 ? 'Today' : left}</Text>
+          {left === 0 ? null : <Text style={[styles.leftUnit, { color: accent }]}>{left === 1 ? 'day left' : 'days left'}</Text>}
+        </View>
+      </View>
+
+      {used !== null ? (
+        <View style={[styles.track, { backgroundColor: soon ? t.card : t.surface }]} accessibilityElementsHidden importantForAccessibility="no">
+          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: accent }]} />
+        </View>
+      ) : null}
+
+      <View style={stacked ? { gap: space.sm } : styles.leaveLine}>
         <Text style={[ui.meta, { flex: stacked ? 0 : 1, color: soon ? t.warnText : t.text2 }]}>
-          Closes {format(parseISO(period.leaveDeadline!), 'EEE, d MMM')} · {left === 0 ? 'closes today' : left === 1 ? '1 day left' : `${left} days left`}
+          Closes <Text style={{ fontWeight: '600', color: t.ink }}>{format(deadline, 'EEE, d MMM')}</Text>
         </Text>
         <Pressable
           onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/my-leave`)}
           accessibilityRole="link"
           accessibilityLabel="Enter leave on the website"
-          style={({ pressed }) => [styles.leaveButton, { backgroundColor: t.brand, opacity: pressed ? 0.8 : 1 }]}>
-          <Text style={[ui.meta, { color: t.onBrand, fontWeight: '600' }]}>Enter leave ↗</Text>
+          style={({ pressed }) => [styles.leaveButton, stacked && { alignSelf: 'stretch' }, { backgroundColor: t.brand, opacity: pressed ? 0.8 : 1 }]}>
+          <Text style={[ui.meta, { color: t.onBrand, fontWeight: '600' }]}>Enter leave</Text>
+          <Icon name={{ ios: 'arrow.up.right', md: 'open_in_new' }} color={t.onBrand} size={14} />
         </Pressable>
       </View>
     </View>
@@ -258,9 +284,17 @@ const styles = StyleSheet.create({
   todayRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.md, paddingVertical: space.sm + 6 },
   noAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   todayName: { fontSize: 17, fontWeight: '600', lineHeight: 22 },
-  leave: { borderRadius: radius.card, padding: space.md, gap: space.sm },
+  leave: { borderRadius: radius.card, padding: space.md, gap: space.md },
+  leaveHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
+  leaveIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  leaveTitle: { fontSize: 17, fontWeight: '700', lineHeight: 22 },
+  leftPill: { borderRadius: 12, paddingHorizontal: space.sm + 2, paddingVertical: space.xs, alignItems: 'center', minWidth: 56 },
+  leftNum: { fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: 22 },
+  leftUnit: { fontSize: 10, fontWeight: '600' },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
   leaveLine: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  leaveButton: { minHeight: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md },
+  leaveButton: { flexDirection: 'row', gap: space.xs, minHeight: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md + 2 },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm },
   dateTile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 })
