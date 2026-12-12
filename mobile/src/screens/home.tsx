@@ -12,7 +12,7 @@ import { SwapCard } from '@/screens/swaps/home-card'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { leavePhase } from '@/utils/leave-phase'
-import { onCallNow } from '@/utils/on-call-now'
+import { nextOnCall, onCallNow } from '@/utils/on-call-now'
 
 /** A leave deadline this close turns amber (design review: amber only when it needs attention soon). */
 const SOON_DAYS = 3
@@ -37,16 +37,20 @@ export function Home() {
 
   // Who's covering right now (before 08:00 that is yesterday's officer), from the rota of the period holding each day.
   const yesterday = format(addDays(parseISO(today), -1), 'yyyy-MM-dd')
+  const tomorrow = format(addDays(parseISO(today), 1), 'yyyy-MM-dd')
   const periodOf = (date: string) => (periods.data ?? []).find(p => p.startDate <= date && date <= p.endDate)
   const visible = (p: Period | undefined) => p?.status === 'Published' || p?.status === 'Review'
   const todayPeriod = periodOf(today)
   const yesterdayPeriod = periodOf(yesterday)
   const todayRota = useRota(visible(todayPeriod) ? todayPeriod!.id : undefined)
   const yesterdayRota = useRota(visible(yesterdayPeriod) && yesterdayPeriod!.id !== todayPeriod?.id ? yesterdayPeriod!.id : undefined)
-  const dayOf = (date: string) => [todayRota.data, yesterdayRota.data].flatMap(r => r?.days ?? []).find(d => d.date === date)
+  const tomorrowPeriod = periodOf(tomorrow)
+  const tomorrowRota = useRota(visible(tomorrowPeriod) && tomorrowPeriod!.id !== todayPeriod?.id ? tomorrowPeriod!.id : undefined)
+  const dayOf = (date: string) => [todayRota.data, yesterdayRota.data, tomorrowRota.data].flatMap(r => r?.days ?? []).find(d => d.date === date)
   // ponytail: worked out on render (focus, refresh, data change), not on a timer; a ticking clock if 08:00/17:00 handovers matter live.
   const cover = onCallNow(now, today, yesterday, dayOf)
   const coverPeriod = periodOf(cover.date)
+  const after = nextOnCall(cover, today, tomorrow, dayOf)
   const myId = me.data?.personId
 
   const all = [...(shifts.data ?? [])].sort((a, b) => a.date.localeCompare(b.date))
@@ -62,13 +66,15 @@ export function Home() {
   const firstName = (me.data?.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
   const refreshing = (me.isRefetching || shifts.isRefetching) && !me.isLoading
-  const refresh = () => { void me.refetch(); void shifts.refetch(); void periods.refetch(); void todayRota.refetch(); void yesterdayRota.refetch() }
+  const refresh = () => { void me.refetch(); void shifts.refetch(); void periods.refetch(); void todayRota.refetch(); void yesterdayRota.refetch(); void tomorrowRota.refetch() }
   const failed = !shifts.data && (me.error ?? shifts.error)
   const loading = !shifts.data && (me.isLoading || shifts.isLoading)
   const toRota = () => router.navigate('/(tabs)/(rota)')
 
   // The coverage as words: a name, "You", or why there is none.
   const coverMe = !!myId && cover.day?.personId === myId
+  const nameOf = (d: typeof cover.day) => (d?.personId && d.personId === myId ? 'You' : d?.personName ?? 'No one assigned')
+  const openDay = (date: string) => router.push({ pathname: '/day/[date]', params: { date, periodId: periodOf(date)!.id } })
   const coverName = coverMe ? 'You'
     : cover.day?.personName ?? (cover.day ? 'No one assigned' : coverPeriod && !visible(coverPeriod) ? "The rota isn't published yet" : 'No rota covers this day')
 
@@ -132,29 +138,49 @@ export function Home() {
 
           {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
           <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
-            <Pressable
-              onPress={cover.day?.personName ? () => router.push({ pathname: '/day/[date]', params: { date: cover.date, periodId: coverPeriod!.id } }) : toRota}
-              accessibilityRole="button"
-              accessibilityHint={cover.day?.personName ? 'Shows the on-call details' : 'Opens the rota'}
-              style={({ pressed }) => [styles.secondary, { backgroundColor: pressed ? t.surface : t.card, borderColor: t.line }]}>
-              {cover.day?.personName ? (
-                <Avatar name={cover.day.personName} mine={coverMe} />
-              ) : (
-                <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
-                  <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
-                </View>
-              )}
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.todayName, { color: t.ink }]}>{coverName}</Text>
-                {cover.day ? (
-                  <View style={styles.hoursRow}>
-                    {cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
-                    <Text style={[ui.meta, { color: t.text2 }]}>{cover.hours}</Text>
+            <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
+              <Pressable
+                onPress={cover.day?.personName ? () => openDay(cover.date) : toRota}
+                accessibilityRole="button"
+                accessibilityHint={cover.day?.personName ? 'Shows the on-call details' : 'Opens the rota'}
+                style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: t.surface }]}>
+                {cover.day?.personName ? (
+                  <Avatar name={cover.day.personName} mine={coverMe} />
+                ) : (
+                  <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
+                    <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
                   </View>
-                ) : null}
-              </View>
-              <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
-            </Pressable>
+                )}
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={[styles.todayName, { color: t.ink }]}>{coverName}</Text>
+                  {cover.day ? (
+                    <View style={styles.hoursRow}>
+                      {cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
+                      <Text style={[ui.meta, { color: t.text2 }]}>{cover.hours}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+              </Pressable>
+
+              {/* Who takes over: a quieter second row, so the current officer stays the focus. */}
+              {after?.day ? (
+                <Pressable
+                  onPress={after.day.personName ? () => openDay(after.date) : toRota}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Next on call: ${nameOf(after.day)}, ${after.hours}`}
+                  style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line }, pressed && { backgroundColor: t.surface }]}>
+                  {/* The small avatar sits in the big one's column, so both names line up. */}
+                  <View style={styles.nextAvatar}>
+                    {after.day.personName ? <Avatar name={after.day.personName} size={28} mine={after.day.personId === myId} /> : null}
+                  </View>
+                  <Text style={[ui.body, { flex: 1, color: t.ink }]} numberOfLines={1}>
+                    <Text style={{ color: t.text3, fontWeight: '600' }}>Next  </Text>{nameOf(after.day)}
+                  </Text>
+                  <Text style={[ui.meta, { color: t.text2 }]}>{after.hours}</Text>
+                </Pressable>
+              ) : null}
+            </View>
           </Section>
 
           <SwapCard />
@@ -390,6 +416,10 @@ const TAB_W = 6
 const styles = StyleSheet.create({
   // Every card under the main one: same radius, border and padding, so the page reads as one system.
   secondary: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 76, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 6, paddingHorizontal: space.md },
+  coverCard: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  coverRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 76, paddingVertical: space.sm + 6, paddingHorizontal: space.md },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 48, paddingVertical: space.sm, paddingHorizontal: space.md, borderTopWidth: StyleSheet.hairlineWidth },
+  nextAvatar: { width: 44, alignItems: 'center' },
   hoursRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
   reviewIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },

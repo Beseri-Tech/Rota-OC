@@ -24,3 +24,12 @@ export function onCallNow(now: Date, today: string, yesterday: string, dayOf: (d
     ? { date: today, day, status: 'now', hours: 'Until 08:00 tomorrow' }
     : { date: today, day, status: 'later', hours: `From ${start}:00 today` }
 }
+
+/** Who takes over after `cover`: today's officer after yesterday's, tomorrow's after today's. None while today's hasn't started. */
+export function nextOnCall(cover: Coverage, today: string, tomorrow: string, dayOf: (date: string) => RotaDay | undefined):
+  { date: string; day: RotaDay | undefined; hours: string } | null {
+  if (cover.status === 'later') return null
+  const date = cover.date === today ? tomorrow : today
+  const day = dayOf(date)
+  return { date, day, hours: `From ${day?.isWeekendHoliday ? '08:00' : '17:00'} ${date === today ? 'today' : 'tomorrow'}` }
+}
