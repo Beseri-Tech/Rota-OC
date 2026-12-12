@@ -45,7 +45,7 @@ Docs: https://docs.expo.dev/eas/index.md
 
 ## Expo project
 
-- Project: mobile
+- Project: rota-oc
 - State: run `npx @expo/agent-cli status` for the SDK version, the native directories, whether Expo Go can run the project, and whether `expo-dev-client` is installed. This file does not state them, because an install, a pull or a branch switch changes them.
 
 ## Commands
