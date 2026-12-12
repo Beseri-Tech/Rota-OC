@@ -540,3 +540,11 @@
 }
 .lp-close h2 { font-size: clamp(48px, 5.5vw, 96px); }
 @media (max-width: 639px) { .lp-close h2 { font-size: 46px; } }
+
+/* features and questions: content sits in the middle of its screen, not hugging the top */
+@media (min-width: 640px) {
+  #features > .lp-wrap, #faq > .lp-wrap.lp-faq { justify-content: center; }
+  #features > .lp-wrap { gap: 0; }
+  #faq > .lp-wrap.lp-faq { align-content: center; }
+}
+.wordmark, .lp-home { white-space: nowrap; }
