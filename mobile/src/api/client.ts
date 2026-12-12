@@ -8,6 +8,8 @@ import { clearSession, getAccessToken, getRefreshToken, saveTokens } from './ses
 import type { TokenResponse } from './types'
 
 const API = (process.env.EXPO_PUBLIC_API_URL ?? 'https://rota-staging-api.zogami.uk').replace(/\/+$/, '')
+/** The website, for things the app doesn't do yet (Help, entering leave). */
+export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://rota-staging.zogami.uk').replace(/\/+$/, '')
 export const appVersion = Application.nativeApplicationVersion ?? '0.0.0'
 
 /** True once the API answered 426 update-required: the root layout then shows the update screen. */

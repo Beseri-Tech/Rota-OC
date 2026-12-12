@@ -12,15 +12,6 @@ export function Icon({ name, color, size = 20 }: { name: IconName; color: string
   return <SymbolView name={{ ios: name.ios, android: name.md }} tintColor={color} size={size} />
 }
 
-/** An icon on a soft round tile, for list rows. */
-export function IconTile({ name, bg, fg, size = 40 }: { name: IconName; bg: string; fg: string; size?: number }) {
-  return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
-      <Icon name={name} color={fg} size={size / 2} />
-    </View>
-  )
-}
-
 /** A titled group of rows on one card, separated by inset hairlines (settings-style list). */
 export function ListGroup({ title, children }: { title?: string; children: ReactNode }) {
   const t = useTheme()
@@ -40,22 +31,21 @@ export function ListGroup({ title, children }: { title?: string; children: React
   )
 }
 
-/** One row in a ListGroup: icon tile, label, optional detail, and a chevron or a control on the right. */
+/** One row in a ListGroup: plain outline icon, label, optional detail, and a chevron or a control on the right. */
 export function ListRow({ icon, label, detail, onPress, right, danger }: {
-  icon: IconName; label: string; detail?: string; onPress?: () => void; right?: ReactNode; danger?: boolean
+  icon?: IconName; label: string; detail?: string; onPress?: () => void; right?: ReactNode; danger?: boolean
 }) {
   const t = useTheme()
-  const fg = danger ? t.error : t.brand
   return (
     <Pressable
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       style={({ pressed }) => [styles.listRow, { backgroundColor: pressed ? t.surface : 'transparent' }]}>
-      <IconTile name={icon} bg={danger ? t.leaveBg : t.brandSoft} fg={fg} size={36} />
+      {icon ? <Icon name={icon} color={t.text2} size={22} /> : null}
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.body, { color: danger ? t.error : t.ink }]}>{label}</Text>
-        {detail ? <Text style={[styles.meta, { color: t.text3 }]}>{detail}</Text> : null}
+        {detail ? <Text style={[styles.meta, { color: t.text2 }]}>{detail}</Text> : null}
       </View>
       {right ?? (onPress && !danger ? <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} /> : null)}
     </Pressable>
@@ -134,15 +124,15 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 }
 
 export const styles = StyleSheet.create({
-  card: { borderRadius: radius.card, padding: space.lg, gap: space.sm },
-  group: { borderRadius: radius.card },
+  card: { borderRadius: radius.card, padding: space.md, gap: space.sm },
+  group: { borderRadius: radius.card, overflow: 'hidden' },
   listRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: space.md + 36 + space.md },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: space.md },
   label: { fontSize: 13, fontWeight: '600', marginLeft: space.xs },
   button: { minHeight: 50, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
   buttonText: { fontSize: 16, fontWeight: '600' },
   empty: { alignItems: 'center', gap: space.sm, padding: space.xl },
-  h1: { fontSize: 28, fontWeight: '600' },
+  h1: { fontSize: 26, fontWeight: '600' },
   h2: { fontSize: 20, fontWeight: '600' },
   body: { fontSize: 16, fontWeight: '400' },
   meta: { fontSize: 13, fontWeight: '400', fontVariant: ['tabular-nums'] },

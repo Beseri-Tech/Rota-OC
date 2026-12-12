@@ -6,7 +6,7 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useNotifications, useReadNotifications } from '@/api/queries'
 import type { AppNotification } from '@/api/types'
 import { Empty, ErrorState, Freshness, Icon, type IconName, styles as ui } from '@/components/ui'
-import { radius, space, type Theme, useTheme } from '@/theme'
+import { space, type Theme, useTheme } from '@/theme'
 
 type Tone = 'brand' | 'shift' | 'leave' | 'pref' | 'confirmed' | 'ok' | 'warn' | 'muted'
 
@@ -54,6 +54,15 @@ function group(items: AppNotification[]) {
   return sections.filter(s => s.items.length)
 }
 
+/**
+ * "The admin changed the published Feb–Apr 2027 rota. You're now on call on Sat 6 Feb instead of Thu 4 Feb."
+ * (AdminRotaEndpoints) -> the two dates, so the officer can compare them without the preview cutting one off.
+ */
+function shiftMove(n: AppNotification) {
+  const m = n.kind === 'shift-changed' ? /now on call on (.+?) instead of (.+?)\.?$/.exec(n.body ?? '') : null
+  return m ? { next: m[1], previous: m[2] } : null
+}
+
 export function Inbox() {
   const t = useTheme()
   const q = useNotifications()
@@ -86,33 +95,46 @@ export function Inbox() {
       ) : (
         sections.map(s => (
           <View key={s.title} style={{ gap: space.sm }}>
-            <Text style={[ui.label, { color: t.text2 }]}>{s.title}</Text>
-            <View style={[styles.card, { backgroundColor: t.card, boxShadow: t.shadow }]}>
+            <Text style={[ui.label, styles.heading, { color: t.text2 }]}>{s.title}</Text>
+            <View style={[styles.block, { backgroundColor: t.card, borderColor: t.line }]}>
               {s.items.map((n, i) => {
                 const kind = KINDS[n.kind] ?? OTHER
                 const c = toneColors(t, kind.tone)
+                const move = shiftMove(n)
                 return (
                   <Pressable
                     key={n.id}
                     onPress={() => !n.read && readOne.mutate(n.id)}
                     accessibilityRole="button"
-                    accessibilityLabel={`${n.read ? '' : 'Unread. '}${n.title}`}
-                    style={({ pressed }) => [
-                      styles.row,
-                      { backgroundColor: pressed ? t.surface : n.read ? 'transparent' : t.unreadBg },
-                      i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line },
-                    ]}>
+                    accessibilityLabel={`${n.read ? '' : 'Unread. '}${move ? `Your on-call date changed to ${move.next}, previously ${move.previous}` : n.title}`}
+                    style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}>
+                    {i > 0 ? <View style={[styles.divider, { backgroundColor: t.line }]} /> : null}
                     <View style={[styles.icon, { backgroundColor: c.bg }]}>
-                      <Icon name={kind.icon} color={c.fg} size={18} />
+                      <Icon name={kind.icon} color={c.fg} size={16} />
                     </View>
                     <View style={{ flex: 1, gap: space.xs }}>
                       <View style={styles.titleLine}>
-                        <Text style={[styles.title, { color: t.ink, fontWeight: n.read ? '400' : '600' }]} numberOfLines={2}>{n.title}</Text>
-                        <Text style={[styles.time, { color: t.text3 }]}>{when(new Date(n.createdAt))}</Text>
+                        <Text style={[styles.title, { color: t.ink, fontWeight: n.read ? '400' : '600' }]} numberOfLines={2}>
+                          {move ? 'Your on-call date changed' : n.title}
+                        </Text>
+                        <Text style={[styles.time, { color: t.text2 }]}>{when(new Date(n.createdAt))}</Text>
+                        {n.read ? null : <View style={[styles.dot, { backgroundColor: t.brand }]} accessibilityLabel="Unread" />}
                       </View>
-                      {n.body ? <Text style={[styles.body, { color: t.text2 }]} numberOfLines={2}>{n.body}</Text> : null}
+                      {move ? (
+                        <View style={styles.dates}>
+                          <View style={styles.dateItem}>
+                            <Text style={[styles.dateLabel, { color: t.text2 }]}>New date</Text>
+                            <Text style={[styles.dateValue, { color: t.ink }]}>{move.next}</Text>
+                          </View>
+                          <View style={styles.dateItem}>
+                            <Text style={[styles.dateLabel, { color: t.text2 }]}>Previously</Text>
+                            <Text style={[styles.dateValue, { color: t.text2, textDecorationLine: 'line-through' }]}>{move.previous}</Text>
+                          </View>
+                        </View>
+                      ) : n.body ? (
+                        <Text style={[styles.body, { color: t.text2 }]} numberOfLines={3}>{n.body}</Text>
+                      ) : null}
                     </View>
-                    {n.read ? null : <View style={[styles.dot, { backgroundColor: t.brand }]} />}
                   </Pressable>
                 )
               })}
@@ -120,19 +142,30 @@ export function Inbox() {
           </View>
         ))
       )}
-      <Freshness updatedAt={q.dataUpdatedAt} error={q.data ? q.error : null} onRetry={() => void q.refetch()} />
+      <View style={styles.heading}>
+        <Freshness updatedAt={q.dataUpdatedAt} error={q.data ? q.error : null} onRetry={() => void q.refetch()} />
+      </View>
     </ScrollView>
   )
 }
 
+const ICON = 32
+
 const styles = StyleSheet.create({
-  page: { padding: space.md, gap: space.lg, paddingBottom: space.xl },
-  card: { borderRadius: radius.card, overflow: 'hidden' },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm + 4, padding: space.md },
-  icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  titleLine: { flexDirection: 'row', justifyContent: 'space-between', gap: space.sm },
-  title: { flex: 1, fontSize: 15, lineHeight: 20 },
-  time: { fontSize: 11, lineHeight: 20 },
-  body: { fontSize: 13, lineHeight: 18 },
-  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 6 },
+  // Design review: full-width white rows with fine dividers; headings and footer keep the 20 page margin.
+  page: { paddingTop: space.md, paddingBottom: space.xl, gap: space.lg },
+  heading: { marginHorizontal: space.page },
+  block: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm + 4, paddingHorizontal: space.page, paddingVertical: space.md },
+  divider: { position: 'absolute', top: 0, right: 0, left: space.page + ICON + space.sm + 4, height: StyleSheet.hairlineWidth },
+  icon: { width: ICON, height: ICON, borderRadius: ICON / 2, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  title: { flex: 1, fontSize: 16, lineHeight: 21 },
+  time: { fontSize: 13 },
+  body: { fontSize: 14, lineHeight: 19 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  dates: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: space.xs },
+  dateItem: { gap: 2, minWidth: 110 },
+  dateLabel: { fontSize: 13 },
+  dateValue: { fontSize: 16, fontWeight: '600' },
 })

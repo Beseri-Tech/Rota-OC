@@ -1,15 +1,12 @@
-import { Host, Switch } from '@expo/ui'
 import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 
-import { appVersion, signOut } from '@/api/client'
+import { appVersion, signOut, WEB_URL } from '@/api/client'
 import { useMe } from '@/api/queries'
 import { Icon, type IconName, ListGroup, ListRow, styles as ui } from '@/components/ui'
 import { lockState, setLockEnabled } from '@/lock'
 import { appearance, type AppearanceMode, radius, setAppearance, space, useTheme } from '@/theme'
-
-const WEB = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://rota-staging.zogami.uk').replace(/\/+$/, '')
 
 const MODES: { mode: AppearanceMode; label: string; icon: IconName }[] = [
   { mode: 'system', label: 'System', icon: { ios: 'circle.lefthalf.filled', md: 'contrast' } },
@@ -39,18 +36,18 @@ export function More() {
       {me.data ? (
         <View style={styles.profile}>
           <View style={[styles.avatar, { backgroundColor: t.brandSoft }]}>
-            <Text style={[ui.h2, { color: t.brand }]}>{initials(name)}</Text>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: t.brand }}>{initials(name)}</Text>
           </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]} numberOfLines={2}>{name}</Text>
-            <Text style={[ui.meta, { color: t.text3 }]} numberOfLines={1}>{me.data.email}</Text>
+            <Text style={[ui.meta, { color: t.text2 }]} numberOfLines={1}>{me.data.email}</Text>
           </View>
         </View>
       ) : null}
 
       <View style={{ gap: space.sm }}>
-        <Text style={[ui.label, { color: t.text3 }]}>Appearance</Text>
-        <View style={[styles.segments, { backgroundColor: t.card }]} accessibilityRole="radiogroup">
+        <Text style={[ui.label, { color: t.text2 }]}>Appearance</Text>
+        <View style={[styles.segments, { backgroundColor: t.card, borderColor: t.line }]} accessibilityRole="radiogroup">
           {MODES.map(m => {
             const on = m.mode === mode
             return (
@@ -59,9 +56,9 @@ export function More() {
                 onPress={() => setAppearance(m.mode)}
                 accessibilityRole="radio"
                 accessibilityState={{ checked: on }}
-                style={[styles.segment, on && { backgroundColor: t.brandSoft }]}>
-                <Icon name={m.icon} color={on ? t.brand : t.text3} size={18} />
-                <Text style={[ui.meta, { color: on ? t.brand : t.text2, fontWeight: on ? '600' : '400' }]}>{m.label}</Text>
+                style={[styles.segment, on && { backgroundColor: t.brand }]}>
+                <Icon name={m.icon} color={on ? t.onBrand : t.text2} size={18} />
+                <Text style={[ui.meta, { color: on ? t.onBrand : t.text2, fontWeight: on ? '600' : '400' }]}>{m.label}</Text>
               </Pressable>
             )
           })}
@@ -74,20 +71,25 @@ export function More() {
           label="App lock"
           detail="Unlock with your phone lock"
           right={
-            <Host matchContents>
-              <Switch value={enabled} onValueChange={v => void setLockEnabled(v)} />
-            </Host>
+            <Switch
+              value={enabled}
+              onValueChange={v => void setLockEnabled(v)}
+              trackColor={{ false: t.line, true: t.brand }}
+              thumbColor="#ffffff"
+              ios_backgroundColor={t.line}
+              accessibilityLabel="App lock"
+            />
           }
         />
         <ListRow icon={{ ios: 'key', md: 'key' }} label="Change password" onPress={() => router.push('/change-password')} />
       </ListGroup>
 
       <ListGroup title="Support">
-        <ListRow icon={{ ios: 'questionmark.circle', md: 'help' }} label="Help" onPress={() => void WebBrowser.openBrowserAsync(`${WEB}/help`)} />
+        <ListRow icon={{ ios: 'questionmark.circle', md: 'help' }} label="Help" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/help`)} />
       </ListGroup>
 
       <ListGroup>
-        <ListRow icon={{ ios: 'rectangle.portrait.and.arrow.right', md: 'logout' }} label="Sign out" onPress={confirmSignOut} danger />
+        <ListRow label="Sign out" onPress={confirmSignOut} danger />
       </ListGroup>
 
       <View style={{ alignItems: 'center', gap: 2 }}>
@@ -99,9 +101,9 @@ export function More() {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: space.md, gap: space.lg, paddingBottom: space.xl },
-  profile: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.xs },
-  avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
-  segments: { flexDirection: 'row', borderRadius: radius.card, padding: space.xs, gap: space.xs },
-  segment: { flex: 1, minHeight: 56, borderRadius: radius.card - space.xs, alignItems: 'center', justifyContent: 'center', gap: 2 },
+  page: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xl, gap: space.lg },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  segments: { flexDirection: 'row', borderRadius: radius.control + 4, borderWidth: StyleSheet.hairlineWidth, padding: space.xs, gap: space.xs },
+  segment: { flex: 1, minHeight: 52, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', gap: 2 },
 })

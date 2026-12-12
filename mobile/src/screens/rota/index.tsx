@@ -67,33 +67,28 @@ export function Rota() {
             const on = p.id === period?.id
             return (
               <Pressable key={p.id} onPress={() => setChosen(p.id)} accessibilityRole="tab" accessibilityState={{ selected: on }}
-                style={[styles.chip, { backgroundColor: on ? t.brand : t.card }]}>
+                style={[styles.chip, { backgroundColor: on ? t.brand : t.card, borderColor: on ? t.brand : t.line, borderWidth: StyleSheet.hairlineWidth }]}>
                 <Text style={[ui.meta, { color: on ? t.onBrand : t.text2, fontWeight: '600' }]}>{p.name}</Text>
               </Pressable>
             )
           })}
         </ScrollView>
       ) : period ? (
-        <Text style={[ui.label, { color: t.text3 }]}>{period.name}</Text>
+        <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>{period.name}</Text>
       ) : null}
 
       {rota.data ? (
         <>
-          <View style={[styles.summary, { backgroundColor: t.card, boxShadow: t.shadow }]}>
-            <Text style={[ui.body, { color: t.ink, flex: 1 }]}>
-              {myCount === 0 ? 'You have no on-call days in this period.' : `You're on call ${myCount} ${myCount === 1 ? 'day' : 'days'}.`}
-            </Text>
-            {rota.data.inReview ? (
-              <View style={[styles.badge, { backgroundColor: t.warnBg }]}>
-                <Text style={[ui.meta, { color: t.ink }]}>In review</Text>
-              </View>
-            ) : null}
-          </View>
+          {/* Design review: the personal summary is secondary text under the period dates, so the first month sits higher. */}
+          <Text style={[ui.meta, { color: t.text2, marginTop: -space.sm }]}>
+            {myCount === 0 ? 'No on-call days for you this period' : `You're on call ${myCount} ${myCount === 1 ? 'day' : 'days'} this period`}
+            {rota.data.inReview ? ' · in review, may change' : ''}
+          </Text>
 
           <Legend t={t} />
 
           {months.map(m => (
-            <View key={m.key} style={[styles.month, { backgroundColor: t.card, boxShadow: t.shadow }]}>
+            <View key={m.key} style={[styles.month, { backgroundColor: t.card, borderColor: t.line }]}>
               <Text style={[ui.h2, { color: t.ink }]}>{m.title}</Text>
               <View style={styles.grid}>
                 {WEEKDAYS.map((w, i) => (
@@ -125,7 +120,8 @@ export function Rota() {
                           styles.day,
                           {
                             backgroundColor: mine ? t.brand : day.isWeekendHoliday ? t.surface : 'transparent',
-                            borderColor: isToday ? t.brand : 'transparent',
+                            // Today on your own shift: an ink ring, so it still shows on the teal fill.
+                            borderColor: isToday ? (mine ? t.ink : t.brand) : 'transparent',
                             opacity: pressed ? 0.6 : 1,
                           },
                         ]}>
@@ -171,16 +167,14 @@ function Legend({ t }: { t: Theme }) {
 }
 
 const styles = StyleSheet.create({
-  page: { padding: space.md, gap: space.md, paddingBottom: space.xl },
-  chipRow: { marginHorizontal: -space.md },
-  chips: { paddingHorizontal: space.md, gap: space.sm },
+  page: { paddingHorizontal: space.page, paddingTop: space.md, gap: space.md, paddingBottom: space.xl },
+  chipRow: { marginHorizontal: -space.page },
+  chips: { paddingHorizontal: space.page, gap: space.sm },
   chip: { borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 40, justifyContent: 'center' },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.card, padding: space.md },
-  badge: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 2 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
   swatch: { width: 14, height: 14, borderRadius: 5 },
-  month: { borderRadius: radius.card, padding: space.md, gap: space.sm },
+  month: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, padding: space.md, gap: space.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, padding: 2 },
   weekday: { textAlign: 'center', paddingBottom: space.xs },

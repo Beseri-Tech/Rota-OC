@@ -5,8 +5,8 @@ import { createStore } from '@/utils/store'
 
 // Tokens from web/src/styles.css. Dark values are the phone's own set (the web has no dark mode).
 const light = {
-  ink: '#0f2a33', text2: '#3a4f57', text3: '#5b7680', line: '#dbe5e9',
-  surface: '#e6eef1', appBg: '#eef3f5', card: '#ffffff',
+  ink: '#142d34', text2: '#52666d', text3: '#647880', line: '#dce4e7',
+  surface: '#eef3f5', appBg: '#f7f9fa', card: '#ffffff',
   brand: '#0e7490', brandDark: '#164e63', brandSoft: '#dff6fa', onBrand: '#ffffff',
   shiftBg: '#cffafe', shiftBorder: '#06b6d4', shiftText: '#155e75',
   leaveBg: '#ffe4e6', leaveBorder: '#fb7185', leaveText: '#9f1239',
@@ -15,9 +15,9 @@ const light = {
   okBg: '#d1fae5', okText: '#047857',
   holidayText: '#047857', warnBg: '#fef3c7', warnText: '#92400e', error: '#b91c1c',
   unreadBg: '#f5fdff', heroBg: '#0e7490', onHero: '#ffffff',
-  /** Soft card lift (mockup: 0 4px 16px rgba(15,42,51,0.06)); none in dark, where cards sit on a darker page. */
-  shadow: '0 4px 16px rgba(15,42,51,0.06)' as string | undefined,
-  heroShadow: '0 12px 28px rgba(14,116,144,0.28)' as string | undefined,
+  /** Design review: spacing and fine dividers instead of shadows. Kept as a token so one card can opt back in. */
+  shadow: undefined as string | undefined,
+  heroShadow: undefined as string | undefined,
 }
 export type Theme = typeof light
 
@@ -38,9 +38,9 @@ const dark: Theme = {
 
 export const useTheme = (): Theme => (useColorScheme() === 'dark' ? dark : light)
 
-/** 8-pt grid (plan, "Visual system"). */
-export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32 }
-export const radius = { card: 20, control: 12, pill: 999 }
+/** 8-pt grid; 20 page margins, 16 inside cards (docs/mobile-app-design-review.md). */
+export const space = { xs: 4, sm: 8, md: 16, lg: 24, xl: 32, page: 20 }
+export const radius = { card: 16, control: 12, pill: 999 }
 
 // Light / dark / follow the phone. Appearance.setColorScheme switches the whole app, native tabs included.
 export type AppearanceMode = 'system' | 'light' | 'dark'

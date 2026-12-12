@@ -26,7 +26,7 @@ export function DaySheet({ date, periodId }: { date: string; periodId: string })
         </View>
       </View>
 
-      <View style={[styles.card, { backgroundColor: t.card, boxShadow: t.shadow }]}>
+      <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line, borderWidth: StyleSheet.hairlineWidth }]}>
         <Text style={[ui.label, { color: t.text3, marginLeft: 0 }]}>On call</Text>
         {day?.personName ? (
           <View style={styles.person}>
