@@ -48,7 +48,7 @@ async function warnIfNoScreenLock() {
 
 /** Mount once under the root layout. */
 export function useAppLock() {
-  const { ready, signedIn } = session.use()
+  const { ready, signedIn } = session.useValue()
   const started = useRef(false)
   const awaySince = useRef<number | null>(null)
 

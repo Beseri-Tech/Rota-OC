@@ -30,3 +30,24 @@ export interface Me {
 export interface TokenResponse {
   accessToken: string; refreshToken: string; expiresIn: number; deviceId: string; mustChangePassword: boolean
 }
+
+/** My Leave (api/Rota.Api/Contracts.cs). `revision` is what the last GET returned; the PUT sends it back. */
+export interface LeaveEntry { date: IsoDate; note: string | null; confirmed?: boolean }
+export interface ConfirmedLeave { id: string; startDate: IsoDate; endDate: IsoDate; reason: string; reference: string | null }
+export interface Entries {
+  leave: LeaveEntry[]; preferred: IsoDate[]; confirmed?: ConfirmedLeave[]; excluded: boolean; revision?: string
+}
+export interface Holiday { date: IsoDate; name: string }
+export interface LeaveRules {
+  budget: number; extra: number; extraReason: string | null; weekdayAllowance: number
+  busyDayCap: number; weekdayCap: number; onCall: number
+  weekendCost: number; holidayCost: number; peakCost: number
+  peaks: Holiday[]; othersOff: Record<IsoDate, number>
+  confirmedDays: number; periodDays: number; pointsDeducted: number; weekdaysDeducted: number
+  reward: number; rewardFrom: string | null; rewardDetail: string | null
+  dayCaps?: Record<IsoDate, number>
+}
+export interface PersonProfile {
+  id: string; blockedWeekdays: number[]; blockedReason: string | null
+  clinicBlockedDays?: { clinicId: string; clinicName: string; date: IsoDate; reason: string | null }[]
+}

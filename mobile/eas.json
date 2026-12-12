@@ -1,12 +1,29 @@
 {
-  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "cli": {
+    "version": ">= 16.0.0",
+    "appVersionSource": "remote"
+  },
   "build": {
     "development": {
       "developmentClient": true,
       "distribution": "internal",
       "env": {
         "EXPO_PUBLIC_API_URL": "https://rota-staging-api.zogami.uk",
-        "EXPO_PUBLIC_WEB_URL": "https://rota-staging.zogami.uk"
+        "EXPO_PUBLIC_WEB_URL": "https://rota-staging.zogami.uk",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a"
+      },
+      "channel": "development"
+    },
+    "preview": {
+      "distribution": "internal",
+      "channel": "preview",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://rota-staging-api.zogami.uk",
+        "EXPO_PUBLIC_WEB_URL": "https://rota-staging.zogami.uk",
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a"
       }
     }
   }

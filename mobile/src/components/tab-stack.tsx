@@ -4,7 +4,8 @@ import type { ReactNode } from 'react'
 import { useTheme } from '@/theme'
 
 /** The Stack each tab holds: large title on the first screen, plain back button on pushed ones. */
-export function TabStack({ title, children }: { title: string; children?: ReactNode }) {
+/** headerShown false: the first screen draws its own header (Home's greeting). */
+export function TabStack({ title, headerShown = true, children }: { title: string; headerShown?: boolean; children?: ReactNode }) {
   const t = useTheme()
   return (
     <Stack
@@ -19,7 +20,7 @@ export function TabStack({ title, children }: { title: string; children?: ReactN
         headerBackButtonDisplayMode: 'minimal',
         contentStyle: { backgroundColor: t.appBg },
       }}>
-      <Stack.Screen name="index" options={{ title }} />
+      <Stack.Screen name="index" options={{ title, headerShown }} />
       {children}
     </Stack>
   )
@@ -28,11 +29,11 @@ export function TabStack({ title, children }: { title: string; children?: ReactN
 /** Options for a pushed screen with a normal header. */
 export const pageOptions = (title: string) => ({ title, headerLargeTitleEnabled: false })
 
-/** Options for a form sheet (day detail). */
-export const sheetOptions = (title: string) => ({
-  title,
+/** Options for a form sheet sized to its content (day detail; root stack, so it covers the tab bar). */
+export const sheetOptions = {
   presentation: 'formSheet' as const,
   sheetGrabberVisible: true,
-  sheetAllowedDetents: [0.4, 0.8],
-  headerLargeTitleEnabled: false,
-})
+  sheetAllowedDetents: 'fitToContents' as const,
+  sheetCornerRadius: 24,
+  headerShown: false,
+}

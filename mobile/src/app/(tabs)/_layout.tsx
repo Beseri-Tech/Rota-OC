@@ -7,7 +7,13 @@ export default function TabsLayout() {
   const t = useTheme()
   const unread = useNotifications().data?.unread ?? 0
   return (
-    <NativeTabs tintColor={t.brand} backgroundColor={t.card} indicatorColor={t.brandSoft}>
+    <NativeTabs
+      tintColor={t.brand}
+      iconColor={{ default: t.text2, selected: t.brand }}
+      labelStyle={{ default: { color: t.text2 }, selected: { color: t.brand } }}
+      backgroundColor={t.card}
+      indicatorColor={t.brandSoft}
+      labelVisibilityMode="labeled">
       <NativeTabs.Trigger name="(home)">
         <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
@@ -15,6 +21,10 @@ export default function TabsLayout() {
       <NativeTabs.Trigger name="(rota)">
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
         <NativeTabs.Trigger.Label>Rota</NativeTabs.Trigger.Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="(leave)">
+        <NativeTabs.Trigger.Icon sf="calendar.badge.plus" md="edit_calendar" />
+        <NativeTabs.Trigger.Label>My Leave</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="(inbox)">
         <NativeTabs.Trigger.Icon sf={{ default: 'bell', selected: 'bell.fill' }} md="notifications" />
