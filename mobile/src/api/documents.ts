@@ -16,9 +16,10 @@ const TYPES: Record<string, string> = {
 export async function uploadLeaveDocument(f: PickedFile): Promise<string> {
   const contentType = TYPES[f.name.split('.').pop()?.toLowerCase() ?? '']
   if (!contentType) throw new Error('Only PDF, PNG, JPG or DOCX files can be uploaded.')
-  const ticket = await post<{ documentId: string; uploadUrl: string; method: string; requiredHeaders: Record<string, string> }>(
-    '/api/documents/upload-url', { kind: 'LeaveDocument', fileName: f.name, contentType, fileSize: f.size })
+  // Read the file first: the camera often reports no size, and the API needs the real one (it refuses 0 as empty).
   const body = await (await fetch(f.uri)).blob()
+  const ticket = await post<{ documentId: string; uploadUrl: string; method: string; requiredHeaders: Record<string, string> }>(
+    '/api/documents/upload-url', { kind: 'LeaveDocument', fileName: f.name, contentType, fileSize: body.size || f.size })
   // No Authorization header: the signed link is the credential and it goes to storage, not to the API.
   const put = await fetch(ticket.uploadUrl, { method: ticket.method, headers: ticket.requiredHeaders, body })
   if (!put.ok) throw new Error('The file could not be uploaded. Please try again.')
