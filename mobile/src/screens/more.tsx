@@ -6,6 +6,7 @@ import { appVersion, signOut, WEB_URL } from '@/api/client'
 import { useMe } from '@/api/queries'
 import { Icon, type IconName, ListGroup, ListRow, Logo, styles as ui } from '@/components/ui'
 import { lockState, setLockEnabled } from '@/lock'
+import { openPushSettings, pushState } from '@/push'
 import { appearance, type AppearanceMode, radius, setAppearance, space, useTheme } from '@/theme'
 import { initials } from '@/utils/names'
 
@@ -23,6 +24,7 @@ export function More() {
   const me = useMe()
   const { enabled } = lockState.useValue()
   const mode = appearance.useValue()
+  const push = pushState.useValue().status
   const name = me.data?.personName ?? me.data?.email ?? ''
 
   const confirmSignOut = () =>
@@ -86,6 +88,12 @@ export function More() {
               accessibilityLabel="App lock"
             />
           }
+        />
+        <ListRow
+          icon={{ ios: 'bell', md: 'notifications' }}
+          label="Notifications"
+          detail={push === 'granted' ? 'On' : push === 'denied' ? 'Off, open Settings to turn on' : 'Off'}
+          onPress={openPushSettings}
         />
         <ListRow icon={{ ios: 'key', md: 'key' }} label="Change password" onPress={() => router.push('/change-password')} />
       </ListGroup>
