@@ -1,6 +1,6 @@
 import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { addDays, eachDayOfInterval, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
-import { useFocusEffect } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
@@ -234,6 +234,15 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
           <View style={[styles.statDivider, { backgroundColor: t.line }]} />
           <Stat label="Weekdays left" value={num(left?.weekdays)} bad={!!left && left.weekdays < 0} />
         </View>
+
+        <Pressable
+          onPress={() => router.push('/(tabs)/(more)/leave-requests')}
+          accessibilityRole="link"
+          style={[styles.banner, { backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line }]}>
+          <Icon name={{ ios: 'doc.text', md: 'description' }} color={t.brand} size={18} />
+          <Text style={[ui.body, { color: t.ink, flex: 1 }]}>Leave requests (trip, CR, relief)</Text>
+          <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+        </Pressable>
 
         <Legend t={t} />
 
