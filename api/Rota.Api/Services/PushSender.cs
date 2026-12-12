@@ -38,6 +38,8 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
         }
     }
 
+    private const int MaxPerRequest = 100;   // Expo push API limit per request
+
     /// <summary>One pass over the unpushed notifications (public so tests can drive it).</summary>
     public async Task RunOnceAsync(CancellationToken ct)
     {
@@ -55,7 +57,10 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
             if (devices.Count == 0) { foreach (var n in byAccount) n.PushedAt = now; continue; }
 
             int unread = await db.Notifications.CountAsync(n => n.AccountId == byAccount.Key && n.ReadAt == null, ct);
-            var messages = (from n in byAccount
+            // Expo takes at most 100 messages per request. A backlog bigger than that is a flood nobody wants on a lock screen:
+            // push only the newest that fit and mark the rest pushed below (they are still in the Inbox).
+            var sendable = byAccount.OrderByDescending(n => n.Id).Take(Math.Max(1, MaxPerRequest / devices.Count)).ToList();
+            var messages = (from n in sendable
                             from d in devices
                             select (Device: d, Message: new
                             {

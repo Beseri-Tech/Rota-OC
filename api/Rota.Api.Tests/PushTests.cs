@@ -137,6 +137,25 @@ public class PushTests(ApiFixture fixture) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task A_backlog_sends_at_most_100_messages_newest_first_and_marks_the_rest()
+    {
+        var expo = new FakeExpo();
+        await using var app = AppWith(expo);
+        var admin = await ApiFixture.AdminClientAsync(app);
+        var (phone, account, _) = await PhoneAsync(app, admin, "Dr Backlog");
+        await SetToken(phone, "ExponentPushToken[many]");
+        long last = 0;
+        for (int i = 0; i < 120; i++) last = await Add(app, account, Notifier.Published);
+
+        await Run(app);
+        Assert.Single(expo.Bodies);
+        var sent = JsonDocument.Parse(expo.Bodies[0]).RootElement;
+        Assert.Equal(100, sent.GetArrayLength());   // Expo's per-request limit
+        Assert.Equal(last, sent[0].GetProperty("data").GetProperty("notificationId").GetInt64());
+        Assert.Equal(0, await InDb(app, db => db.Notifications.CountAsync(n => n.PushedAt == null)));
+    }
+
+    [Fact]
     public async Task Failed_request_is_retried_and_DeviceNotRegistered_clears_the_token()
     {
         var expo = new FakeExpo { Status = HttpStatusCode.BadGateway };
