@@ -513,3 +513,52 @@
 @media (max-width: 639px) { .lp-new-play { left: 10px; bottom: 10px; font-size: 14px; } }
 @media (prefers-reduced-motion: no-preference) { html:has(.lp) { scroll-behavior: smooth; } }
 .auth-form-side .lp-new-pill { margin-bottom: 24px; }
+
+/* ---------- large screens (1440p, 4K): scale the whole page so it keeps the 1080p proportions ---------- */
+
+.lp { --k: 1; }
+@media (min-width: 2200px) { .lp { --k: 1.33; } }
+@media (min-width: 3000px) { .lp { --k: 1.75; } }
+@media (min-width: 3600px) { .lp { --k: 2; } }
+@media (min-width: 2200px) {
+  .lp { zoom: var(--k); }
+  /* the viewport units are real pixels, so take the zoom back out */
+  .lp-hero, .lp-section, .lp-closing { height: calc(var(--h, 1) * 100svh / var(--k)); }
+  .lp-hero { height: calc(100svh / var(--k)); }
+  .lp-new { height: auto; min-height: calc(100svh / var(--k)); }
+  .lp-journey-section { height: auto !important; }
+  .lp-journey-pin { top: calc(50svh / var(--k) - 240px); }
+  .lp-journey-list li { min-height: calc(40svh / var(--k)); }
+  .lp-journey-list li:last-child { min-height: 0; }
+}
+
+/* ---------- balanced vertical space on tall screens: centre content in its screen, calmer closing headline ---------- */
+
+@media (min-width: 640px) {
+  .lp-new { display: flex; align-items: center; box-sizing: border-box; padding: 120px 0 72px; }
+  .lp-close { align-self: center; }
+}
+.lp-close h2 { font-size: clamp(48px, 5.5vw, 96px); }
+@media (max-width: 639px) { .lp-close h2 { font-size: 46px; } }
+
+/* features and questions: content sits in the middle of its screen, not hugging the top */
+@media (min-width: 640px) {
+  #features > .lp-wrap, #faq > .lp-wrap.lp-faq { justify-content: center; }
+  #features > .lp-wrap { gap: 0; }
+  #faq > .lp-wrap.lp-faq { align-content: center; }
+}
+.wordmark, .lp-home { white-space: nowrap; }
+
+/* coming soon: phone apps, its own band under the 1 January functions */
+.lp-new { flex-direction: column; justify-content: center; gap: 48px; }
+.lp-new-soon { display: flex; align-items: center; gap: 20px; padding: 24px 28px; border: 1px dashed #3b5b66; border-radius: 16px; }
+.lp-new .lp-new-soon .lp-new-icon { flex: none; width: 48px; height: 48px; border-radius: 14px; }
+.lp-new-soon h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 6px; font-size: 20px; }
+.lp-new-soon p { margin: 0; color: var(--p-inv-muted); line-height: 1.55; max-width: 70ch; }
+.lp-new-tag { padding: 3px 10px; border-radius: 999px; border: 1px solid #67e8f9; color: #67e8f9; font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
+@media (max-width: 639px) { .lp-new-soon { flex-direction: column; align-items: flex-start; padding: 20px; gap: 12px; } .lp-new { gap: 32px; } }
+.lp-nav nav a { white-space: nowrap; }
+@media (max-width: 900px) { .lp-nav nav { gap: 0; } .lp-nav nav a { padding: 10px 10px; } }
+.lp-new > .lp-wrap { height: auto; }
+.lp-new > .lp-wrap.lp-new-soon { flex-direction: row; align-items: center; justify-content: flex-start; }
+@media (max-width: 639px) { .lp-new > .lp-wrap.lp-new-soon { flex-direction: column; align-items: flex-start; } }
