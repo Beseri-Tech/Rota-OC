@@ -511,3 +511,5 @@
 .lp-new-play { position: absolute; left: 16px; bottom: 16px; display: inline-flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 18px 0 6px; border-radius: 999px; background: white; color: var(--p-ink); font: inherit; font-weight: 500; }
 @media (max-width: 900px) { .lp-new > .lp-new-grid { grid-template-columns: 1fr; gap: 32px; } }
 @media (max-width: 639px) { .lp-new-play { left: 10px; bottom: 10px; font-size: 14px; } }
+@media (prefers-reduced-motion: no-preference) { html:has(.lp) { scroll-behavior: smooth; } }
+.auth-form-side .lp-new-pill { margin-bottom: 24px; }

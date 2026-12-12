@@ -9,7 +9,7 @@ import { Loading } from '../components/common'
 import { notifyOk } from '../lib'
 import { Wordmark } from './LandingPage'
 
-function AuthCard({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
+function AuthCard({ title, subtitle, notice, children }: { title: string; subtitle?: string; notice?: ReactNode; children: ReactNode }) {
   return (
     <div className="auth-split">
       <aside className="auth-brand">
@@ -23,6 +23,7 @@ function AuthCard({ title, subtitle, children }: { title: string; subtitle?: str
       <main className="auth-form-side">
         <Stack w="100%" maw={380} gap="xl">
           <div>
+            {notice}
             <h1>{title}</h1>
             {subtitle && <Text c="dimmed" mt={10}>{subtitle}</Text>}
           </div>
@@ -54,7 +55,8 @@ export function LoginPage() {
   if (me.data) return <Navigate to={safeNext(params.get('next'))} replace />
 
   return (
-    <AuthCard title="Sign in" subtitle="Enter your leave, see the rota and swap shifts.">
+    <AuthCard title="Sign in" subtitle="Enter your leave, see the rota and swap shifts."
+      notice={<Link to="/#new" className="lp-new-pill"><b>New</b>Case Log and ETAP Claim from 1 January 2027</Link>}>
       <form onSubmit={e => { e.preventDefault(); login.mutate() }}>
         <Stack>
           <TextInput size="md" label="Email" type="email" autoComplete="username" required value={email}
