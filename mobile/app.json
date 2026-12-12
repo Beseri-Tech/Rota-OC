@@ -46,6 +46,15 @@
         }
       ],
       [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take a photo of a document for your leave request.",
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-document-picker",
+      [
         "expo-notifications",
         {
           "color": "#0e7490",
