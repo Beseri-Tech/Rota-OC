@@ -1,5 +1,4 @@
-import { Host, Picker } from '@expo/ui'
-import { addDays, format, getDay, parseISO } from 'date-fns'
+import { addDays, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
@@ -7,10 +6,14 @@ import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'r
 import { useMe, usePeriods, useRota } from '@/api/queries'
 import type { RotaDay } from '@/api/types'
 import { Empty, ErrorState, Freshness, styles as ui } from '@/components/ui'
-import { space, useTheme } from '@/theme'
+import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
+const iso = (d: Date) => format(d, 'yyyy-MM-dd')
+
+const initials = (name: string | null) =>
+  (name ?? '').split(/\s+/).filter(w => w && w[0] === w[0].toUpperCase()).slice(0, 2).map(w => w[0]).join('')
 
 export function Rota() {
   const t = useTheme()
@@ -31,15 +34,19 @@ export function Rota() {
   const refresh = () => { void periods.refetch(); void rota.refetch() }
 
   const byDate = useMemo(() => new Map((rota.data?.days ?? []).map(d => [d.date, d])), [rota.data])
-  // Month grid: Sunday-first weeks from the week containing the start to the one containing the end.
-  const cells = useMemo(() => {
+  const myCount = useMemo(() => (rota.data?.days ?? []).filter(d => mineId && d.personId === mineId).length, [rota.data, mineId])
+
+  // One Sunday-first grid per calendar month the period touches; days outside the period are blank.
+  const months = useMemo(() => {
     if (!rota.data) return []
     const start = parseISO(rota.data.period.startDate)
     const end = parseISO(rota.data.period.endDate)
-    const out: (string | null)[] = Array(getDay(start)).fill(null)
-    for (let d = start; d <= end; d = addDays(d, 1)) out.push(format(d, 'yyyy-MM-dd'))
-    while (out.length % 7) out.push(null)
-    return out
+    return eachMonthOfInterval({ start, end }).map(first => {
+      const cells: (string | null)[] = Array(getDay(first)).fill(null)
+      for (let d = first; d <= endOfMonth(first); d = addDays(d, 1)) cells.push(iso(d))
+      while (cells.length % 7) cells.push(null)
+      return { key: iso(first), title: format(first, 'MMMM yyyy'), cells }
+    })
   }, [rota.data])
 
   if (!periods.data && periods.error) return <ErrorState message={periods.error.message} onRetry={refresh} />
@@ -53,45 +60,89 @@ export function Rota() {
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.page}
       refreshControl={<RefreshControl refreshing={periods.isRefetching || rota.isRefetching} onRefresh={refresh} tintColor={t.brand} />}>
-      {period ? (
-        <Host matchContents>
-          <Picker selectedValue={period.id} onValueChange={v => setChosen(String(v))} appearance="menu" accessibilityLabel="Rota period">
-            {published.map(p => <Picker.Item key={p.id} label={p.name} value={p.id} />)}
-          </Picker>
-        </Host>
+      {published.length > 1 ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={styles.chipRow}
+          accessibilityRole="tablist">
+          {published.map(p => {
+            const on = p.id === period?.id
+            return (
+              <Pressable key={p.id} onPress={() => setChosen(p.id)} accessibilityRole="tab" accessibilityState={{ selected: on }}
+                style={[styles.chip, { backgroundColor: on ? t.brand : t.card }]}>
+                <Text style={[ui.meta, { color: on ? t.onBrand : t.text2, fontWeight: '600' }]}>{p.name}</Text>
+              </Pressable>
+            )
+          })}
+        </ScrollView>
+      ) : period ? (
+        <Text style={[ui.label, { color: t.text3 }]}>{period.name}</Text>
       ) : null}
 
       {rota.data ? (
         <>
-          <View style={styles.grid}>
-            {WEEKDAYS.map((w, i) => (
-              <Text key={i} style={[styles.cell, ui.meta, { color: t.text3, textAlign: 'center' }]}>{w}</Text>
-            ))}
-            {cells.map((iso, i) => {
-              if (!iso) return <View key={i} style={styles.cell} />
-              const day = byDate.get(iso)
-              const mine = !!day && !!mineId && day.personId === mineId
-              return (
-                <Pressable
-                  key={iso}
-                  disabled={!day}
-                  onPress={() => day && open(day)}
-                  accessibilityLabel={`${format(parseISO(iso), 'EEEE d MMMM')}${mine ? ', you are on call' : ''}`}
-                  style={[
-                    styles.cell, styles.day,
-                    { backgroundColor: mine ? t.brand : day?.isWeekendHoliday ? t.surface : t.card },
-                  ]}>
-                  <Text style={[ui.body, { color: mine ? t.onBrand : day?.holidayName ? t.holidayText : t.ink, fontWeight: mine ? '600' : '400' }]}>
-                    {format(parseISO(iso), 'd')}
-                  </Text>
-                </Pressable>
-              )
-            })}
+          <View style={[styles.summary, { backgroundColor: t.card }]}>
+            <Text style={[ui.body, { color: t.ink, flex: 1 }]}>
+              {myCount === 0 ? 'You have no on-call days in this period.' : `You're on call ${myCount} ${myCount === 1 ? 'day' : 'days'}.`}
+            </Text>
+            {rota.data.inReview ? (
+              <View style={[styles.badge, { backgroundColor: t.warnBg }]}>
+                <Text style={[ui.meta, { color: t.ink }]}>In review</Text>
+              </View>
+            ) : null}
           </View>
-          <Text style={[ui.meta, { color: t.text3 }]}>
-            Highlighted days are your on-call shifts. Tap a day to see who is on call.
-          </Text>
-          {rota.data.inReview ? <Text style={[ui.meta, { color: t.text2 }]}>This rota is still in review and may change.</Text> : null}
+
+          <Legend t={t} />
+
+          {months.map(m => (
+            <View key={m.key} style={[styles.month, { backgroundColor: t.card }]}>
+              <Text style={[ui.h2, { color: t.ink }]}>{m.title}</Text>
+              <View style={styles.grid}>
+                {WEEKDAYS.map((w, i) => (
+                  <Text key={i} style={[styles.cell, ui.meta, styles.weekday, { color: t.text3 }]}>{w}</Text>
+                ))}
+                {m.cells.map((date, i) => {
+                  const day = date ? byDate.get(date) : undefined
+                  if (!date || !day) {
+                    return (
+                      <View key={date ?? `b${i}`} style={styles.cell}>
+                        {date ? (
+                          <View style={[styles.day, { borderColor: 'transparent' }]}>
+                            <Text style={[ui.body, styles.num, { color: t.text3, opacity: 0.35 }]}>{format(parseISO(date), 'd')}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    )
+                  }
+                  const mine = !!mineId && day.personId === mineId
+                  const isToday = date === today
+                  const fg = mine ? t.onBrand : day.holidayName ? t.holidayText : t.ink
+                  return (
+                    <View key={date} style={styles.cell}>
+                      <Pressable
+                        onPress={() => open(day)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${format(parseISO(date), 'EEEE d MMMM')}, ${mine ? 'you are on call' : day.personName ?? 'no one on call'}${day.holidayName ? `, ${day.holidayName}` : ''}`}
+                        style={({ pressed }) => [
+                          styles.day,
+                          {
+                            backgroundColor: mine ? t.brand : day.isWeekendHoliday ? t.surface : 'transparent',
+                            borderColor: isToday ? t.brand : 'transparent',
+                            opacity: pressed ? 0.6 : 1,
+                          },
+                        ]}>
+                        <Text style={[ui.body, styles.num, { color: fg, fontWeight: mine || isToday ? '700' : '500' }]}>
+                          {format(parseISO(date), 'd')}
+                        </Text>
+                        <Text style={[styles.who, { color: mine ? t.onBrand : t.text3 }]} numberOfLines={1}>
+                          {mine ? 'You' : initials(day.personName)}
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )
+                })}
+              </View>
+            </View>
+          ))}
+          <Text style={[ui.meta, { color: t.text3, textAlign: 'center' }]}>Tap a day to see who is on call.</Text>
         </>
       ) : rota.error ? (
         <ErrorState message={rota.error.message} onRetry={refresh} />
@@ -103,9 +154,37 @@ export function Rota() {
   )
 }
 
+function Legend({ t }: { t: Theme }) {
+  const item = (swatch: object, label: string) => (
+    <View style={styles.legendItem}>
+      <View style={[styles.swatch, swatch]} />
+      <Text style={[ui.meta, { color: t.text2 }]}>{label}</Text>
+    </View>
+  )
+  return (
+    <View style={styles.legend}>
+      {item({ backgroundColor: t.brand }, 'You')}
+      {item({ backgroundColor: t.surface }, 'Weekend / holiday')}
+      {item({ borderWidth: 2, borderColor: t.brand }, 'Today')}
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
-  page: { padding: space.md, gap: space.md },
+  page: { padding: space.md, gap: space.md, paddingBottom: space.xl },
+  chipRow: { marginHorizontal: -space.md },
+  chips: { paddingHorizontal: space.md, gap: space.sm },
+  chip: { borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 40, justifyContent: 'center' },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.card, padding: space.md },
+  badge: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 2 },
+  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.xs },
+  legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
+  swatch: { width: 14, height: 14, borderRadius: 5 },
+  month: { borderRadius: radius.card, padding: space.md, gap: space.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: `${100 / 7}%`, padding: 2 },
-  day: { aspectRatio: 1, minHeight: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  weekday: { textAlign: 'center', paddingBottom: space.xs },
+  day: { aspectRatio: 1, minHeight: 44, borderRadius: radius.control, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  num: { textAlign: 'center', fontSize: 15 },
+  who: { fontSize: 10, fontWeight: '600', marginTop: -1 },
 })
