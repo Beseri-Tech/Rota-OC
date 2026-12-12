@@ -78,7 +78,7 @@ export function OverviewPage() {
           <Paper className="panel" p="sm" px="md">
             <Group justify="space-between" wrap="wrap" gap="sm">
               <Group gap="md" wrap="wrap">
-                <StatusBadge status={data.period.status} />
+                <StatusBadge status={data.period.status} opensAt={data.period.opensAt} />
                 <Text size="sm" fw={500}>{formatLong(data.period.startDate)} – {formatLong(data.period.endDate)}</Text>
                 <Group gap={4}><IconUsers size={16} stroke={1.5} color="var(--text-3)" /><Text size="sm" c="dimmed">{total} people</Text></Group>
                 <TextInput placeholder="Find name or code" aria-label="Find" leftSection={<IconSearch size={16} />}

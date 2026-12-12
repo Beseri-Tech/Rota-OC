@@ -335,7 +335,7 @@ function LeaveEditor({ personId, period, initial, byAdmin }: { personId: string;
         <StatCard label={period.name}>
           <Text fw={500} mt={2} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatLong(period.startDate)} – {formatLong(period.endDate)}</Text>
           <Group gap={8} mt={4} wrap="wrap">
-            <StatusBadge status={period.status} />
+            <StatusBadge status={period.status} opensAt={period.opensAt} />
           <Text size="sm" c={readOnly ? 'red.8' : 'var(--text-2)'}>
             {readOnly
               ? excluded ? 'Not included in this rota'
