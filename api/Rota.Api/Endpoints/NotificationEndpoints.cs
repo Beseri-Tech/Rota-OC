@@ -19,7 +19,7 @@ public static class NotificationEndpoints
                 .Select(n => new NotificationDto(n.Id, n.Kind, n.Title, n.Body, n.Link, n.CreatedAt, n.ReadAt != null))
                 .ToListAsync(ct);
             return new NotificationsDto(items, await mine.CountAsync(n => n.ReadAt == null, ct));
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         g.MapPost("/{id:long}/read", async (long id, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {

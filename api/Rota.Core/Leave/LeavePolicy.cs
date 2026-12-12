@@ -89,6 +89,11 @@ public sealed class LeavePolicy(
     public int WeekdayCap(int onCall) => Cap(onCall, limits.WeekdayCapPercent);
     private static int Cap(int onCall, double percent) => onCall <= 0 ? 0 : Math.Max(1, (int)Math.Floor(onCall * percent));
 
+    /// <summary>Days newly added by the change that are already at the daily limit.</summary>
+    public List<DateOnly> FullDays(IReadOnlyCollection<DateOnly> before, IReadOnlyCollection<DateOnly> after,
+        IReadOnlyDictionary<DateOnly, int> othersOff, int onCall, IReadOnlyDictionary<DateOnly, int>? confirmedOff = null) =>
+        after.Except(before).Distinct().Where(d => othersOff.GetValueOrDefault(d) >= DayCap(d, Available(d, onCall, confirmedOff))).Order().ToList();
+
     /// <summary>
     /// Errors for replacing <paramref name="before"/> with <paramref name="after"/>. A save must end within the points budget
     /// and weekday allowance. The one exception is an officer who is already over (an admin edit, a lowered budget, a later
@@ -117,7 +122,7 @@ public sealed class LeavePolicy(
                 ? $"Too many weekdays: {weekdays} marked, at most {allowance} in this period."
                 : $"You are over your weekdays ({weekdays} of {allowance}). You can only remove days until you are within the allowance.");
 
-        var full = after.Except(before).Distinct().Where(d => othersOff.GetValueOrDefault(d) >= DayCap(d, Available(d, onCall, confirmedOff))).Order().ToList();
+        var full = FullDays(before, after, othersOff, onCall, confirmedOff);
         if (full.Count > 0)
             errors.Add($"Already full (at most {BusyDayCap(onCall)} of {onCall} officers off on a weekend/public holiday/peak day, " +
                        $"{WeekdayCap(onCall)} on other days, counting only officers not on confirmed leave that day): " +

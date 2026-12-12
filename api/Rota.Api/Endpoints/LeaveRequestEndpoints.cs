@@ -100,7 +100,7 @@ public static class LeaveRequestEndpoints
             list.AddRange(direct.Select(a => new LeaveRequestRangeDto(a.Id, Guid.Empty, personId, "", "", a.StartDate, a.EndDate, a.Kind,
                 a.Reason, LeaveRequestStatus.Approved, null, null, null, a.CreatedAt, null, null, a.CreatedAt, [], AddedByAdmin: true)));
             return Results.Ok(list.OrderByDescending(r => r.SubmittedAt).ThenBy(r => r.StartDate).ToList());
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         // The officer withdraws a range nobody has decided on yet.
         g.MapDelete("/ranges/{id:guid}", async (Guid id, RotaDbContext db, DocumentService docs, HttpContext http, CancellationToken ct) =>
