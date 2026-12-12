@@ -16,14 +16,15 @@ export const appVersion = Application.nativeApplicationVersion ?? '0.0.0'
 export const updateRequired = createStore(false)
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  /** code and data come from the ProblemDetails body (for example code "stale" with the current entries). */
+  constructor(public status: number, message: string, public code?: string, public data?: Record<string, unknown>) { super(message) }
 }
 
-async function problemMessage(res: Response): Promise<{ message: string; code?: string }> {
+async function problemMessage(res: Response): Promise<{ message: string; code?: string; data?: Record<string, unknown> }> {
   try {
     const p = await res.json()
-    if (p.errors) return { message: Object.values(p.errors as Record<string, string[]>).flat().join(' ') }
-    return { message: p.detail ?? p.title ?? res.statusText, code: p.code }
+    if (p.errors) return { message: Object.values(p.errors as Record<string, string[]>).flat().join(' '), code: p.code, data: p }
+    return { message: p.detail ?? p.title ?? res.statusText, code: p.code, data: p }
   } catch {
     return { message: res.status === 401 ? 'Please sign in again.' : res.statusText || `Request failed (${res.status})` }
   }
@@ -62,9 +63,9 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
   let res = await send(method, path, body, auth ? getAccessToken() : null)
   if (res.status === 401 && auth && (await refresh())) res = await send(method, path, body, getAccessToken())
   if (!res.ok) {
-    const { message, code } = await problemMessage(res)
+    const { message, code, data } = await problemMessage(res)
     if (res.status === 426 && code === 'update-required') updateRequired.set(true)
-    throw new ApiError(res.status, message)
+    throw new ApiError(res.status, message, code, data)
   }
   if (res.status === 204) return undefined as T
   const text = await res.text()
@@ -72,7 +73,8 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
 }
 
 export const get = <T>(path: string) => request<T>('GET', path)
-export const post = <T>(path: string, body: unknown = {}) => request<T>('POST', path, body)
+export const put = <T>(path: string, body: unknown) => request<T>('PUT', path, body)
+export const post =<T>(path: string, body: unknown = {}) => request<T>('POST', path, body)
 
 export async function signIn(email: string, password: string) {
   const t = await request<TokenResponse>(
