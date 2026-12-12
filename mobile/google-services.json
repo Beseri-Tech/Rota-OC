@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "900050133377",
+    "project_id": "rota-oc",
+    "storage_bucket": "rota-oc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:900050133377:android:b6f03431c5da6809670880",
+        "android_client_info": {
+          "package_name": "uk.zogami.rotaoc"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDPz2S6PI8HWBxsEazZzJ-y-WupgfHGMNw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

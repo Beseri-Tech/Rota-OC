@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "uk.zogami.rotaoc",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#ecfeff",
         "foregroundImage": "./assets/adaptive-icon.png"
