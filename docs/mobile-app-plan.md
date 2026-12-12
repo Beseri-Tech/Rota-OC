@@ -1,4 +1,4 @@
-# Rota OC mobile app: plan
+# Rota-OC mobile app: plan
 
 Status: draft, revised 2026-12-12 after the [review](mobile-app-plan-review.md). Nothing built yet.
 
@@ -44,6 +44,7 @@ Keep it to what Expo ships, plus React Query. Checked against the Expo agent ski
 | Push | `expo-notifications` | Device push token on both platforms |
 | Icons | `expo-symbols` (SF Symbols) on iOS, Material icons on Android (`md` on tab triggers) | Native icon sets; no SF-only icons |
 | Haptics | `expo-haptics` on save and swap accept (iOS) | The "peak" moments |
+| App lock | `expo-local-authentication` | Unlock with the phone's own lock: Face ID, Touch ID, fingerprint, face unlock, or the phone's PIN, pattern or passcode (section 3) |
 | Dates | `date-fns` (same rules as `web/src/dates.ts`) | |
 | App version header | `expo-application` (`nativeApplicationVersion`) | Sent as `X-App-Version` for item G |
 | Dev and test | Development build (`expo-dev-client`), not Expo Go | Push notifications and SQLCipher need a custom build |
@@ -85,6 +86,16 @@ Bottom tab bar, 5 tabs, all in the thumb zone:
 - Inbox shows the unread count badge (same number as the web bell).
 - More: Leave requests, Swaps, Help/Rules, Changelog, Change password, Sign out, app version ("Developed by Beseri-Tech").
 
+### Name and logo
+
+- App name: **Rota-OC** (home screen label, store listing, Face ID prompt), the same name as the web app.
+- Logo: the current Rota-OC logo, `web/public/favicon.svg` (teal calendar with a white cross), the one in the web header. No new logo.
+- From that SVG, export once and commit to `mobile/assets/`:
+  - `icon.png` 1024×1024, the logo centred on a solid `#ecfeff` background (iOS icons can't be transparent).
+  - Android adaptive icon: `adaptive-icon.png` foreground (logo inside the middle 66% safe zone, transparent) + `backgroundColor: "#ecfeff"`.
+  - `splash-icon.png` for `expo-splash-screen`, logo on `#f3f8fa` (the app background), dark variant on `#0f2a33`.
+- `app.json`: `name: "Rota-OC"`, `slug: "rota-oc"`, bundle id / package `uk.zogami.rotaoc` (or Beseri-Tech's own domain, to confirm before the first store build: it can't change later).
+
 ### Visual system (reuse the web tokens)
 
 - Colours from `web/src/styles.css`: base `--app-bg #f3f8fa` / white cards (60%), `--ink #0f2a33` text (30%), teal `--brand #0e7490` for CTAs and the active tab only (10%).
@@ -92,6 +103,21 @@ Bottom tab bar, 5 tabs, all in the thumb zone:
 - Type: system font (SF Pro / Roboto), 4 sizes (28 / 20 / 16 / 13), 2 weights (400, 600). Tabular numbers for points, counts, dates.
 - 8-pt grid: 16 screen padding, 24 card padding, 8/16 inside groups, 32 between groups. Cards `radius 16`, soft teal-tinted shadow.
 - Tap targets ≥ 44 pt; day cells in the calendar 44×44 minimum. Supports Dynamic Type / font scale and dark mode (tokens get a dark set).
+
+### App lock (unlock with the phone's own lock screen)
+
+The app stays signed in for weeks (refresh token), so anyone holding an unlocked phone could open it. The lock reuses **whatever the officer already uses to unlock their phone**; Rota-OC has no PIN of its own to forget.
+
+- **How**: `expo-local-authentication` `authenticateAsync` with `disableDeviceFallback: false`. The phone shows its own prompt: Face ID / Touch ID on iPhone, fingerprint or face unlock on Android, and falls back to the phone's PIN, pattern or passcode if biometrics fail or aren't set up.
+- **When**: on every cold start while signed in, and on returning to the app after **5 minutes** in the background. Not between tabs, not after a short switch to WhatsApp.
+- **On by default**, after the first sign-in: a one-time card "Rota-OC will ask for Face ID (or your phone's lock) when you open it". More › Security has a switch to turn it off in v1; it becomes required when Case log arrives in v1.1 (patient data).
+- **No lock screen on the phone** (`getEnrolledLevelAsync()` returns none): the lock can't work; show a one-time notice "Set a screen lock on your phone to protect Rota-OC" and carry on. Case log (v1.1) will refuse to open in that case.
+- **Lock screen**: the Rota-OC logo, "Rota-OC is locked", an **Unlock** button (opens the prompt again) and **Sign out**. Cancelling the prompt leaves the officer here; the phone itself handles lockout after too many tries.
+- **App switcher**: when the app goes to the background, cover the screen with the logo so the snapshot in the switcher doesn't show the rota or leave.
+- **Tokens**: stored in SecureStore with `keychainAccessible: WHEN_UNLOCKED_THIS_DEVICE_ONLY` (not in backups, not moved to a new phone). The lock is a gate in the app, not tied to the tokens: adding a new fingerprint doesn't sign the officer out.
+- **Not a server control**: the server doesn't know about the lock. Taking access away is still the security stamp and token revocation (4A).
+- **Config**: the `expo-local-authentication` config plugin sets the iOS Face ID text, "Rota-OC uses Face ID to unlock the app". Face ID needs the development build, not Expo Go.
+- **Tests** on real phones: Face ID, fingerprint, PIN only, no screen lock at all, cancel then Unlock, background 4 minutes (no prompt) vs 6 minutes (prompt), the switcher snapshot, the switch off in More.
 
 ### Screens
 
@@ -227,7 +253,7 @@ Config only: keep `Maximum Pool Size` and `Timeout=60` in the connection string 
 0. **Privacy fixes** (4I): the `leave-rules` access check (separate PR) and the payload review.
 1. **API A + G** (tokens, change-password renewal, refresh replay detection, stamp cache, min version) – unblocks the app.
 2. **API E + F**: real client IP; then the mail worker re-reads the email switch before each batch (its own PR); only then the separate worker service. All safe on the web today.
-3. **App shell and read-only pilot**: Expo project in `mobile/`, sign in, tabs, Home, Rota, Inbox. Internal builds via EAS to a few officers on staging. Pilot tasks on their own phones: find the next shift when it falls next month; say who is on call on a chosen date; open the rota offline and tell when it was last checked.
+3. **App shell and read-only pilot**: Expo project in `mobile/`, Rota-OC name, icon and splash from the current logo, sign in, app lock, tabs, Home, Rota, Inbox. Internal builds via EAS to a few officers on staging. Pilot tasks on their own phones: find the next shift when it falls next month; say who is on call on a chosen date; open the rota offline and tell when it was last checked.
 4. **API B + C** (ETags, entries `revision` and 409, `day-full` code) → **My Leave** in the app, only once two-device saves are safe.
 5. **API D** (devices push token, worker push sender) → push in the app.
 6. Swaps, leave requests, polish, store listings (screenshots, privacy labels), release.
@@ -238,4 +264,4 @@ Config only: keep `Maximum Pool Size` and `Timeout=60` in the connection string 
 - Store accounts: Beseri-Tech Apple Developer and Google Play accounts exist?
 - Push via Expo's service (simplest) or direct FCM/APNs from .NET (no third party in the path, more setup)? This plan assumes Expo.
 - Should admins/supervisors get approvals in the app in v1, or web only?
-- App name and icon: "Rota OC"?
+- Bundle id / Android package: `uk.zogami.rotaoc`, or a Beseri-Tech domain? It can't be changed after the first store upload.
