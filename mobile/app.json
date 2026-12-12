@@ -45,6 +45,13 @@
         }
       ],
       [
+        "expo-notifications",
+        {
+          "color": "#0e7490",
+          "defaultChannel": "default"
+        }
+      ],
+      [
         "expo-sqlite",
         {
           "useSQLCipher": true
