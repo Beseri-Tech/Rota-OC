@@ -75,6 +75,7 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
 export const get = <T>(path: string) => request<T>('GET', path)
 export const put = <T>(path: string, body: unknown) => request<T>('PUT', path, body)
 export const post =<T>(path: string, body: unknown = {}) => request<T>('POST', path, body)
+export const del = <T>(path: string) => request<T>('DELETE', path)
 
 export async function signIn(email: string, password: string) {
   const t = await request<TokenResponse>(

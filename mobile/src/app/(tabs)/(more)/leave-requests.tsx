@@ -1,6 +1,13 @@
-import { Empty } from '@/components/ui'
+import { Stack } from 'expo-router'
 
-// Placeholder: the Leave requests branch replaces this file.
-export default function LeaveRequestsRoute() {
-  return <Empty title="Coming soon" />
+import { pageOptions } from '@/components/tab-stack'
+import { LeaveRequests } from '@/screens/leave-requests'
+
+export default function MoreLeaveRequestsRoute() {
+  return (
+    <>
+      <Stack.Screen options={pageOptions('Leave requests')} />
+      <LeaveRequests />
+    </>
+  )
 }
