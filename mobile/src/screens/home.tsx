@@ -164,17 +164,15 @@ function HeroCard({ t, label, date, children }: { t: Theme; label: string; date:
 }
 
 /**
- * A little desk calendar (two binding tabs like the logo, a second sheet behind, a soft shadow) with a pale-mint
- * crescent tucked behind its upper-right corner. Drawn back to front: moon, back sheet, page, tabs.
+ * A little desk calendar (two binding tabs like the logo, a second sheet behind, a soft shadow) with a solid
+ * pale-mint crescent beside it, top right, not touching. Drawn back to front: moon, back sheet, page, tabs.
  */
 function CalendarArt({ t, date }: { t: Theme; date: string }) {
   const d = parseISO(date)
   return (
     <View style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-      <View style={[styles.moon, { backgroundColor: MINT }]}>
-        {/* The bite matches the card's upper-right gradient colour, leaving a solid crescent. */}
-        <View style={[styles.moonBite, { backgroundColor: t.heroTo }]} />
-      </View>
+      {/* Crescent = the offset shadow of an empty circle (outset shadows aren't drawn under their box), so no bite to colour-match. */}
+      <View style={styles.moon} />
       <View style={[styles.sheetBack, { backgroundColor: '#d5ecef' }]} />
       <View style={[styles.sheetFront, { backgroundColor: '#ffffff' }]}>
         <View style={[styles.pageTop, { backgroundColor: MINT }]}>
@@ -224,9 +222,9 @@ const styles = StyleSheet.create({
   heroDate: { fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginVertical: 2 },
   heroName: { fontSize: 20, fontWeight: '600', lineHeight: 26 },
   // Fixed box: the page sits bottom-left, the moon top-right in its own corner, so they never overlap.
-  art: { width: 90, height: 84 },
-  moon: { position: 'absolute', top: 2, right: 8, width: 34, height: 34, borderRadius: 17, overflow: 'hidden' },
-  moonBite: { position: 'absolute', top: -7, right: -9, width: 32, height: 32, borderRadius: 16 },
+  art: { width: 100, height: 84 },
+  // Clear of the calendar: the crescent spans x 63-91, the sheets end at 63.
+  moon: { position: 'absolute', top: 0, right: 2, width: 28, height: 28, borderRadius: 14, boxShadow: `-7px 5px 0px 0px ${MINT}` },
   sheetBack: { position: 'absolute', left: CAL_LEFT + 3, bottom: 0, width: CAL, height: CAL, borderRadius: 12 },
   sheetFront: {
     position: 'absolute', left: CAL_LEFT, bottom: 3, width: CAL, height: CAL, borderRadius: 12, overflow: 'hidden', alignItems: 'center',
