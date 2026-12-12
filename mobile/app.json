@@ -66,6 +66,12 @@
         "projectId": "1dd67b36-9324-487b-8144-e5c6402e156a"
       }
     },
-    "owner": "zogami00s-team"
+    "owner": "zogami00s-team",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/1dd67b36-9324-487b-8144-e5c6402e156a"
+    }
   }
 }

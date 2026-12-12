@@ -9,15 +9,18 @@ import { appVersion, updateRequired } from '@/api/client'
 import { CACHE_MAX_AGE, persister, queryClient } from '@/api/cache'
 import { loadSession, session } from '@/api/session'
 import { LockOverlay, UpdateRequired } from '@/components/overlays'
+import { sheetOptions } from '@/components/tab-stack'
 import { useAppLock } from '@/lock'
+import { loadAppearance } from '@/theme'
 
 SplashScreen.preventAutoHideAsync()
 void loadSession()
+void loadAppearance()
 
 export default function RootLayout() {
   const dark = useColorScheme() === 'dark'
-  const { ready, signedIn, mustChangePassword } = session.use()
-  const mustUpdate = updateRequired.use()
+  const { ready, signedIn, mustChangePassword } = session.useValue()
+  const mustUpdate = updateRequired.useValue()
   useAppLock()
 
   useEffect(() => {
@@ -42,6 +45,7 @@ export default function RootLayout() {
           </Stack.Protected>
           <Stack.Protected guard={signedIn && !mustChangePassword}>
             <Stack.Screen name="(tabs)" />
+            <Stack.Screen name="day/[date]" options={sheetOptions} />
           </Stack.Protected>
         </Stack>
         {signedIn ? <LockOverlay /> : null}

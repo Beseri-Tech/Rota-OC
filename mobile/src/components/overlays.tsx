@@ -9,7 +9,7 @@ import { Button, Logo, styles as ui } from './ui'
 /** Full-screen: the lock (with buttons) or just the logo while the app is in the background. */
 export function LockOverlay() {
   const t = useTheme()
-  const { locked, covered } = lockState.use()
+  const { locked, covered } = lockState.useValue()
   if (!locked && !covered) return null
   return (
     <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: t.appBg }]} accessibilityViewIsModal>

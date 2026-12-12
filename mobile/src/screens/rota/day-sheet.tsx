@@ -1,29 +1,57 @@
 import { format, parseISO } from 'date-fns'
-import { StyleSheet, Text, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { useMe, useRota } from '@/api/queries'
-import { styles as ui } from '@/components/ui'
-import { space, useTheme } from '@/theme'
+import { Avatar, Icon, styles as ui } from '@/components/ui'
+import { radius, space, useTheme } from '@/theme'
 
-/** Who is on call on one day. Read only: swap actions come later. */
+/** Who is on call on one day. Sized to its content (sheet detent fitToContents), so no flex: 1 here. */
 export function DaySheet({ date, periodId }: { date: string; periodId: string }) {
   const t = useTheme()
+  const router = useRouter()
   const rota = useRota(periodId)
   const me = useMe()
   const day = rota.data?.days.find(d => d.date === date)
   const mine = !!day?.personId && day.personId === me.data?.personId
+  const chip = day?.holidayName ?? (day?.isWeekendHoliday ? 'Weekend' : 'Weekday')
 
   return (
-    <View style={[styles.page, { backgroundColor: t.appBg }]}>
-      <Text style={[ui.h2, { color: t.ink }]}>{format(parseISO(date), 'EEEE d MMMM yyyy')}</Text>
-      {day?.holidayName ? <Text style={[ui.body, { color: t.holidayText }]}>{day.holidayName}</Text> : null}
-      <Text style={[ui.meta, { color: t.text3 }]}>On call</Text>
-      <Text style={[ui.h1, { color: mine ? t.shiftText : t.ink }]}>
-        {day ? (day.personName ?? 'No one assigned') : rota.isLoading ? 'Loading...' : 'No rota for this day'}
-      </Text>
-      {mine ? <Text style={[ui.body, { color: t.shiftText }]}>That is you.</Text> : null}
+    <View style={[styles.sheet, { backgroundColor: t.card }]}>
+      <View style={styles.head}>
+        <Text style={[ui.h2, { color: t.ink, flex: 1 }]} accessibilityRole="header">{format(parseISO(date), 'EEEE, d MMMM')}</Text>
+        {day ? (
+          <View style={[styles.chip, { backgroundColor: day.holidayName ? t.okBg : t.surface }]}>
+            <Text style={[ui.meta, { color: day.holidayName ? t.okText : t.text2 }]}>{chip}</Text>
+          </View>
+        ) : null}
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={styles.close}>
+          <Icon name={{ ios: 'xmark', md: 'close' }} color={t.text2} size={20} />
+        </Pressable>
+      </View>
+
+      {day?.personName ? (
+        <View style={styles.person}>
+          <Avatar name={day.personName} mine={mine} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={[ui.meta, { color: t.text2 }]}>{mine ? 'On-call officer · You' : 'On-call officer'}</Text>
+            <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>{day.personName}</Text>
+          </View>
+        </View>
+      ) : (
+        <Text style={[ui.body, { color: t.text2 }]}>
+          {day ? 'No one assigned' : rota.isLoading ? 'Loading...' : 'No rota for this day'}
+        </Text>
+      )}
+      {rota.data?.inReview ? <Text style={[ui.meta, { color: t.text2 }]}>This rota is in review and may change.</Text> : null}
     </View>
   )
 }
 
-const styles = StyleSheet.create({ page: { flex: 1, padding: space.lg, gap: space.sm } })
+const styles = StyleSheet.create({
+  sheet: { paddingHorizontal: space.page, paddingTop: space.lg, paddingBottom: space.xl, gap: space.md },
+  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  chip: { borderRadius: radius.pill, paddingHorizontal: space.sm + 4, paddingVertical: space.xs },
+  close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  person: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 52 },
+})

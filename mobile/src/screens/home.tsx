@@ -1,82 +1,337 @@
-import { format, parseISO } from 'date-fns'
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { differenceInCalendarDays, format, parseISO } from 'date-fns'
+import { useRouter } from 'expo-router'
+import type { ReactNode } from 'react'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { useMe, useShifts } from '@/api/queries'
-import { Card, Empty, ErrorState, Freshness, styles as ui } from '@/components/ui'
-import { space, useTheme } from '@/theme'
-import { daysAway, longDate, todayIso } from '@/utils/dates'
+import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
+import type { Period } from '@/api/types'
+import { Avatar, Card, Empty, ErrorState, Freshness, Icon, Logo, styles as ui } from '@/components/ui'
+import { radius, space, type Theme, useTheme } from '@/theme'
+import { todayIso } from '@/utils/dates'
+
+/** A leave deadline this close turns amber (design review: amber only when it needs attention soon). */
+const SOON_DAYS = 3
+const MINT = '#99f6e4'
+
+const greeting = (hour: number) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening')
+const daysUntil = (iso: string) => differenceInCalendarDays(parseISO(iso), new Date())
+const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`)
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export function Home() {
   const t = useTheme()
+  const router = useRouter()
+  const insets = useSafeAreaInsets()
   const me = useMe()
   const shifts = useShifts(me.data?.personId)
-  const q = shifts
+  const periods = usePeriods()
+  const now = new Date()
   const today = todayIso()
   const month = today.slice(0, 7)
 
+  // Who's covering today: the period holding today, once its rota is in review or published.
+  const todayPeriod = (periods.data ?? []).find(p => p.startDate <= today && today <= p.endDate)
+  const hasRota = todayPeriod?.status === 'Published' || todayPeriod?.status === 'Review'
+  const todayRota = useRota(hasRota ? todayPeriod!.id : undefined)
+  const todayDay = todayRota.data?.days.find(d => d.date === today)
+  const myId = me.data?.personId
+  const meToday = !!myId && todayDay?.personId === myId
+
   const all = [...(shifts.data ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const next = all.find(s => s.date >= today)
-  const mine = all.filter(s => s.date.startsWith(month))
-  const refreshing = (me.isRefetching || shifts.isRefetching) && !me.isLoading
-  const refresh = () => { void me.refetch(); void shifts.refetch() }
+  const thisMonth = all.filter(s => s.date.startsWith(month))
+  const openForLeave = (periods.data ?? [])
+    .filter(p => p.status === 'Open' && p.leaveDeadline && p.leaveDeadline >= today)
+    .sort((a, b) => a.leaveDeadline!.localeCompare(b.leaveDeadline!))[0]
+  const firstName = (me.data?.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
+  const refreshing = (me.isRefetching || shifts.isRefetching) && !me.isLoading
+  const refresh = () => { void me.refetch(); void shifts.refetch(); void periods.refetch(); void todayRota.refetch() }
   const failed = !shifts.data && (me.error ?? shifts.error)
   const loading = !shifts.data && (me.isLoading || shifts.isLoading)
+  const toRota = () => router.navigate('/(tabs)/(rota)')
+
+  // Today's coverage as words: a name, "you", or why there is none.
+  const todayText = meToday ? null
+    : todayDay?.personName ?? (todayDay ? 'No one assigned' : todayPeriod && !hasRota ? "Today's rota isn't published yet" : 'No rota covers today')
 
   return (
+    <View style={{ flex: 1, backgroundColor: t.appBg }}>
+    <Skyline t={t} />
     <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      contentContainerStyle={styles.page}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.brand} />}>
+      style={{ backgroundColor: 'transparent' }}
+      contentContainerStyle={[styles.page, { paddingTop: insets.top + space.md }]}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.brand} progressViewOffset={insets.top} />}>
+      <View style={styles.header}>
+        <View style={{ flex: 1, gap: space.xs }}>
+          <Text style={[ui.meta, { color: t.text2 }]}>{format(now, 'EEEE, d MMMM')}</Text>
+          <Text style={[ui.h1, { color: t.ink }]}>{greeting(now.getHours())}{firstName ? `, ${firstName}` : ''}</Text>
+        </View>
+        <Logo size={40} />
+      </View>
+
       {failed ? (
         <ErrorState message={failed.message} onRetry={refresh} />
       ) : loading ? (
-        <Text style={[ui.meta, { color: t.text3 }]}>Loading...</Text>
+        <Text style={[ui.meta, { color: t.text2 }]}>Loading...</Text>
       ) : me.data && !me.data.personId ? (
         <Empty title="No on-call shifts" hint="This account is not an officer on the rota." />
       ) : (
         <>
-          <Card style={{ backgroundColor: t.shiftBg, borderColor: t.shiftBorder }}>
-            <Text style={[ui.meta, { color: t.shiftText }]}>Next on call</Text>
+          {/* The main card is always about you: your next shift, or that there is none. */}
+          <HeroCard t={t} label={next?.date === today ? "You're on call today" : 'Next on call'} date={next?.date ?? today}>
             {next ? (
               <>
-                <Text style={[ui.h1, { color: t.shiftText }]}>{longDate(next.date)}</Text>
-                <Text style={[ui.body, { color: t.shiftText }]}>
-                  {daysAway(next.date)} · {next.periodName}
-                  {next.holidayName ? ` · ${next.holidayName}` : ''}
-                </Text>
-                {next.inReview ? <Text style={[ui.meta, { color: t.shiftText }]}>Provisional: the rota is still in review.</Text> : null}
+                <Text style={[styles.heroDate, { color: t.onHero }]}>{format(parseISO(next.date), 'EEE, d MMM')}</Text>
+                {/* Countdown as a pill, the shift type as quieter text beside it. */}
+                <View style={styles.heroMeta}>
+                  <View style={styles.countdown}>
+                    <Text style={[ui.meta, { color: t.onHero, fontWeight: '600' }]}>{capitalise(inDays(daysUntil(next.date)))}</Text>
+                  </View>
+                  <Text style={[ui.meta, { color: t.onHero, opacity: 0.8 }]}>
+                    {next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
+                    {next.inReview ? ' · provisional' : ''}
+                  </Text>
+                </View>
               </>
             ) : (
-              <Text style={[ui.body, { color: t.shiftText }]}>No on-call in the published rota yet.</Text>
+              <>
+                <Text style={[styles.heroName, { color: t.onHero }]}>No upcoming shift</Text>
+                <Pressable onPress={toRota} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-start', marginTop: space.xs }}>
+                  <Text style={[ui.body, { color: MINT, fontWeight: '600' }]}>View rota →</Text>
+                </Pressable>
+              </>
             )}
-          </Card>
+          </HeroCard>
 
-          <View style={{ gap: space.sm }}>
-            <Text style={[ui.h2, { color: t.ink }]}>My shifts this month</Text>
-            <Card>
-              {mine.length === 0 ? (
-                <Text style={[ui.body, { color: t.text2 }]}>No shifts this month.</Text>
+          {/* Who's covering today, unless it's you (the main card already says so). */}
+          {todayText ? (
+            <Pressable
+              onPress={todayDay?.personName ? () => router.push({ pathname: '/day/[date]', params: { date: today, periodId: todayPeriod!.id } }) : toRota}
+              accessibilityRole="button"
+              accessibilityHint={todayDay?.personName ? "Shows today's on-call details" : 'Opens the rota'}
+              style={({ pressed }) => [styles.todayRow, { backgroundColor: pressed ? t.surface : t.card, borderColor: t.line }]}>
+              {todayDay?.personName ? (
+                <Avatar name={todayDay.personName} />
               ) : (
-                mine.map(s => (
-                  <View key={s.date} style={styles.row}>
-                    <Text style={[ui.body, { color: t.ink }]}>{format(parseISO(s.date), 'EEE d MMM')}</Text>
-                    <Text style={[ui.meta, { color: t.text3 }]}>
-                      {s.holidayName ?? (s.isWeekendHoliday ? 'Weekend' : 'Weekday')}
-                    </Text>
-                  </View>
-                ))
+                <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
+                  <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
+                </View>
               )}
-            </Card>
-          </View>
-          <Freshness updatedAt={q.dataUpdatedAt} error={shifts.error ?? me.error} onRetry={refresh} />
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[ui.meta, { color: t.text2 }]}>On call today</Text>
+                <Text style={[styles.todayName, { color: t.ink }]}>{todayText}</Text>
+              </View>
+              <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+            </Pressable>
+          ) : null}
+
+          {openForLeave ? <LeaveOpen period={openForLeave} /> : null}
+
+          {thisMonth.length > 0 ? (
+            <View style={{ gap: space.sm }}>
+              <Text style={[ui.label, { color: t.text2 }]}>My shifts in {format(now, 'MMMM')}</Text>
+              <Card style={{ paddingVertical: 0, gap: 0, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line }}>
+                {thisMonth.map((s, i) => (
+                  <View key={s.date} style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line }, s.date < today && { opacity: 0.5 }]}>
+                    <View style={[styles.dateTile, { backgroundColor: t.brandSoft }]}>
+                      <Text style={{ fontSize: 11, color: t.brand }}>{format(parseISO(s.date), 'EEE')}</Text>
+                      <Text style={{ fontSize: 16, fontWeight: '600', color: t.brand }}>{format(parseISO(s.date), 'd')}</Text>
+                    </View>
+                    <Text style={[ui.body, { flex: 1, color: t.ink }]}>
+                      {s.holidayName ?? (s.isWeekendHoliday ? 'Weekend on call' : 'Weekday on call')}
+                    </Text>
+                    <Text style={[ui.meta, { color: t.text2 }]}>{s.date < today ? 'done' : inDays(daysUntil(s.date))}</Text>
+                  </View>
+                ))}
+              </Card>
+            </View>
+          ) : null}
         </>
       )}
+      {shifts.data ? <Freshness updatedAt={shifts.dataUpdatedAt} error={shifts.error ?? me.error} onRetry={refresh} /> : null}
     </ScrollView>
+    </View>
   )
 }
 
+// Building widths (flex) and heights (dp), left to right; the hospital is the tall one with the cross.
+const BUILDINGS: [number, number][] = [[8, 52], [6, 78], [10, 60], [7, 96], [16, 118], [9, 70], [6, 88], [11, 56], [8, 82], [7, 46], [12, 74]]
+const HOSPITAL = 4
+
+/**
+ * A faint night skyline pinned to the bottom of Home, behind the cards, so the empty space feels intentional.
+ * Drawn in the divider colour; decorative only.
+ */
+function Skyline({ t }: { t: Theme }) {
+  return (
+    <View pointerEvents="none" style={styles.skyline} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[styles.skyMoon, { boxShadow: `-6px 4px 0px 0px ${t.line}` }]} />
+      {[[40, 18, 3], [62, 42, 2], [28, 58, 2], [78, 30, 2]].map(([right, top, size], i) => (
+        <View key={i} style={{ position: 'absolute', right: `${right}%`, top, width: size, height: size, borderRadius: size, backgroundColor: t.line }} />
+      ))}
+      <View style={styles.buildings}>
+        {BUILDINGS.map(([flex, height], i) => (
+          <View key={i} style={{ flex, height, backgroundColor: t.line, borderTopLeftRadius: 3, borderTopRightRadius: 3, alignItems: 'center' }}>
+            {i === HOSPITAL ? (
+              <View style={styles.cross}>
+                <View style={[styles.crossBar, { width: 18, height: 6, backgroundColor: t.appBg }]} />
+                <View style={[styles.crossBar, { width: 6, height: 18, backgroundColor: t.appBg }]} />
+              </View>
+            ) : null}
+          </View>
+        ))}
+      </View>
+    </View>
+  )
+}
+
+/** The deep teal main card: text on the left, the calendar-and-moon art on the right (it shrinks for long names). */
+function HeroCard({ t, label, date, children }: { t: Theme; label: string; date: string; children: ReactNode }) {
+  return (
+    // Gentle light source: deep teal behind the text, brightening diagonally toward the artwork.
+    <View style={[styles.hero, { backgroundColor: t.heroBg, experimental_backgroundImage: `linear-gradient(to top right, ${t.heroBg}, ${t.heroTo})` }]}>
+      {/* A soft pool of light behind the artwork, cut off by the card's corner. */}
+      <View style={styles.glow} />
+      <View style={{ flex: 1, gap: space.xs }}>
+        <Text style={[ui.meta, { color: MINT, fontWeight: '600' }]}>{label}</Text>
+        {children}
+      </View>
+      <CalendarArt t={t} date={date} />
+    </View>
+  )
+}
+
+/**
+ * A little desk calendar (two binding tabs like the logo, a second sheet behind, a soft shadow) with a solid
+ * pale-mint crescent beside it, top right, not touching. Drawn back to front: moon, back sheet, page, tabs.
+ */
+function CalendarArt({ t, date }: { t: Theme; date: string }) {
+  const d = parseISO(date)
+  return (
+    <View style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {/* Crescent = the offset shadow of an empty circle (outset shadows aren't drawn under their box), so no bite to colour-match. */}
+      {/* The moon's dark side as a faint full disc, then the crescent (the offset shadow of an empty circle). */}
+      <View style={styles.moonDisc} />
+      <View style={styles.moon} />
+      <View style={[styles.star, { top: 8, right: 44, width: 4, height: 4 }]} />
+      <View style={[styles.star, { top: 38, right: 2, width: 3, height: 3 }]} />
+      <View style={[styles.sheetBack, { backgroundColor: '#d5ecef' }]} />
+      <View style={[styles.sheetFront, { backgroundColor: '#ffffff' }]}>
+        <View style={[styles.pageTop, { backgroundColor: MINT }]}>
+          <Text style={[styles.pageMonth, { color: '#0b5868' }]}>{format(d, 'MMM').toUpperCase()}</Text>
+        </View>
+        <Text style={[styles.pageDay, { color: '#0b5868' }]}>{format(d, 'd')}</Text>
+      </View>
+      <View style={[styles.tab, { left: CAL_LEFT + 14 }]} />
+      <View style={[styles.tab, { left: CAL_LEFT + CAL - 14 - TAB_W }]} />
+    </View>
+  )
+}
+
+function LeaveOpen({ period }: { period: Period }) {
+  const t = useTheme()
+  const router = useRouter()
+  const deadline = parseISO(period.leaveDeadline!)
+  const left = daysUntil(period.leaveDeadline!)
+  const soon = left <= SOON_DAYS
+  const stacked = useWindowDimensions().fontScale > 1.2   // large text: the button goes full width under the deadline
+  // How much of the entry window has passed, when the opening time is known.
+  const opened = period.opensAt ? new Date(period.opensAt) : null
+  const total = opened ? differenceInCalendarDays(deadline, opened) : 0
+  const used = total > 0 ? Math.min(1, Math.max(0.04, 1 - left / total)) : null
+  const accent = soon ? t.warnText : t.brand
+  return (
+    <View style={[styles.leave, soon ? { backgroundColor: t.warnBg } : { backgroundColor: t.card, borderColor: t.line, borderWidth: StyleSheet.hairlineWidth }]}>
+      <View style={styles.leaveHead}>
+        <View style={[styles.leaveIcon, { backgroundColor: soon ? t.card : t.brandSoft }]}>
+          <Icon name={{ ios: 'calendar.badge.plus', md: 'edit_calendar' }} color={accent} size={20} />
+        </View>
+        <View style={{ flex: 1, gap: 1 }}>
+          <Text style={[ui.meta, { color: soon ? t.warnText : t.text2 }]}>Leave entry is open</Text>
+          <Text style={[styles.leaveTitle, { color: t.ink }]}>{period.name}</Text>
+        </View>
+        <View style={[styles.leftPill, { backgroundColor: soon ? t.card : t.brandSoft }]}>
+          <Text style={[styles.leftNum, { color: accent }]}>{left === 0 ? 'Today' : left}</Text>
+          {left === 0 ? null : <Text style={[styles.leftUnit, { color: accent }]}>{left === 1 ? 'day left' : 'days left'}</Text>}
+        </View>
+      </View>
+
+      {used !== null ? (
+        <View style={[styles.track, { backgroundColor: soon ? t.card : t.surface }]} accessibilityElementsHidden importantForAccessibility="no">
+          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: accent }]} />
+        </View>
+      ) : null}
+
+      <View style={stacked ? { gap: space.sm } : styles.leaveLine}>
+        <Text style={[ui.meta, { flex: stacked ? 0 : 1, color: soon ? t.warnText : t.text2 }]}>
+          Closes <Text style={{ fontWeight: '600', color: t.ink }}>{format(deadline, 'EEE, d MMM')}</Text>
+        </Text>
+        <Pressable
+          onPress={() => router.navigate('/(tabs)/(leave)')}
+          accessibilityRole="button"
+          accessibilityLabel="Enter leave"
+          style={({ pressed }) => [styles.leaveButton, stacked && { alignSelf: 'stretch' }, { backgroundColor: t.brand, opacity: pressed ? 0.8 : 1 }]}>
+          <Text style={[ui.meta, { color: t.onBrand, fontWeight: '600' }]}>Enter leave</Text>
+        </Pressable>
+      </View>
+    </View>
+  )
+}
+
+// Desk calendar geometry.
+// Calendar 64 dp, moved right; its bottom sits CAL_BOTTOM above the box so it centres beside the text.
+const CAL = 64
+const CAL_LEFT = 10
+const CAL_BOTTOM = 4
+const TAB_W = 6
+
 const styles = StyleSheet.create({
-  page: { padding: space.md, gap: space.lg },
-  row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: space.xs },
+  skyline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 180, opacity: 0.6 },
+  skyMoon: { position: 'absolute', right: '14%', top: 10, width: 22, height: 22, borderRadius: 11 },
+  buildings: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
+  cross: { marginTop: 14, width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
+  crossBar: { position: 'absolute', borderRadius: 1.5 },
+  page: { paddingHorizontal: space.page, paddingBottom: space.xl, gap: space.lg },
+  header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  hero: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.card, padding: space.page, overflow: 'hidden' },
+  glow: { position: 'absolute', top: -70, right: -50, width: 220, height: 220, borderRadius: 110, backgroundColor: 'rgba(255,255,255,0.07)' },
+  heroMeta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm, marginTop: 2 },
+  countdown: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3, backgroundColor: 'rgba(255,255,255,0.16)' },
+  moonDisc: { position: 'absolute', top: 5, right: -1, width: 28, height: 28, borderRadius: 14, backgroundColor: 'rgba(153,246,228,0.18)' },
+  star: { position: 'absolute', borderRadius: 2, backgroundColor: MINT, opacity: 0.7 },
+  heroDate: { fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginVertical: 2 },
+  heroName: { fontSize: 20, fontWeight: '600', lineHeight: 26 },
+  // Fixed box: the page sits bottom-left, the moon top-right in its own corner, so they never overlap.
+  art: { width: 104, height: 94 },
+  // Clear of the calendar: the crescent spans x 63-91, the sheets end at 63.
+  // Top-right corner, clear of the calendar: the crescent spans x 78-103; the calendar sheets end at x 77.
+  moon: { position: 'absolute', top: 0, right: -8, width: 28, height: 28, borderRadius: 14, boxShadow: `-7px 5px 0px 0px ${MINT}` },
+  sheetBack: { position: 'absolute', left: CAL_LEFT + 3, bottom: CAL_BOTTOM - 3, width: CAL, height: CAL, borderRadius: 12 },
+  sheetFront: {
+    position: 'absolute', left: CAL_LEFT, bottom: CAL_BOTTOM, width: CAL, height: CAL, borderRadius: 12, overflow: 'hidden', alignItems: 'center',
+    boxShadow: '0px 4px 8px rgba(4, 40, 48, 0.35)',
+  },
+  tab: { position: 'absolute', bottom: CAL_BOTTOM + CAL - 6, width: TAB_W, height: 12, borderRadius: 3, backgroundColor: '#e6f7f5', boxShadow: '0px 1px 2px rgba(4, 40, 48, 0.3)' },
+  pageTop: { alignSelf: 'stretch', paddingTop: 7, paddingBottom: 2, alignItems: 'center' },
+  pageMonth: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
+  pageDay: { fontSize: 26, fontWeight: '700', marginTop: 1, fontVariant: ['tabular-nums'] },
+  // Compact contact card: grows when the name wraps; avatar and chevron centre on the whole text block.
+  todayRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: space.md, paddingVertical: space.sm + 6 },
+  noAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  todayName: { fontSize: 17, fontWeight: '600', lineHeight: 22 },
+  leave: { borderRadius: radius.card, padding: space.md, gap: space.md },
+  leaveHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
+  leaveIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  leaveTitle: { fontSize: 17, fontWeight: '700', lineHeight: 22 },
+  leftPill: { borderRadius: 12, paddingHorizontal: space.sm + 2, paddingVertical: space.xs, alignItems: 'center', minWidth: 56 },
+  leftNum: { fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: 22 },
+  leftUnit: { fontSize: 10, fontWeight: '600' },
+  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  fill: { height: 6, borderRadius: 3 },
+  leaveLine: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  leaveButton: { flexDirection: 'row', gap: space.xs, minHeight: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md + 2 },
+  row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm },
+  dateTile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 })
