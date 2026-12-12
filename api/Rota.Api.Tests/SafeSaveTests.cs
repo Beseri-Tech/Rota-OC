@@ -115,4 +115,39 @@ public class SafeSaveTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal("day-full", problem.GetProperty("code").GetString());
         Assert.Equal([Oct17], problem.GetProperty("dates").Deserialize<List<DateOnly>>(ApiFixture.Json));
     }
+
+    [Fact]
+    public async Task An_admin_may_go_past_the_limits_with_a_warning_but_never_leave_nobody_available()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        var (people, period) = await SeedAsync(admin, 2);   // weekday cap 1 of 2
+        var officer = await ApiFixture.OfficerClientAsync(app, admin, people[1].Id);
+        string Url(int i) => $"/api/people/{people[i].Id}/entries?periodId={period.Id}";
+
+        // Wed 14 Oct: officer 0 takes it, so it is full for officer 1.
+        (await admin.PutAsJsonAsync(Url(0), Body(null, 14), ApiFixture.Json)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await officer.PutAsJsonAsync(Url(1), Body(null, 14), ApiFixture.Json)).StatusCode);
+
+        // An admin within the limits gets no warnings.
+        var plain = await admin.PutAsJsonAsync(Url(1), Body(null, 15), ApiFixture.Json);
+        plain.EnsureSuccessStatusCode();
+        Assert.Null((await plain.Content.ReadFromJsonAsync<EntriesDto>(ApiFixture.Json))!.Warnings);
+
+        // Past the weekday allowance (16 weekdays at most here): saved, with the limit as a warning.
+        int[] many = [.. Enumerable.Range(15, 17).Where(d => new DateOnly(2026, 10, d).DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday))];
+        int[] lots = [1, 2, 5, 6, 7, 8, 9, 12, 13, .. many];
+        var over = await admin.PutAsJsonAsync(Url(1), Body(null, lots), ApiFixture.Json);
+        over.EnsureSuccessStatusCode();
+        var warned = (await over.Content.ReadFromJsonAsync<EntriesDto>(ApiFixture.Json))!;
+        Assert.Equal(lots.Length, warned.Leave.Count);
+        Assert.Contains(warned.Warnings!, w => w.StartsWith("Too many weekdays"));
+
+        // Taking the day officer 0 is off would leave nobody: refused even for an admin, as day-full with the date.
+        var none = await admin.PutAsJsonAsync(Url(1), Body(null, [.. lots, 14]), ApiFixture.Json);
+        Assert.Equal(HttpStatusCode.BadRequest, none.StatusCode);
+        var problem = await none.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("day-full", problem.GetProperty("code").GetString());
+        Assert.Equal([new DateOnly(2026, 10, 14)], problem.GetProperty("dates").Deserialize<List<DateOnly>>(ApiFixture.Json));
+    }
 }

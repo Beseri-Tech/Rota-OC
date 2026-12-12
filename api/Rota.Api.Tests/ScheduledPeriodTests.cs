@@ -22,7 +22,7 @@ public class ScheduledPeriodTests(ApiFixture fixture) : IClassFixture<ApiFixture
     {
         await using var app = fixture.CreateApp();
         var admin = await ApiFixture.AdminClientAsync(app);
-        await ApiFixture.AddPeopleAsync(admin, "Dr One");
+        await ApiFixture.AddPeopleAsync(admin, "Dr One\nDr Two");   // two, so one can take leave and one stays available
         var people = await Read<List<AdminPersonDto>>(await admin.GetAsync("/api/admin/people"));
         var officer = await ApiFixture.OfficerClientAsync(app, admin, people[0].Id);
 
@@ -40,19 +40,19 @@ public class ScheduledPeriodTests(ApiFixture fixture) : IClassFixture<ApiFixture
 
         var opener = app.Services.GetRequiredService<PeriodOpener>();
         Assert.Equal(0, await opener.RunOnceAsync(CancellationToken.None));
-        Assert.Equal(1, await CountAsync(app, "opens on"));
+        Assert.Equal(2, await CountAsync(app, "opens on"));   // one per officer
 
         // Within a day: one reminder, not repeated.
         await SetOpensAtAsync(app, period.Id, DateTimeOffset.UtcNow.AddHours(5));
         await opener.RunOnceAsync(CancellationToken.None);
         await opener.RunOnceAsync(CancellationToken.None);
-        Assert.Equal(1, await CountAsync(app, "opens tomorrow"));
+        Assert.Equal(2, await CountAsync(app, "opens tomorrow"));
 
         // At the time: it opens, officers are told once, and leave can be saved.
         await SetOpensAtAsync(app, period.Id, DateTimeOffset.UtcNow.AddMinutes(-1));
         Assert.Equal(1, await opener.RunOnceAsync(CancellationToken.None));
         Assert.Equal(0, await opener.RunOnceAsync(CancellationToken.None));
-        Assert.Equal(1, await CountAsync(app, "Enter your leave for Dec 2026"));
+        Assert.Equal(2, await CountAsync(app, "Enter your leave for Dec 2026"));
         Assert.Equal(HttpStatusCode.OK, (await officer.PutAsJsonAsync(url, days, ApiFixture.Json)).StatusCode);
     }
 

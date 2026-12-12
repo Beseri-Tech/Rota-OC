@@ -10,6 +10,10 @@ export function notifyOk(message: string, title = 'Saved') {
   notifications.show({ color: 'green', title, message })
 }
 
+export function notifyWarning(message: string, title: string) {
+  notifications.show({ color: 'yellow', title, message, autoClose: false })
+}
+
 /** Pick a sensible default period: a preferred one, else the latest open/locked, else the latest. */
 export function defaultPeriod(periods: Period[] | undefined, prefer: (p: Period) => boolean = p => p.isEditable): Period | undefined {
   const sorted = [...(periods ?? [])].sort((a, b) => b.startDate.localeCompare(a.startDate))

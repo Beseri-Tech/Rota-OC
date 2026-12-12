@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Rota.Api.Auth;
 using Rota.Api.Data;
@@ -199,10 +200,22 @@ public static class PublicEndpoints
                 .Select(l => l.Date).ToHashSetAsync(ct);
             var ownLeave = body.Leave.Where(l => !confirmed.Contains(l.Date)).ToList();
 
-            var limitErrors = byAdmin ? [] : rules.Validate(id, before.Leave.Select(l => l.Date).ToList(), ownLeave.Select(l => l.Date).Distinct().ToList());
-            if (limitErrors.Count > 0)
+            var beforeDates = before.Leave.Select(l => l.Date).ToList();
+            var afterDates = ownLeave.Select(l => l.Date).Distinct().ToList();
+            var noCover = rules.NoCoverDays(id, beforeDates, afterDates);
+            if (noCover.Count > 0)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["leave"] = [$"At least one officer must stay available. Nobody else could be on call on " +
+                                 string.Join(", ", noCover.Select(d => d.ToString("d MMM", CultureInfo.InvariantCulture))) + "."],
+                }, extensions: new Dictionary<string, object?> { ["code"] = "day-full", ["dates"] = noCover });
+
+            // Admins may go past the limits (entering leave on someone's behalf); they get the limits back as warnings.
+            var limitErrors = rules.Validate(id, beforeDates, afterDates);
+            var warnings = byAdmin ? limitErrors : [];
+            if (!byAdmin && limitErrors.Count > 0)
             {
-                var full = rules.FullDays(id, before.Leave.Select(l => l.Date).ToList(), ownLeave.Select(l => l.Date).Distinct().ToList());
+                var full = rules.FullDays(id, beforeDates, afterDates);
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["leave"] = [.. limitErrors] },
                     extensions: full.Count == 0 ? null : new Dictionary<string, object?> { ["code"] = "day-full", ["dates"] = full });
             }
@@ -223,13 +236,14 @@ public static class PublicEndpoints
 
             db.LeaveDays.AddRange(leave);
             db.PreferredDates.AddRange(preferred);
-            Mapping.Log(db, http, "entries.update", id, new { period = period.Name, byAdmin }, id,
+            Mapping.Log(db, http, "entries.update", id, new { period = period.Name, byAdmin, overLimits = warnings.Count > 0 }, id,
                 new { Leave = LeaveText.Compact(before.Leave.Select(l => l.Date)), Preferred = LeaveText.Compact(before.Preferred) },
                 new { Leave = LeaveText.Compact(leave.Select(l => l.Date)), Preferred = LeaveText.Compact(preferred.Select(p => p.Date)) });
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
 
-            return Results.Ok(await LoadEntriesAsync(db, id, period, ct));
+            var saved = await LoadEntriesAsync(db, id, period, ct);
+            return Results.Ok(warnings.Count > 0 ? saved with { Warnings = warnings } : saved);
         });
 
         api.MapPost("/leave/parse", (ParseRequest req) =>
