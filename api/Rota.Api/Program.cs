@@ -33,6 +33,13 @@ if (args.Length > 0 && args[0] == "hash-password")
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Role picks what this process does: "all" (default: endpoints and background jobs), "api" (endpoints only) or
+// "worker" (background jobs only, /api/health is its only endpoint). Run exactly one worker; see the README.
+string role = (builder.Configuration["Role"] ?? "all").Trim().ToLowerInvariant();
+if (role is not ("all" or "api" or "worker"))
+    throw new InvalidOperationException($"Role must be 'all', 'api' or 'worker', not '{builder.Configuration["Role"]}'.");
+bool runJobs = role != "api", serveApi = role != "worker";
+
 builder.Services.AddDbContext<RotaDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("Rota")
                 ?? throw new InvalidOperationException("ConnectionStrings:Rota is not configured.")));
@@ -44,7 +51,7 @@ builder.Services.AddDataProtection()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LocalClock>();
 builder.Services.AddSingleton<Mailer>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<Mailer>());   // sends queued email in the background
+if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<Mailer>());   // sends queued email in the background
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Notifier>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Leave").Get<LeaveLimits>() ?? new LeaveLimits());
@@ -53,13 +60,15 @@ builder.Services.AddSingleton<Rota.Api.Storage.IDocumentStorage, Rota.Api.Storag
 builder.Services.AddScoped<Rota.Api.Storage.DocumentService>();
 builder.Services.AddScoped<Rota.Api.Reports.ReportArchive>();
 builder.Services.AddSingleton<PeriodOpener>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<PeriodOpener>());   // opens scheduled periods and sends reminders
-builder.Services.AddHostedService<DocumentCleanup>();
-builder.Services.AddHostedService<DatabaseBackup>();
+if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<PeriodOpener>());   // opens scheduled periods and sends reminders
+if (runJobs)
+{
+    builder.Services.AddHostedService<DocumentCleanup>();
+    builder.Services.AddHostedService<DatabaseBackup>();
+}
 builder.Services.AddHttpClient(PushSender.ClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
 builder.Services.AddSingleton<PushSender>();
-// ponytail: runs in every API container for now; moves to the worker role with the other jobs (plan F step 2).
-builder.Services.AddHostedService(sp => sp.GetRequiredService<PushSender>());
+if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<PushSender>());
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
@@ -146,6 +155,15 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 }
 
 await BootstrapAdminAsync(app);
+
+if (!serveApi)
+{
+    // The worker answers only the health check (for compose and monitoring).
+    app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+    app.MapFallback(() => Results.NotFound()).AllowAnonymous();   // else the sign-in rule answers 401 for every other path
+    app.Run();
+    return;
+}
 
 app.UseForwardedHeaders();
 // Lets a client correct its clock and judge cache age.
