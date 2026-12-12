@@ -211,8 +211,10 @@ function LeaveOpen({ period }: { period: Period }) {
 }
 
 // Desk calendar geometry.
-const CAL = 60
-const CAL_LEFT = 0
+// Calendar 64 dp, moved right; its bottom sits CAL_BOTTOM above the box so it centres beside the text.
+const CAL = 64
+const CAL_LEFT = 10
+const CAL_BOTTOM = 4
 const TAB_W = 6
 
 const styles = StyleSheet.create({
@@ -222,15 +224,16 @@ const styles = StyleSheet.create({
   heroDate: { fontSize: 32, fontWeight: '700', letterSpacing: -0.5, marginVertical: 2 },
   heroName: { fontSize: 20, fontWeight: '600', lineHeight: 26 },
   // Fixed box: the page sits bottom-left, the moon top-right in its own corner, so they never overlap.
-  art: { width: 100, height: 84 },
+  art: { width: 104, height: 94 },
   // Clear of the calendar: the crescent spans x 63-91, the sheets end at 63.
-  moon: { position: 'absolute', top: 0, right: 2, width: 28, height: 28, borderRadius: 14, boxShadow: `-7px 5px 0px 0px ${MINT}` },
-  sheetBack: { position: 'absolute', left: CAL_LEFT + 3, bottom: 0, width: CAL, height: CAL, borderRadius: 12 },
+  // Top-right corner, clear of the calendar: the crescent spans x 78-103; the calendar sheets end at x 77.
+  moon: { position: 'absolute', top: 0, right: -8, width: 28, height: 28, borderRadius: 14, boxShadow: `-7px 5px 0px 0px ${MINT}` },
+  sheetBack: { position: 'absolute', left: CAL_LEFT + 3, bottom: CAL_BOTTOM - 3, width: CAL, height: CAL, borderRadius: 12 },
   sheetFront: {
-    position: 'absolute', left: CAL_LEFT, bottom: 3, width: CAL, height: CAL, borderRadius: 12, overflow: 'hidden', alignItems: 'center',
+    position: 'absolute', left: CAL_LEFT, bottom: CAL_BOTTOM, width: CAL, height: CAL, borderRadius: 12, overflow: 'hidden', alignItems: 'center',
     boxShadow: '0px 4px 8px rgba(4, 40, 48, 0.35)',
   },
-  tab: { position: 'absolute', bottom: 3 + CAL - 6, width: TAB_W, height: 12, borderRadius: 3, backgroundColor: '#e6f7f5', boxShadow: '0px 1px 2px rgba(4, 40, 48, 0.3)' },
+  tab: { position: 'absolute', bottom: CAL_BOTTOM + CAL - 6, width: TAB_W, height: 12, borderRadius: 3, backgroundColor: '#e6f7f5', boxShadow: '0px 1px 2px rgba(4, 40, 48, 0.3)' },
   pageTop: { alignSelf: 'stretch', paddingTop: 7, paddingBottom: 2, alignItems: 'center' },
   pageMonth: { fontSize: 10, fontWeight: '800', letterSpacing: 0.8 },
   pageDay: { fontSize: 26, fontWeight: '700', marginTop: 1, fontVariant: ['tabular-nums'] },
