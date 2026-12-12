@@ -15,7 +15,7 @@ export function More() {
   const t = useTheme()
   const router = useRouter()
   const me = useMe()
-  const { enabled } = lockState.use()
+  const { enabled } = lockState.useValue()
 
   const row = (label: string, onPress: () => void, color = t.ink) => (
     <Pressable onPress={onPress} accessibilityRole="button" style={styles.row}>

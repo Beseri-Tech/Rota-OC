@@ -16,8 +16,8 @@ void loadSession()
 
 export default function RootLayout() {
   const dark = useColorScheme() === 'dark'
-  const { ready, signedIn, mustChangePassword } = session.use()
-  const mustUpdate = updateRequired.use()
+  const { ready, signedIn, mustChangePassword } = session.useValue()
+  const mustUpdate = updateRequired.useValue()
   useAppLock()
 
   useEffect(() => {
