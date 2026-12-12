@@ -17,7 +17,11 @@
         "backgroundColor": "#ecfeff",
         "foregroundImage": "./assets/adaptive-icon.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT"
+      ]
     },
     "plugins": [
       "expo-router",
@@ -28,21 +32,40 @@
           "backgroundColor": "#f3f8fa",
           "image": "./assets/splash-icon.png",
           "imageWidth": 160,
-          "dark": { "backgroundColor": "#0f2a33", "image": "./assets/splash-icon.png" }
+          "dark": {
+            "backgroundColor": "#0f2a33",
+            "image": "./assets/splash-icon.png"
+          }
         }
       ],
       [
         "expo-local-authentication",
-        { "faceIDPermission": "Rota-OC uses Face ID to unlock the app." }
+        {
+          "faceIDPermission": "Rota-OC uses Face ID to unlock the app."
+        }
       ],
-      ["expo-sqlite", { "useSQLCipher": true }]
+      [
+        "expo-sqlite",
+        {
+          "useSQLCipher": true
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
     },
     "extra": {
-      "note": "uk.zogami.rotaoc is a placeholder: confirm the bundle id / package before the first store build, it cannot change later."
-    }
+      "note": "uk.zogami.rotaoc is a placeholder: confirm the bundle id / package before the first store build, it cannot change later.",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "1dd67b36-9324-487b-8144-e5c6402e156a"
+      }
+    },
+    "owner": "zogami00s-team"
   }
 }
