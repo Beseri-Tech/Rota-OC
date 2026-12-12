@@ -1,14 +1,13 @@
 import { differenceInCalendarDays, format, isToday } from 'date-fns'
-import { useNavigation } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { type ReactNode, useLayoutEffect, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 
 import { WEB_URL } from '@/api/client'
 import { useNotifications, useReadNotifications } from '@/api/queries'
 import type { AppNotification } from '@/api/types'
 import { Empty, ErrorState, Freshness, Icon, type IconName, styles as ui } from '@/components/ui'
-import { space, useTheme } from '@/theme'
+import { radius, space, useTheme } from '@/theme'
 
 // Kinds from api/Rota.Api/Services/Notifier.cs. One icon size and weight; teal for rota events, neutral for the rest.
 const ICONS: Record<string, IconName> = {
@@ -96,27 +95,17 @@ export function Inbox() {
   const t = useTheme()
   const q = useNotifications()
   const { readOne, readAll } = useReadNotifications()
-  const navigation = useNavigation()
   const { fontScale } = useWindowDimensions()
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
+  const [onlyUnread, setOnlyUnread] = useState(false)
   const unread = q.data?.unread ?? 0
   const bigText = fontScale > 1.3   // large text: the received time moves under the title
-
-  useLayoutEffect(() => {
-    navigation.setOptions({
-      headerRight: () =>
-        unread > 0 ? (
-          <Pressable onPress={() => readAll.mutate()} hitSlop={12} accessibilityRole="button">
-            <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Mark all read</Text>
-          </Pressable>
-        ) : null,
-    })
-  }, [navigation, unread, readAll, t])
 
   if (!q.data && q.error) return <ErrorState message={q.error.message} onRetry={() => void q.refetch()} />
 
   const strong = (s: string) => <Text style={{ color: t.ink, fontWeight: '600' }}>{s}</Text>
-  const sections = build(q.data?.items ?? [], strong)
+  const items = q.data?.items ?? []
+  const sections = build(onlyUnread ? items.filter(n => !n.read) : items, strong)
 
   const open = (n: AppNotification, shown: Shown) => {
     if (!n.read) readOne.mutate(n.id)
@@ -125,7 +114,7 @@ export function Inbox() {
 
   const line = (n: AppNotification, shown: Shown, sub = false) => {
     const neutral = NEUTRAL.has(n.kind) || !ICONS[n.kind]
-    const time = <Text style={[styles.time, { color: t.text2 }]}>{when(new Date(n.createdAt))}</Text>
+    const time = <Text style={[styles.time, { color: n.read ? t.text3 : t.brand }]}>{when(new Date(n.createdAt))}</Text>
     return (
       <Pressable
         key={n.id}
@@ -133,14 +122,19 @@ export function Inbox() {
         accessibilityRole="button"
         accessibilityLabel={`${n.read ? '' : 'Unread. '}${shown.title}`}
         style={({ pressed }) => [styles.row, sub && styles.subRow, pressed && { backgroundColor: t.surface }]}>
-        <View style={[styles.icon, { backgroundColor: neutral ? t.surface : t.brandSoft }, sub && { opacity: 0 }]}>
-          <Icon name={ICONS[n.kind] ?? BELL} color={neutral ? t.text2 : t.brand} size={16} />
-        </View>
-        <View style={{ flex: 1, gap: 2 }}>
+        {sub ? <View style={styles.iconSpace} /> : (
+          <View>
+            <View style={[styles.icon, { backgroundColor: neutral ? t.surface : t.brandSoft }]}>
+              <Icon name={ICONS[n.kind] ?? BELL} color={neutral ? t.text2 : t.brand} size={18} />
+            </View>
+            {/* Unread: a teal dot on the icon's corner, ringed in the card colour so it stays crisp. */}
+            {n.read ? null : <View style={[styles.dot, { backgroundColor: t.brand, borderColor: t.card }]} />}
+          </View>
+        )}
+        <View style={{ flex: 1, gap: 3 }}>
           <View style={styles.titleLine}>
-            <Text style={[styles.title, { color: t.ink, fontWeight: n.read ? '400' : '600' }]}>{shown.title}</Text>
+            <Text style={[styles.title, { color: t.ink, fontWeight: n.read ? '500' : '700' }]}>{shown.title}</Text>
             {bigText ? null : time}
-            {n.read ? null : <View style={[styles.dot, { backgroundColor: t.brand }]} />}
           </View>
           {shown.detail ? <Text style={[styles.detail, { color: t.text2 }]} numberOfLines={3}>{shown.detail}</Text> : null}
           {bigText ? time : null}
@@ -149,23 +143,53 @@ export function Inbox() {
     )
   }
 
+  const filter = (on: boolean, label: string, press: () => void) => (
+    <Pressable onPress={press} accessibilityRole="tab" accessibilityState={{ selected: on }}
+      style={[styles.filter, on ? { backgroundColor: t.ink } : { backgroundColor: t.card, borderColor: t.line, borderWidth: StyleSheet.hairlineWidth }]}>
+      <Text style={[ui.meta, { color: on ? t.card : t.text2, fontWeight: '600' }]}>{label}</Text>
+    </Pressable>
+  )
+
   return (
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.page}
       refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={t.brand} />}>
+      {items.length > 0 ? (
+        <View style={styles.toolbar}>
+          <View style={styles.filters} accessibilityRole="tablist">
+            {filter(!onlyUnread, 'All', () => setOnlyUnread(false))}
+            {filter(onlyUnread, unread > 0 ? `Unread · ${unread}` : 'Unread', () => setOnlyUnread(true))}
+          </View>
+          {unread > 0 ? (
+            <Pressable onPress={() => readAll.mutate()} hitSlop={10} accessibilityRole="button" style={styles.markAll}>
+              <Icon name={{ ios: 'checkmark.circle', md: 'done_all' }} color={t.brand} size={16} />
+              <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Mark all read</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
       {sections.length === 0 ? (
-        q.isLoading ? <Empty title="Loading..." /> : <Empty title="You're all caught up" hint="Swap requests and rota updates show up here." />
+        q.isLoading ? <Empty title="Loading..." /> : (
+          <View style={styles.caughtUp}>
+            <View style={[styles.caughtIcon, { backgroundColor: t.brandSoft }]}>
+              <Icon name={{ ios: 'checkmark', md: 'check' }} color={t.brand} size={30} />
+            </View>
+            <Text style={[ui.h2, { color: t.ink }]}>{onlyUnread ? 'No unread notices' : "You're all caught up"}</Text>
+            <Text style={[ui.meta, { color: t.text2, textAlign: 'center' }]}>Rota updates, swaps and leave reminders show up here.</Text>
+          </View>
+        )
       ) : (
         sections.map(s => (
           <View key={s.title} style={{ gap: space.sm }}>
-            {/* Own View for the margin: ui.label's marginLeft would win over marginHorizontal and pin it to the edge. */}
-            <View style={[styles.margin, styles.heading]}>
+            <View style={styles.heading}>
               <Text style={[styles.headingText, { color: t.ink }]} accessibilityRole="header">{s.title}</Text>
               <View style={[styles.count, { backgroundColor: t.brandSoft }]}>
                 <Text style={[styles.countText, { color: t.brand }]}>{s.rows.length}</Text>
               </View>
             </View>
+            {/* Inset cards with a fine border, matching Home. */}
             <View style={[styles.block, { backgroundColor: t.card, borderColor: t.line }]}>
               {s.rows.map((r, i) => {
                 const isOpen = expanded.has(r.n.id)
@@ -179,7 +203,7 @@ export function Inbox() {
                           onPress={() => setExpanded(prev => { const next = new Set(prev); if (isOpen) next.delete(r.n.id); else next.add(r.n.id); return next })}
                           accessibilityRole="button"
                           accessibilityState={{ expanded: isOpen }}
-                          style={styles.more}>
+                          style={[styles.more, { backgroundColor: t.surface }]}>
                           <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>
                             {isOpen ? 'Hide earlier reminders' : `${r.earlier.length} earlier ${r.earlier.length === 1 ? 'reminder' : 'reminders'}`}
                           </Text>
@@ -195,33 +219,38 @@ export function Inbox() {
           </View>
         ))
       )}
-      <View style={styles.margin}>
-        <Freshness updatedAt={q.dataUpdatedAt} error={q.data ? q.error : null} onRetry={() => void q.refetch()} />
-      </View>
+      <Freshness updatedAt={q.dataUpdatedAt} error={q.data ? q.error : null} onRetry={() => void q.refetch()} />
     </ScrollView>
   )
 }
 
-const ICON = 32
-const TEXT_LEFT = space.page + ICON + space.sm + 4
+const ICON = 38
+const PAD = space.md
+const TEXT_LEFT = PAD + ICON + space.sm + 4
 
 const styles = StyleSheet.create({
-  // One row layout: title, headings and icons on the 20 margin; dividers line up with the text column.
-  page: { paddingTop: space.md, paddingBottom: space.xl, gap: space.xl },
-  margin: { marginHorizontal: space.page },
-  heading: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  page: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xl, gap: space.lg },
+  toolbar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm, flexWrap: 'wrap' },
+  filters: { flexDirection: 'row', gap: space.sm },
+  filter: { minHeight: 34, borderRadius: radius.pill, paddingHorizontal: space.md, justifyContent: 'center' },
+  markAll: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 34 },
+  heading: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.xs },
   headingText: { fontSize: 15, fontWeight: '600' },
   count: { minWidth: 22, height: 22, borderRadius: 11, paddingHorizontal: 6, alignItems: 'center', justifyContent: 'center' },
   countText: { fontSize: 12, fontWeight: '600' },
-  block: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm + 4, paddingHorizontal: space.page, paddingVertical: space.md },
-  subRow: { paddingTop: space.xs },
+  block: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm + 4, paddingHorizontal: PAD, paddingVertical: space.md },
+  subRow: { paddingTop: space.sm },
   divider: { marginLeft: TEXT_LEFT, height: StyleSheet.hairlineWidth },
-  icon: { width: ICON, height: ICON, borderRadius: ICON / 2, alignItems: 'center', justifyContent: 'center' },
+  // Rounded-square category tiles, so notices read differently from people (round avatars).
+  icon: { width: ICON, height: ICON, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  iconSpace: { width: ICON },
+  dot: { position: 'absolute', top: -3, right: -3, width: 12, height: 12, borderRadius: 6, borderWidth: 2 },
   titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   title: { flex: 1, fontSize: 16, lineHeight: 21 },
-  time: { fontSize: 13, lineHeight: 21 },
-  detail: { fontSize: 14, lineHeight: 19 },
-  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
-  more: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: TEXT_LEFT, marginTop: -space.sm, paddingBottom: space.md, minHeight: 32 },
+  time: { fontSize: 12, lineHeight: 21, fontWeight: '600' },
+  detail: { fontSize: 14, lineHeight: 20 },
+  more: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: TEXT_LEFT, marginRight: PAD, marginBottom: space.md, marginTop: -space.xs, alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space.sm + 4, minHeight: 30 },
+  caughtUp: { alignItems: 'center', gap: space.sm, paddingVertical: space.xl * 2, paddingHorizontal: space.lg },
+  caughtIcon: { width: 64, height: 64, borderRadius: 32, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm },
 })
