@@ -7,7 +7,7 @@ import { createStore } from '@/utils/store'
 import { clearSession, getAccessToken, getRefreshToken, saveTokens } from './session'
 import type { TokenResponse } from './types'
 
-const API = (process.env.EXPO_PUBLIC_API_URL ?? '').replace(/\/+$/, '')
+const API = (process.env.EXPO_PUBLIC_API_URL ?? 'https://rota-staging-api.zogami.uk').replace(/\/+$/, '')
 export const appVersion = Application.nativeApplicationVersion ?? '0.0.0'
 
 /** True once the API answered 426 update-required: the root layout then shows the update screen. */
