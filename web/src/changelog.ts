@@ -12,6 +12,13 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.18.0', date: '2026-12-12', title: 'First test version of the Rota-OC phone app',
+    changes: [
+      { kind: 'new', text: 'A first test version of the Rota-OC app for Android and iPhone is ready for a small group of officers on staging. It shows your next on-call shift, your shifts this month, the published rota, and your notifications, and it can lock itself with your phone\'s own screen lock.' },
+      { kind: 'improved', text: 'The website is unchanged.' },
+    ],
+  },
+  {
     version: '3.16.2', date: '2026-12-12', title: 'Home page fits large screens',
     changes: [
       { kind: 'fixed', text: 'On 1440p and 4K monitors the home page now scales up to match how it looks on a 1080p screen, instead of sitting in a small column with empty space around it.' },
