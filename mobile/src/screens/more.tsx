@@ -4,7 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 're
 
 import { appVersion, signOut, WEB_URL } from '@/api/client'
 import { useMe } from '@/api/queries'
-import { Icon, type IconName, ListGroup, ListRow, styles as ui } from '@/components/ui'
+import { Icon, type IconName, ListGroup, ListRow, Logo, styles as ui } from '@/components/ui'
 import { lockState, setLockEnabled } from '@/lock'
 import { appearance, type AppearanceMode, radius, setAppearance, space, useTheme } from '@/theme'
 import { initials } from '@/utils/names'
@@ -15,6 +15,7 @@ const MODES: { mode: AppearanceMode; label: string; icon: IconName }[] = [
   { mode: 'dark', label: 'Dark', icon: { ios: 'moon', md: 'dark_mode' } },
 ]
 
+const MINT = '#99f6e4'
 
 export function More() {
   const t = useTheme()
@@ -33,13 +34,19 @@ export function More() {
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
       {me.data ? (
-        <View style={styles.profile}>
-          <View style={[styles.avatar, { backgroundColor: t.brandSoft }]}>
-            <Text style={{ fontSize: 16, fontWeight: '600', color: t.brand }}>{initials(name)}</Text>
+        // Profile in the same teal light as Home's main card.
+        <View style={[styles.profile, { backgroundColor: t.heroBg, experimental_backgroundImage: `linear-gradient(to top right, ${t.heroBg}, ${t.heroTo})` }]}>
+          <View style={styles.glow} />
+          <View style={[styles.avatar, { backgroundColor: MINT }]}>
+            <Text style={{ fontSize: 20, fontWeight: '700', color: t.heroBg }}>{initials(name)}</Text>
           </View>
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]} numberOfLines={2}>{name}</Text>
-            <Text style={[ui.meta, { color: t.text2 }]} numberOfLines={1}>{me.data.email}</Text>
+            <Text style={[styles.name, { color: t.onHero }]} numberOfLines={2}>{name}</Text>
+            <Text style={[ui.meta, { color: t.onHero, opacity: 0.8 }]} numberOfLines={1}>{me.data.email}</Text>
+            <View style={styles.tags}>
+              <View style={styles.tag}><Text style={[styles.tagText, { color: t.onHero }]}>{me.data.role === 'Officer' ? 'On-call officer' : me.data.role}</Text></View>
+              {me.data.facility ? <View style={styles.tag}><Text style={[styles.tagText, { color: t.onHero }]} numberOfLines={1}>{me.data.facility.name}</Text></View> : null}
+            </View>
           </View>
         </View>
       ) : null}
@@ -88,11 +95,12 @@ export function More() {
       </ListGroup>
 
       <ListGroup>
-        <ListRow label="Sign out" onPress={confirmSignOut} danger />
+        <ListRow label="Sign out" onPress={confirmSignOut} danger center />
       </ListGroup>
 
       <View style={{ alignItems: 'center', gap: 2 }}>
-        <Text style={[ui.meta, { color: t.text3 }]}>Rota-OC {appVersion}</Text>
+        <Logo size={28} />
+        <Text style={[ui.meta, { color: t.text3, marginTop: space.xs }]}>Rota-OC {appVersion}</Text>
         <Text style={[ui.meta, { color: t.text3 }]}>Developed by Beseri-Tech</Text>
       </View>
     </ScrollView>
@@ -101,8 +109,13 @@ export function More() {
 
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space.page, paddingTop: space.md, paddingBottom: space.xl, gap: space.lg },
-  profile: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  avatar: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+  profile: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.card, padding: space.page, overflow: 'hidden' },
+  glow: { position: 'absolute', top: -80, right: -60, width: 200, height: 200, borderRadius: 100, backgroundColor: 'rgba(255,255,255,0.07)' },
+  avatar: { width: 56, height: 56, borderRadius: 28, alignItems: 'center', justifyContent: 'center' },
+  name: { fontSize: 18, fontWeight: '700', lineHeight: 23 },
+  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2, marginTop: space.xs },
+  tag: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3, backgroundColor: 'rgba(255,255,255,0.16)', maxWidth: '100%' },
+  tagText: { fontSize: 12, fontWeight: '600' },
   segments: { flexDirection: 'row', borderRadius: radius.control + 4, borderWidth: StyleSheet.hairlineWidth, padding: space.xs, gap: space.xs },
   segment: { flex: 1, minHeight: 52, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', gap: 2 },
 })

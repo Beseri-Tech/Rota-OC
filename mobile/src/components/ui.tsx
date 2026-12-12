@@ -20,7 +20,7 @@ export function ListGroup({ title, children }: { title?: string; children: React
   return (
     <View style={{ gap: space.sm }}>
       {title ? <Text style={[styles.label, { color: t.text3 }]}>{title}</Text> : null}
-      <View style={[styles.group, { backgroundColor: t.card, boxShadow: t.shadow }]}>
+      <View style={[styles.group, { backgroundColor: t.card, borderColor: t.line }]}>
         {rows.map((row, i) => (
           <View key={i}>
             {i > 0 ? <View style={[styles.separator, { backgroundColor: t.line }]} /> : null}
@@ -33,8 +33,8 @@ export function ListGroup({ title, children }: { title?: string; children: React
 }
 
 /** One row in a ListGroup: plain outline icon, label, optional detail, and a chevron or a control on the right. */
-export function ListRow({ icon, label, detail, onPress, right, danger }: {
-  icon?: IconName; label: string; detail?: string; onPress?: () => void; right?: ReactNode; danger?: boolean
+export function ListRow({ icon, label, detail, onPress, right, danger, center }: {
+  icon?: IconName; label: string; detail?: string; onPress?: () => void; right?: ReactNode; danger?: boolean; center?: boolean
 }) {
   const t = useTheme()
   return (
@@ -43,9 +43,14 @@ export function ListRow({ icon, label, detail, onPress, right, danger }: {
       disabled={!onPress}
       accessibilityRole={onPress ? 'button' : undefined}
       style={({ pressed }) => [styles.listRow, { backgroundColor: pressed ? t.surface : 'transparent' }]}>
-      {icon ? <Icon name={icon} color={t.text2} size={22} /> : null}
+      {/* Rounded-square tile, like the Inbox category icons. */}
+      {icon ? (
+        <View style={[styles.rowIcon, { backgroundColor: t.brandSoft }]}>
+          <Icon name={icon} color={t.brand} size={18} />
+        </View>
+      ) : null}
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.body, { color: danger ? t.error : t.ink }]}>{label}</Text>
+        <Text style={[styles.body, { color: danger ? t.error : t.ink, fontWeight: danger ? '600' : '400', textAlign: center ? 'center' : 'auto' }]}>{label}</Text>
         {detail ? <Text style={[styles.meta, { color: t.text2 }]}>{detail}</Text> : null}
       </View>
       {right ?? (onPress && !danger ? <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} /> : null)}
@@ -126,9 +131,10 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 
 export const styles = StyleSheet.create({
   card: { borderRadius: radius.card, padding: space.md, gap: space.sm },
-  group: { borderRadius: radius.card, overflow: 'hidden' },
+  group: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  rowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   listRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingHorizontal: space.md, paddingVertical: space.sm },
-  separator: { height: StyleSheet.hairlineWidth, marginLeft: space.md },
+  separator: { height: StyleSheet.hairlineWidth, marginLeft: space.md + 34 + space.md },
   label: { fontSize: 13, fontWeight: '600', marginLeft: space.xs },
   button: { minHeight: 50, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
   buttonText: { fontSize: 16, fontWeight: '600' },
