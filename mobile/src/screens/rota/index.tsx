@@ -87,7 +87,7 @@ export function Rota() {
                       <View key={date ?? `b${i}`} style={styles.cell}>
                         {date ? (
                           <View style={[styles.day, { borderColor: 'transparent' }]}>
-                            <Text style={[ui.body, styles.num, { color: t.text3, opacity: 0.35 }]}>{format(parseISO(date), 'd')}</Text>
+                            <Text style={[styles.num, { color: t.text3, opacity: 0.35 }]}>{format(parseISO(date), 'd')}</Text>
                           </View>
                         ) : null}
                       </View>
@@ -95,7 +95,7 @@ export function Rota() {
                   }
                   const mine = !!mineId && day.personId === mineId
                   const isToday = date === today
-                  const fg = mine ? t.onBrand : day.holidayName ? t.holidayText : t.ink
+                  const holiday = !!day.holidayName
                   return (
                     <View key={date} style={styles.cell}>
                       <Pressable
@@ -105,18 +105,23 @@ export function Rota() {
                         style={({ pressed }) => [
                           styles.day,
                           {
-                            backgroundColor: mine ? t.brand : day.isWeekendHoliday ? t.surface : 'transparent',
+                            backgroundColor: mine ? t.brand : day.isWeekendHoliday ? t.surface : t.card,
                             // Today on your own shift: an ink ring, so it still shows on the teal fill.
                             borderColor: isToday ? (mine ? t.ink : t.brand) : 'transparent',
-                            opacity: pressed ? 0.6 : 1,
+                            transform: [{ scale: pressed ? 0.94 : 1 }],
                           },
                         ]}>
-                        <Text style={[ui.body, styles.num, { color: fg, fontWeight: mine || isToday ? '700' : '500' }]}>
+                        {holiday ? <View style={[styles.holidayDot, { backgroundColor: mine ? t.onBrand : t.holidayText }]} /> : null}
+                        <Text style={[styles.num, { color: mine ? t.onBrand : holiday ? t.holidayText : t.ink, fontWeight: mine || isToday ? '700' : '500' }]}>
                           {format(parseISO(date), 'd')}
                         </Text>
-                        <Text style={[styles.who, { color: mine ? t.onBrand : t.text3 }]} numberOfLines={1}>
-                          {mine ? 'You' : initials(day.personName)}
-                        </Text>
+                        {mine ? (
+                          <Text style={[styles.who, { color: t.onBrand }]}>You</Text>
+                        ) : day.personName ? (
+                          <View style={[styles.chip, { backgroundColor: day.isWeekendHoliday ? t.card : t.surface }]}>
+                            <Text style={[styles.who, { color: t.text2 }]} numberOfLines={1}>{initials(day.personName)}</Text>
+                          </View>
+                        ) : null}
                       </Pressable>
                     </View>
                   )
@@ -201,7 +206,8 @@ function Legend({ t }: { t: Theme }) {
   return (
     <View style={styles.legend}>
       {item({ backgroundColor: t.brand }, 'You')}
-      {item({ backgroundColor: t.surface }, 'Weekend / holiday')}
+      {item({ backgroundColor: t.surface }, 'Weekend')}
+      {item({ width: 6, height: 6, borderRadius: 3, backgroundColor: t.holidayText, margin: 4 }, 'Holiday')}
       {item({ borderWidth: 2, borderColor: t.brand }, 'Today')}
     </View>
   )
@@ -218,9 +224,12 @@ const styles = StyleSheet.create({
   swatch: { width: 14, height: 14, borderRadius: 5 },
   month: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, padding: space.md, gap: space.sm },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: `${100 / 7}%`, padding: 2 },
+  cell: { width: `${100 / 7}%`, padding: 2.5 },
   weekday: { textAlign: 'center', paddingBottom: space.xs },
-  day: { aspectRatio: 1, minHeight: 44, borderRadius: radius.control, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
-  num: { textAlign: 'center', fontSize: 15 },
-  who: { fontSize: 10, fontWeight: '600', marginTop: -1 },
+  // A small tile per day: number on top, the officer as a mini chip below (solid teal "You" for your shifts).
+  day: { aspectRatio: 0.84, minHeight: 48, borderRadius: 10, borderWidth: 2, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  num: { textAlign: 'center', fontSize: 15, fontVariant: ['tabular-nums'] },
+  chip: { borderRadius: radius.pill, paddingHorizontal: 5, paddingVertical: 1, maxWidth: '92%' },
+  who: { fontSize: 10, fontWeight: '700', letterSpacing: 0.3 },
+  holidayDot: { position: 'absolute', top: 4, right: 4, width: 5, height: 5, borderRadius: 2.5 },
 })

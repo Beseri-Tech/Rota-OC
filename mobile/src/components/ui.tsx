@@ -96,20 +96,20 @@ export function Empty({ title, hint }: { title: string; hint?: string }) {
 }
 
 /** "Updated 5 minutes ago", plus a non-blocking error when the last refresh failed but cached data is on screen. */
+/**
+ * Only speaks up when it matters: a small badge when a refresh failed and the screen shows saved data.
+ * The routine "Updated ..." line is gone (leave entry, later, can show its own saved state).
+ */
 export function Freshness({ updatedAt, error, onRetry }: { updatedAt: number; error?: Error | null; onRetry?: () => void }) {
   const t = useTheme()
-  if (!updatedAt) return null
+  if (!updatedAt || !error) return null
   return (
-    <View style={{ gap: 2 }}>
-      <Text style={[styles.meta, { color: t.text3 }]}>
-        Updated {formatDistanceToNow(updatedAt, { addSuffix: true })}
+    <Pressable onPress={onRetry} accessibilityRole="button" accessibilityHint="Tries to refresh"
+      style={{ alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: space.xs, borderRadius: radius.pill, paddingHorizontal: space.sm + 4, paddingVertical: space.xs + 2, backgroundColor: t.warnBg }}>
+      <Text style={[styles.meta, { color: t.warnText, fontWeight: '600' }]}>
+        Offline · saved {formatDistanceToNow(updatedAt, { addSuffix: true })} · Retry
       </Text>
-      {error ? (
-        <Pressable onPress={onRetry}>
-          <Text style={[styles.meta, { color: t.error }]}>Could not refresh. Showing saved data. Tap to retry.</Text>
-        </Pressable>
-      ) : null}
-    </View>
+    </Pressable>
   )
 }
 
