@@ -420,7 +420,7 @@ export const api = {
 
   auth: {
     me: () => get<Me>('/api/auth/me'),
-    login: (email: string, password: string) => post<Me>('/api/auth/login', { email, password }),
+    login: (email: string, password: string, rememberMe = false) => post<Me>('/api/auth/login', { email, password, rememberMe }),
     logout: () => post<void>('/api/auth/logout'),
     changePassword: (currentPassword: string, newPassword: string) =>
       post<Me>('/api/auth/change-password', { currentPassword, newPassword }),

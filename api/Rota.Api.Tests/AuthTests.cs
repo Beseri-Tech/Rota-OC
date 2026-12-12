@@ -170,4 +170,38 @@ public class AuthTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 
         Directory.Delete(mail, recursive: true);
     }
+
+    private static DateTimeOffset? CookieExpiry(HttpResponseMessage res)
+    {
+        var header = res.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith("rota_session="));
+        var m = Regex.Match(header, @"expires=([^;]+)", RegexOptions.IgnoreCase);
+        return m.Success ? DateTimeOffset.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : null;
+    }
+
+    [Fact]
+    public async Task Stay_signed_in_sets_a_persistent_cookie_that_lasts_7_days_for_admins()
+    {
+        await using var app = fixture.CreateApp();
+        var client = app.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
+        var creds = new { email = ApiFixture.AdminEmail, password = ApiFixture.AdminPasswordText };
+
+        // Not ticked: a session cookie (no Expires), as before.
+        var plain = await client.PostAsJsonAsync("/api/auth/login", creds);
+        plain.EnsureSuccessStatusCode();
+        Assert.Null(CookieExpiry(plain));
+
+        // Ticked: persistent, 7 days for an admin.
+        var kept = await client.PostAsJsonAsync("/api/auth/login", new { creds.email, creds.password, rememberMe = true });
+        kept.EnsureSuccessStatusCode();
+        var days = (CookieExpiry(kept)!.Value - DateTimeOffset.UtcNow).TotalDays;
+        Assert.InRange(days, 6.9, 7.1);
+
+        // The cookie still works, and choosing a hospital re-issues it as persistent (not downgraded to a session cookie).
+        var cookie = kept.Headers.GetValues("Set-Cookie").Single(h => h.StartsWith("rota_session=")).Split(';')[0];
+        var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/facility") { Content = JsonContent.Create(new SetFacilityRequest(Facility.HtfId)) };
+        req.Headers.Add("Cookie", cookie);
+        var switched = await client.SendAsync(req);
+        switched.EnsureSuccessStatusCode();
+        Assert.InRange((CookieExpiry(switched)!.Value - DateTimeOffset.UtcNow).TotalDays, 6.9, 7.1);
+    }
 }

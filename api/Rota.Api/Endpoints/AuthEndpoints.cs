@@ -32,7 +32,8 @@ public static class AuthEndpoints
 
             account.LastLoginAt = DateTimeOffset.UtcNow;
             await db.SaveChangesAsync(ct);
-            await Session.SignInAsync(http, account);
+            // A temporary password is never remembered: the officer must choose their own password first.
+            await Session.SignInAsync(http, account, null, req.RememberMe && !account.MustChangePassword);
             return Results.Ok(await ToMeAsync(db, account, account.FacilityId, ct));
         }).AllowAnonymous().RequireRateLimiting(RateLimit);
 

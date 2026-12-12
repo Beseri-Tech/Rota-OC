@@ -1,4 +1,4 @@
-import { Alert, Anchor, Button, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Anchor, Button, Checkbox, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { IconCircleCheck } from '@tabler/icons-react'
 import { useState, type ReactNode } from 'react'
@@ -42,8 +42,9 @@ export function LoginPage() {
   const me = useMe()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [remember, setRemember] = useState(false)
   const login = useMutation({
-    mutationFn: () => api.auth.login(email, password),
+    mutationFn: () => api.auth.login(email, password, remember),
     onSuccess: data => {
       qc.clear()
       qc.setQueryData(['me'], data)
@@ -63,6 +64,8 @@ export function LoginPage() {
             onChange={e => setEmail(e.currentTarget.value)} autoFocus />
           <PasswordInput size="md" label="Password" autoComplete="current-password" required value={password}
             onChange={e => setPassword(e.currentTarget.value)} error={login.error?.message} />
+          <Checkbox label="Stay signed in on this device" description="Don't tick this on a shared or public computer."
+            checked={remember} onChange={e => setRemember(e.currentTarget.checked)} />
           <Button type="submit" size="md" loading={login.isPending} disabled={!email || !password}>Sign in</Button>
           <Anchor component={Link} to="/forgot-password" size="sm" ta="center">Forgot password?</Anchor>
         </Stack>

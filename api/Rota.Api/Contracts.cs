@@ -72,7 +72,7 @@ public sealed record NotificationsDto(IReadOnlyList<NotificationDto> Items, int 
 
 // ---------------- admin ----------------
 
-public sealed record LoginRequest(string Email, string Password);
+public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
 
 /// <param name="Facility">The hospital the user works in (for a master: the one they picked, or null).</param>
 public sealed record MeDto(Guid AccountId, string Email, AccountRole Role, Guid? PersonId, string? PersonName, bool MustChangePassword,

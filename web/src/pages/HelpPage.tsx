@@ -397,6 +397,7 @@ export function HelpPage() {
           <List.Item>Your sign-in is part of your officer record. The admin adds you with your email and invites you: you get a <b>temporary password</b> that expires and must be changed the first time you sign in.</List.Item>
           <List.Item>Forgot your password? Use <b>Forgot password?</b> on the sign-in page and follow the emailed link, or ask the admin for a new temporary password.</List.Item>
           <List.Item>Change your password any time from the account menu (top right).</List.Item>
+          <List.Item><b>Stay signed in on this device:</b> tick it on the sign-in page to skip the password next time. Officers stay signed in for 30 days of use, admins and supervisors for 7 days, and everyone must type the password again after 90 days. Without the tick you are signed out after 12 hours of no use or when you close the browser. Don't tick it on a shared computer. Changing your password, or an admin disabling your account, signs you out on every device.</List.Item>
           <List.Item>The app runs more than one hospital. Each hospital has its own officers, rota, leave, cases and reports, and you only see your own hospital's data.</List.Item>
           <List.Item>The footer and the account menu show the app <b>version</b>. Open the <Anchor inherit component={Link} to="/changelog">Changelog</Anchor> to see what changed in every release.</List.Item>
         </Items>
