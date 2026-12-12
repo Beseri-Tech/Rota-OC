@@ -12,12 +12,6 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
-    version: '3.17.0', date: '2026-12-12', title: 'Getting ready for the Rota-OC phone app',
-    changes: [
-      { kind: 'improved', text: 'The server can now sign in the upcoming Rota-OC phone app. Nothing changes on the website.' },
-    ],
-  },
-  {
     version: '3.16.2', date: '2026-12-12', title: 'Home page fits large screens',
     changes: [
       { kind: 'fixed', text: 'On 1440p and 4K monitors the home page now scales up to match how it looks on a 1080p screen, instead of sitting in a small column with empty space around it.' },
