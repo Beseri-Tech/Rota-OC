@@ -29,9 +29,9 @@ public static class SwapEndpoints
                 : q.Where(s => s.FromPersonId == me || s.ToPersonId == me);
             var swaps = await q.OrderByDescending(s => s.CreatedAt).Take(100).ToListAsync(ct);
             return await ToDtosAsync(db, swaps, ct);
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
-        g.MapPost("/", async (CreateSwapRequest req, RotaDbContext db, Notifier notify, LocalClock clock, HttpContext http,
+        g.MapPost("/",async (CreateSwapRequest req, RotaDbContext db, Notifier notify, LocalClock clock, HttpContext http,
             CancellationToken ct) =>
         {
             if (http.User.PersonId() is not { } me) return Results.Forbid();

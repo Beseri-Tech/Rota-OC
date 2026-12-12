@@ -144,6 +144,16 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 await BootstrapAdminAsync(app);
 
 app.UseForwardedHeaders();
+// Lets a client correct its clock and judge cache age.
+app.Use((http, next) =>
+{
+    http.Response.OnStarting(() =>
+    {
+        http.Response.Headers["X-Server-Time"] = DateTime.UtcNow.ToString("O");
+        return Task.CompletedTask;
+    });
+    return next();
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -182,7 +192,7 @@ app.UseStaticFiles(staticFiles);
 string[] webOrigins = (app.Configuration["App:WebOrigin"] ?? "")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
     .Select(o => o.TrimEnd('/')).ToArray();
-app.UseCors(p => p.WithOrigins(webOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials());
+app.UseCors(p => p.WithOrigins(webOrigins).WithExposedHeaders("ETag", "X-Server-Time").AllowAnyHeader().AllowAnyMethod().AllowCredentials());
 app.UseRateLimiter();
 app.UseAuthentication();
 // A bearer token carries the account's stamp: check it like the cookie does (disabled, password/role changed, Left).
