@@ -1,41 +1,31 @@
 import { differenceInCalendarDays, format, isToday } from 'date-fns'
 import { useNavigation } from 'expo-router'
-import { useLayoutEffect } from 'react'
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import * as WebBrowser from 'expo-web-browser'
+import { type ReactNode, useLayoutEffect, useState } from 'react'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 
+import { WEB_URL } from '@/api/client'
 import { useNotifications, useReadNotifications } from '@/api/queries'
 import type { AppNotification } from '@/api/types'
 import { Empty, ErrorState, Freshness, Icon, type IconName, styles as ui } from '@/components/ui'
-import { space, type Theme, useTheme } from '@/theme'
+import { space, useTheme } from '@/theme'
 
-type Tone = 'brand' | 'shift' | 'leave' | 'pref' | 'confirmed' | 'ok' | 'warn' | 'muted'
-
-// Kinds from api/Rota.Api/Services/Notifier.cs.
-const KINDS: Record<string, { icon: IconName; tone: Tone }> = {
-  'published': { icon: { ios: 'megaphone', md: 'campaign' }, tone: 'shift' },
-  'review': { icon: { ios: 'doc.text.magnifyingglass', md: 'rate_review' }, tone: 'shift' },
-  'shift-changed': { icon: { ios: 'calendar.badge.clock', md: 'event_repeat' }, tone: 'muted' },
-  'period-open': { icon: { ios: 'calendar.badge.plus', md: 'edit_calendar' }, tone: 'warn' },
-  'swap-request': { icon: { ios: 'arrow.left.arrow.right', md: 'swap_horiz' }, tone: 'pref' },
-  'swap-accepted': { icon: { ios: 'checkmark', md: 'check' }, tone: 'ok' },
-  'swap-declined': { icon: { ios: 'xmark', md: 'close' }, tone: 'leave' },
-  'swap-cancelled': { icon: { ios: 'arrow.uturn.backward', md: 'undo' }, tone: 'muted' },
-  'confirmed-leave': { icon: { ios: 'beach.umbrella', md: 'beach_access' }, tone: 'ok' },
-  'points': { icon: { ios: 'star', md: 'star' }, tone: 'confirmed' },
-  'feedback': { icon: { ios: 'bubble.left', md: 'chat_bubble' }, tone: 'muted' },
+// Kinds from api/Rota.Api/Services/Notifier.cs. One icon size and weight; teal for rota events, neutral for the rest.
+const ICONS: Record<string, IconName> = {
+  'published': { ios: 'calendar', md: 'calendar_month' },
+  'review': { ios: 'doc.text.magnifyingglass', md: 'rate_review' },
+  'shift-changed': { ios: 'calendar.badge.clock', md: 'event_repeat' },
+  'period-open': { ios: 'calendar.badge.plus', md: 'edit_calendar' },
+  'swap-request': { ios: 'arrow.left.arrow.right', md: 'swap_horiz' },
+  'swap-accepted': { ios: 'arrow.left.arrow.right', md: 'swap_horiz' },
+  'swap-declined': { ios: 'arrow.left.arrow.right', md: 'swap_horiz' },
+  'swap-cancelled': { ios: 'arrow.uturn.backward', md: 'undo' },
+  'confirmed-leave': { ios: 'beach.umbrella', md: 'beach_access' },
+  'points': { ios: 'star', md: 'star' },
+  'feedback': { ios: 'ladybug', md: 'bug_report' },
 }
-const OTHER = { icon: { ios: 'bell', md: 'notifications' } as IconName, tone: 'muted' as Tone }
-
-const toneColors = (t: Theme, tone: Tone) => ({
-  brand: { bg: t.brandSoft, fg: t.brand },
-  shift: { bg: t.shiftBg, fg: t.shiftText },
-  leave: { bg: t.leaveBg, fg: t.leaveText },
-  pref: { bg: t.prefBg, fg: t.prefText },
-  confirmed: { bg: t.confirmedBg, fg: t.confirmedText },
-  ok: { bg: t.okBg, fg: t.okText },
-  warn: { bg: t.warnBg, fg: t.warnText },
-  muted: { bg: t.surface, fg: t.text2 },
-})[tone]
+const NEUTRAL = new Set(['feedback', 'points'])
+const BELL: IconName = { ios: 'bell', md: 'notifications' }
 
 /** "9:12 am" today, "Thu" this week, "2 Dec" before that. */
 function when(d: Date) {
@@ -43,24 +33,63 @@ function when(d: Date) {
   return differenceInCalendarDays(new Date(), d) < 7 ? format(d, 'EEE') : format(d, 'd MMM')
 }
 
-function group(items: AppNotification[]) {
-  const sections: { title: string; items: AppNotification[] }[] = [
-    { title: 'Today', items: [] }, { title: 'This week', items: [] }, { title: 'Earlier', items: [] },
-  ]
-  for (const n of items) {
-    const d = new Date(n.createdAt)
-    sections[isToday(d) ? 0 : differenceInCalendarDays(new Date(), d) < 7 ? 1 : 2].items.push(n)
-  }
-  return sections.filter(s => s.items.length)
-}
+type Shown = { title: string; detail: ReactNode; group?: string; webLink?: string }
 
 /**
- * "The admin changed the published Feb–Apr 2027 rota. You're now on call on Sat 6 Feb instead of Thu 4 Feb."
- * (AdminRotaEndpoints) -> the two dates, so the officer can compare them without the preview cutting one off.
+ * Write each notice for the event (design review): the change or action first, the received time kept apart.
+ * Parses the server's sentences (AdminRotaEndpoints, PeriodOpener, AdminEndpoints, FeedbackEndpoints); anything
+ * that doesn't match shows as sent.
  */
-function shiftMove(n: AppNotification) {
-  const m = n.kind === 'shift-changed' ? /now on call on (.+?) instead of (.+?)\.?$/.exec(n.body ?? '') : null
-  return m ? { next: m[1], previous: m[2] } : null
+function present(n: AppNotification, strong: (s: string) => ReactNode): Shown {
+  const body = n.body ?? ''
+  if (n.kind === 'shift-changed') {
+    const m = /now on call on (.+?) instead of (.+?)\.?$/.exec(body)
+    if (m) return { title: 'Your on-call date changed', detail: <>Now {strong(m[1])} · Previously {m[2]}</> }
+  }
+  if (n.kind === 'published') {
+    const m = /^(.+) rota is published$/.exec(n.title)
+    if (m) return { title: `${m[1]} rota published`, detail: 'View your assigned dates.' }
+  }
+  if (n.kind === 'period-open') {
+    const enter = /^Enter your leave for (.+)$/.exec(n.title)
+    const until = /until (.+?)\.?$/.exec(body)
+    if (enter) return { title: 'Leave entry is open', detail: `${enter[1]} · Enter dates by ${until?.[1] ?? 'the deadline'}.`, group: enter[1] }
+    const opens = /^(.+?) (?:now )?opens (?:on .+|tomorrow|in about an hour)$/.exec(n.title)
+    const at = /opens on (.+?)\.?$/.exec(body)
+    if (opens) return { title: 'Leave entry opening', detail: `${opens[1]}${at ? ` · Opens ${at[1]}` : ''}.`, group: opens[1] }
+  }
+  if (n.kind === 'feedback') {
+    const m = /^New (?:app )?feedback: (.+)$/.exec(n.title)
+    const category = m?.[1] ?? 'Feedback'
+    return {
+      title: /^bug$/i.test(category) ? 'Bug report received' : `${category} feedback received`,
+      detail: body || null,
+      webLink: n.link ? `${WEB_URL}${n.link}` : undefined,
+    }
+  }
+  return { title: n.title, detail: body || null }
+}
+
+type Row = { n: AppNotification; shown: Shown; earlier: { n: AppNotification; shown: Shown }[] }
+
+/** Newest first; leave reminders for the same period fold under the newest one. */
+function build(items: AppNotification[], strong: (s: string) => ReactNode) {
+  const rows: Row[] = []
+  const byGroup = new Map<string, Row>()
+  for (const n of [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
+    const shown = present(n, strong)
+    const head = shown.group ? byGroup.get(shown.group) : undefined
+    if (head) { head.earlier.push({ n, shown }); continue }
+    const row = { n, shown, earlier: [] }
+    if (shown.group) byGroup.set(shown.group, row)
+    rows.push(row)
+  }
+  const sections: { title: string; rows: Row[] }[] = [{ title: 'Today', rows: [] }, { title: 'This week', rows: [] }, { title: 'Earlier', rows: [] }]
+  for (const r of rows) {
+    const d = new Date(r.n.createdAt)
+    sections[isToday(d) ? 0 : differenceInCalendarDays(new Date(), d) < 7 ? 1 : 2].rows.push(r)
+  }
+  return sections.filter(s => s.rows.length)
 }
 
 export function Inbox() {
@@ -68,7 +97,10 @@ export function Inbox() {
   const q = useNotifications()
   const { readOne, readAll } = useReadNotifications()
   const navigation = useNavigation()
+  const { fontScale } = useWindowDimensions()
+  const [expanded, setExpanded] = useState<Set<number>>(new Set())
   const unread = q.data?.unread ?? 0
+  const bigText = fontScale > 1.3   // large text: the received time moves under the title
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -83,7 +115,39 @@ export function Inbox() {
 
   if (!q.data && q.error) return <ErrorState message={q.error.message} onRetry={() => void q.refetch()} />
 
-  const sections = group(q.data?.items ?? [])
+  const strong = (s: string) => <Text style={{ color: t.ink, fontWeight: '600' }}>{s}</Text>
+  const sections = build(q.data?.items ?? [], strong)
+
+  const open = (n: AppNotification, shown: Shown) => {
+    if (!n.read) readOne.mutate(n.id)
+    if (shown.webLink) void WebBrowser.openBrowserAsync(shown.webLink)
+  }
+
+  const line = (n: AppNotification, shown: Shown, sub = false) => {
+    const neutral = NEUTRAL.has(n.kind) || !ICONS[n.kind]
+    const time = <Text style={[styles.time, { color: t.text2 }]}>{when(new Date(n.createdAt))}</Text>
+    return (
+      <Pressable
+        key={n.id}
+        onPress={() => open(n, shown)}
+        accessibilityRole="button"
+        accessibilityLabel={`${n.read ? '' : 'Unread. '}${shown.title}`}
+        style={({ pressed }) => [styles.row, sub && styles.subRow, pressed && { backgroundColor: t.surface }]}>
+        <View style={[styles.icon, { backgroundColor: neutral ? t.surface : t.brandSoft }, sub && { opacity: 0 }]}>
+          <Icon name={ICONS[n.kind] ?? BELL} color={neutral ? t.text2 : t.brand} size={16} />
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={styles.titleLine}>
+            <Text style={[styles.title, { color: t.ink, fontWeight: n.read ? '400' : '600' }]}>{shown.title}</Text>
+            {bigText ? null : time}
+            {n.read ? null : <View style={[styles.dot, { backgroundColor: t.brand }]} />}
+          </View>
+          {shown.detail ? <Text style={[styles.detail, { color: t.text2 }]} numberOfLines={3}>{shown.detail}</Text> : null}
+          {bigText ? time : null}
+        </View>
+      </Pressable>
+    )
+  }
 
   return (
     <ScrollView
@@ -95,54 +159,37 @@ export function Inbox() {
       ) : (
         sections.map(s => (
           <View key={s.title} style={{ gap: space.sm }}>
-            <Text style={[ui.label, styles.heading, { color: t.text2 }]}>{s.title}</Text>
+            <Text style={[ui.label, styles.margin, { color: t.text2 }]}>{s.title}</Text>
             <View style={[styles.block, { backgroundColor: t.card, borderColor: t.line }]}>
-              {s.items.map((n, i) => {
-                const kind = KINDS[n.kind] ?? OTHER
-                const c = toneColors(t, kind.tone)
-                const move = shiftMove(n)
+              {s.rows.map((r, i) => {
+                const isOpen = expanded.has(r.n.id)
                 return (
-                  <Pressable
-                    key={n.id}
-                    onPress={() => !n.read && readOne.mutate(n.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`${n.read ? '' : 'Unread. '}${move ? `Your on-call date changed to ${move.next}, previously ${move.previous}` : n.title}`}
-                    style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}>
+                  <View key={r.n.id}>
                     {i > 0 ? <View style={[styles.divider, { backgroundColor: t.line }]} /> : null}
-                    <View style={[styles.icon, { backgroundColor: c.bg }]}>
-                      <Icon name={kind.icon} color={c.fg} size={16} />
-                    </View>
-                    <View style={{ flex: 1, gap: space.xs }}>
-                      <View style={styles.titleLine}>
-                        <Text style={[styles.title, { color: t.ink, fontWeight: n.read ? '400' : '600' }]} numberOfLines={2}>
-                          {move ? 'Your on-call date changed' : n.title}
-                        </Text>
-                        <Text style={[styles.time, { color: t.text2 }]}>{when(new Date(n.createdAt))}</Text>
-                        {n.read ? null : <View style={[styles.dot, { backgroundColor: t.brand }]} accessibilityLabel="Unread" />}
-                      </View>
-                      {move ? (
-                        <View style={styles.dates}>
-                          <View style={styles.dateItem}>
-                            <Text style={[styles.dateLabel, { color: t.text2 }]}>New date</Text>
-                            <Text style={[styles.dateValue, { color: t.ink }]}>{move.next}</Text>
-                          </View>
-                          <View style={styles.dateItem}>
-                            <Text style={[styles.dateLabel, { color: t.text2 }]}>Previously</Text>
-                            <Text style={[styles.dateValue, { color: t.text2, textDecorationLine: 'line-through' }]}>{move.previous}</Text>
-                          </View>
-                        </View>
-                      ) : n.body ? (
-                        <Text style={[styles.body, { color: t.text2 }]} numberOfLines={3}>{n.body}</Text>
-                      ) : null}
-                    </View>
-                  </Pressable>
+                    {line(r.n, r.shown)}
+                    {r.earlier.length > 0 ? (
+                      <>
+                        <Pressable
+                          onPress={() => setExpanded(prev => { const next = new Set(prev); if (isOpen) next.delete(r.n.id); else next.add(r.n.id); return next })}
+                          accessibilityRole="button"
+                          accessibilityState={{ expanded: isOpen }}
+                          style={styles.more}>
+                          <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>
+                            {isOpen ? 'Hide earlier reminders' : `${r.earlier.length} earlier ${r.earlier.length === 1 ? 'reminder' : 'reminders'}`}
+                          </Text>
+                          <Icon name={isOpen ? { ios: 'chevron.up', md: 'expand_less' } : { ios: 'chevron.down', md: 'expand_more' }} color={t.brand} size={16} />
+                        </Pressable>
+                        {isOpen ? r.earlier.map(e => line(e.n, e.shown, true)) : null}
+                      </>
+                    ) : null}
+                  </View>
                 )
               })}
             </View>
           </View>
         ))
       )}
-      <View style={styles.heading}>
+      <View style={styles.margin}>
         <Freshness updatedAt={q.dataUpdatedAt} error={q.data ? q.error : null} onRetry={() => void q.refetch()} />
       </View>
     </ScrollView>
@@ -150,22 +197,21 @@ export function Inbox() {
 }
 
 const ICON = 32
+const TEXT_LEFT = space.page + ICON + space.sm + 4
 
 const styles = StyleSheet.create({
-  // Design review: full-width white rows with fine dividers; headings and footer keep the 20 page margin.
+  // One row layout: title, headings and icons on the 20 margin; dividers line up with the text column.
   page: { paddingTop: space.md, paddingBottom: space.xl, gap: space.lg },
-  heading: { marginHorizontal: space.page },
+  margin: { marginHorizontal: space.page },
   block: { borderTopWidth: StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth },
   row: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm + 4, paddingHorizontal: space.page, paddingVertical: space.md },
-  divider: { position: 'absolute', top: 0, right: 0, left: space.page + ICON + space.sm + 4, height: StyleSheet.hairlineWidth },
-  icon: { width: ICON, height: ICON, borderRadius: ICON / 2, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
-  titleLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  subRow: { paddingTop: space.xs },
+  divider: { marginLeft: TEXT_LEFT, height: StyleSheet.hairlineWidth },
+  icon: { width: ICON, height: ICON, borderRadius: ICON / 2, alignItems: 'center', justifyContent: 'center' },
+  titleLine: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   title: { flex: 1, fontSize: 16, lineHeight: 21 },
-  time: { fontSize: 13 },
-  body: { fontSize: 14, lineHeight: 19 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  dates: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.lg, rowGap: space.xs },
-  dateItem: { gap: 2, minWidth: 110 },
-  dateLabel: { fontSize: 13 },
-  dateValue: { fontSize: 16, fontWeight: '600' },
+  time: { fontSize: 13, lineHeight: 21 },
+  detail: { fontSize: 14, lineHeight: 19 },
+  dot: { width: 8, height: 8, borderRadius: 4, marginTop: 7 },
+  more: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginLeft: TEXT_LEFT, marginTop: -space.sm, paddingBottom: space.md, minHeight: 32 },
 })

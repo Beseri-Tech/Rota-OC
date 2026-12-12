@@ -29,11 +29,11 @@ export function TabStack({ title, headerShown = true, children }: { title: strin
 /** Options for a pushed screen with a normal header. */
 export const pageOptions = (title: string) => ({ title, headerLargeTitleEnabled: false })
 
-/** Options for a form sheet (day detail). */
-export const sheetOptions = (title: string) => ({
-  title,
+/** Options for a form sheet sized to its content (day detail; root stack, so it covers the tab bar). */
+export const sheetOptions = {
   presentation: 'formSheet' as const,
   sheetGrabberVisible: true,
-  sheetAllowedDetents: [0.4, 0.8],
+  sheetAllowedDetents: 'fitToContents' as const,
+  sheetCornerRadius: 24,
   headerShown: false,
-})
+}
