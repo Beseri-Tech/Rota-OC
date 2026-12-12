@@ -588,6 +588,9 @@ namespace Rota.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTimeOffset?>("PushedAt")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<DateTimeOffset?>("ReadAt")
                         .HasColumnType("timestamp with time zone");
 
@@ -597,6 +600,10 @@ namespace Rota.Api.Data.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Id")
+                        .HasDatabaseName("IX_notifications_unpushed")
+                        .HasFilter("\"PushedAt\" IS NULL");
 
                     b.HasIndex("AccountId", "CreatedAt");
 

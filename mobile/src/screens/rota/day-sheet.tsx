@@ -3,8 +3,10 @@ import { useRouter } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { useMe, useRota } from '@/api/queries'
-import { Avatar, Icon, styles as ui } from '@/components/ui'
+import { Avatar, Button, Icon, styles as ui } from '@/components/ui'
+import { canAskForSwap } from '@/screens/swaps/logic'
 import { radius, space, useTheme } from '@/theme'
+import { todayIso } from '@/utils/dates'
 
 /** Who is on call on one day. Sized to its content (sheet detent fitToContents), so no flex: 1 here. */
 export function DaySheet({ date, periodId }: { date: string; periodId: string }) {
@@ -44,6 +46,9 @@ export function DaySheet({ date, periodId }: { date: string; periodId: string })
         </Text>
       )}
       {rota.data?.inReview ? <Text style={[ui.meta, { color: t.text2 }]}>This rota is in review and may change.</Text> : null}
+      {mine && canAskForSwap(rota.data, date, todayIso()) ? (
+        <Button title="Ask for a swap" kind="quiet" onPress={() => router.replace({ pathname: '/swap/new', params: { date, periodId } })} />
+      ) : null}
     </View>
   )
 }

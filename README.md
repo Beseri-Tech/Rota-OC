@@ -52,6 +52,7 @@ The app is at <http://localhost:8080> and the admin page at `/admin`. Database m
 | `ADMIN_PASSWORD_HASH` | first master's password hash | required |
 | `APP_BASE_URL` | public address, used in email links | the request's address |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | email for invites and password resets; without it invites show the temporary password to the admin | off |
+| `PUSH_ENABLED`, `EXPO_ACCESS_TOKEN` | phone push through Expo, checked every 5 s (`Push__IntervalSeconds` changes that); the access token is optional | on, none |
 | `SMTP_ENABLED` | whether email starts switched on; masters can change it in the app (All hospitals → Settings) and that choice is kept | `true` |
 | `APP_PORT` | published port | `8080` |
 | `APP_TAG` | image tag to run | `latest` |

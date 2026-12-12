@@ -45,6 +45,7 @@ public sealed class ApiFixture : IAsyncLifetime
                 ["ConnectionStrings:Rota"] = builder.ConnectionString,
                 ["Database:MigrateOnStartup"] = "true",
                 ["Admin:Email"] = AdminEmail,
+                ["Push:Enabled"] = "false",   // tests call PushSender.RunOnceAsync themselves
                 ["Auth:AttemptsPerMinute"] = "1000",   // tests log in many officers from one address
                 ["Admin:PasswordHash"] = Passwords.Hash(AdminPasswordText),
             }.Concat(settings ?? []).GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => g.Last().Value)));

@@ -1,6 +1,6 @@
 import { onlineManager, useQueryClient } from '@tanstack/react-query'
 import { addDays, eachDayOfInterval, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
-import { useFocusEffect } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
@@ -13,7 +13,7 @@ import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 
 import { DaySheet } from './day-sheet'
-import { dayCap, dayCost, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft, stateOf, type DayKind, type DayState } from './rules'
+import { applyMany, dayCap, dayCost, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft, stateOf, type DayKind, type DayState } from './rules'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
@@ -77,6 +77,8 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState(false)
   const [sheetDate, setSheetDate] = useState<string | null>(null)
+  /** Select mode (like the web's multi-select): null = off, otherwise the picked days. */
+  const [selected, setSelected] = useState<Set<string> | null>(null)
 
   // Caps move as others save: refresh on open and whenever the tab is focused.
   const refetchRules = rules.refetch
@@ -177,6 +179,23 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
     return { kind, state, full, left: spotsLeft(cap, others, state === 'leave') }
   }
 
+  const toggle = (date: string) => setSelected(s => {
+    const next = new Set(s ?? [])
+    if (next.has(date)) next.delete(date); else next.add(date)
+    return next
+  })
+  /** Apply one action to every selected day; leave skips days the rules forbid and says how many. */
+  const applySelected = (state: DayState) => {
+    if (!selected || !current || !r) return
+    const { value, skipped } = applyMany(current, selected, state, r, kindOf, d => dayInfo(d).full)
+    edit(() => value)
+    setSelected(null)
+    if (skipped.length) {
+      setError(`${skipped.length} ${skipped.length === 1 ? 'day was' : 'days were'} skipped: ${skipped.map(d => format(parseISO(d), 'd MMM')).join(', ')} (full, or not enough points or weekdays).`)
+      setFullDays(f => [...new Set([...f, ...skipped.filter(d => dayInfo(d).full)])])
+    }
+  }
+
   const sheetInfo = sheetDate ? dayInfo(sheetDate) : null
   const sheetReason = sheetDate && sheetInfo
     ? !r || !left
@@ -210,7 +229,8 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
   }
 
   const refreshing = rules.isRefetching || entries.isRefetching
-  const showBar = !readOnly && (changes > 0 || done || !!conflict || !!error)
+  const selecting = selected !== null
+  const showBar = !readOnly && (selecting || changes > 0 || done || !!conflict || !!error)
   const num = (n: number | undefined) => (n === undefined ? '–' : String(n))
 
   return (
@@ -235,7 +255,28 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
           <Stat label="Weekdays left" value={num(left?.weekdays)} bad={!!left && left.weekdays < 0} />
         </View>
 
-        <Legend t={t} />
+        <Pressable
+          onPress={() => router.push('/(tabs)/(more)/leave-requests')}
+          accessibilityRole="link"
+          style={[styles.banner, { backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line }]}>
+          <Icon name={{ ios: 'doc.text', md: 'description' }} color={t.brand} size={18} />
+          <Text style={[ui.body, { color: t.ink, flex: 1 }]}>Leave requests (trip, CR, relief)</Text>
+          <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+        </Pressable>
+
+        <View style={styles.legendRow}>
+          <View style={{ flex: 1 }}><Legend t={t} /></View>
+          {!readOnly ? (
+            <Pressable
+              onPress={() => setSelected(s => (s ? null : new Set()))}
+              accessibilityRole="button"
+              accessibilityState={{ selected: selecting }}
+              style={[styles.selectChip, selecting ? { backgroundColor: t.brand } : { backgroundColor: t.card, borderColor: t.line, borderWidth: StyleSheet.hairlineWidth }]}>
+              <Icon name={{ ios: 'checkmark.circle', md: 'checklist' }} color={selecting ? t.onBrand : t.brand} size={16} />
+              <Text style={[ui.meta, { color: selecting ? t.onBrand : t.brand, fontWeight: '600' }]}>{selecting ? 'Done' : 'Select days'}</Text>
+            </Pressable>
+          ) : null}
+        </View>
 
         {entries.data ? months.map(m => (
           <View key={m.key} style={[styles.month, { backgroundColor: t.card, borderColor: t.line }]}>
@@ -266,24 +307,32 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
                       : i.full ? { bg: t.surface, border: 'transparent', text: t.leaveText, tag: 'Full' }
                         : { bg: weekendDays.includes(getDay(parseISO(date))) ? t.surface : t.card, border: 'transparent', text: t.text3, tag: r && !isBlocked ? `${i.left} left` : '' }
                 const flagged = marked.has(date)
+                const picked = !!selected?.has(date)
                 return (
                   <View key={date} style={styles.cell}>
                     <Pressable
                       disabled={!tappable}
-                      onPress={() => setSheetDate(date)}
-                      accessibilityRole="button"
+                      onPress={() => (selecting ? toggle(date) : setSheetDate(date))}
+                      onLongPress={() => { if (!selecting) setSelected(new Set([date])) }}
+                      accessibilityRole={selecting ? 'checkbox' : 'button'}
                       accessibilityLabel={dayLabel(date, i)}
-                      accessibilityState={{ disabled: !tappable }}
+                      accessibilityHint={selecting ? undefined : 'Press and hold to select several days'}
+                      accessibilityState={selecting ? { disabled: !tappable, checked: picked } : { disabled: !tappable }}
                       style={({ pressed }) => [
                         styles.day,
                         {
                           backgroundColor: tile.bg,
-                          borderColor: flagged ? t.warnText : date === today ? t.brand : tile.border,
+                          borderColor: picked ? t.brand : flagged ? t.warnText : date === today ? t.brand : tile.border,
                           opacity: isBlocked ? 0.4 : 1,
                           transform: [{ scale: pressed ? 0.94 : 1 }],
                         },
                       ]}>
                       {holidaySet.has(date) ? <View style={[styles.holidayDot, { backgroundColor: t.holidayText }]} /> : null}
+                      {picked ? (
+                        <View style={[styles.tick, { backgroundColor: t.brand, borderColor: t.card }]}>
+                          <Icon name={{ ios: 'checkmark', md: 'check' }} color={t.onBrand} size={10} />
+                        </View>
+                      ) : null}
                       <Text style={[styles.num, { color: i.state || isConfirmed ? tile.text : t.ink, fontWeight: i.state || date === today ? '700' : '500' }]}>
                         {format(parseISO(date), 'd')}
                       </Text>
@@ -295,12 +344,32 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
             </View>
           </View>
         )) : <Text style={[ui.meta, styles.loading]}>Loading...</Text>}
-        {!readOnly ? <Text style={[ui.meta, { color: t.text3, textAlign: 'center' }]}>Tap a day to request leave or prefer on-call.</Text> : null}
+        {!readOnly ? (
+          <Text style={[ui.meta, { color: t.text3, textAlign: 'center' }]}>
+            {selecting ? 'Tap days to select them, then choose an action below.' : 'Tap a day, or press and hold to select several.'}
+          </Text>
+        ) : null}
       </ScrollView>
 
       {showBar ? (
         <View style={[styles.bar, { backgroundColor: t.card, borderColor: t.line }]}>
-          {conflict ? (
+          {selecting ? (
+            <>
+              <View style={styles.barRow}>
+                <Text style={[ui.body, { color: t.ink, fontWeight: '600', flex: 1 }]} accessibilityLiveRegion="polite">
+                  {selected.size === 0 ? 'Select days' : `${selected.size} ${selected.size === 1 ? 'day' : 'days'} selected`}
+                </Text>
+                <Pressable onPress={() => setSelected(null)} hitSlop={10} accessibilityRole="button">
+                  <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Cancel</Text>
+                </Pressable>
+              </View>
+              <View style={styles.barRow}>
+                <View style={{ flex: 1 }}><Button title="Leave" onPress={() => applySelected('leave')} disabled={selected.size === 0 || !r} /></View>
+                <View style={{ flex: 1 }}><Button title="Prefer" kind="quiet" onPress={() => applySelected('preferred')} disabled={selected.size === 0} /></View>
+                <View style={{ flex: 1 }}><Button title="Clear" kind="quiet" onPress={() => applySelected(null)} disabled={selected.size === 0} /></View>
+              </View>
+            </>
+          ) : conflict ? (
             <>
               <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]} accessibilityRole="alert">Changed elsewhere</Text>
               <Text style={[ui.meta, { color: t.text2 }]}>
@@ -381,6 +450,9 @@ const styles = StyleSheet.create({
   stat: { flex: 1, gap: 2 },
   statValue: { fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'] },
   statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
+  legendRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  selectChip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 34, borderRadius: radius.pill, paddingHorizontal: space.sm + 4 },
+  tick: { position: 'absolute', top: -4, right: -4, width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
   swatch: { width: 14, height: 14, borderRadius: 5 },

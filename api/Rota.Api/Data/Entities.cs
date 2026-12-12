@@ -428,6 +428,9 @@ public sealed class Notification
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ReadAt { get; set; }
+
+    /// <summary>When the phone push was sent (or decided not to be); null = still to do. Old rows were set by the migration.</summary>
+    public DateTimeOffset? PushedAt { get; set; }
 }
 
 public sealed class ShiftAssignment
