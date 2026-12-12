@@ -222,6 +222,8 @@ body {
 .status-open .status-dot { background: #059669; }
 .status-locked .status-dot { background: #d97706; }
 .status-review .status-dot { background: var(--brand); }
+/* Scheduled: open with an opening time ahead; a ring, not yet a filled dot. */
+.status-scheduled .status-dot { background: transparent; border: 2px solid #ca8a04; box-sizing: border-box; }
 
 /* ---------------- month grid ---------------- */
 

@@ -74,7 +74,7 @@ public class PushTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 
     private static Task<long> Add(WebApplicationFactory<Program> app, Guid account, string kind) => InDb(app, async db =>
     {
-        var n = new Notification { AccountId = account, Kind = kind, Title = "Dr X rejected: private reason", Body = "secret body", Link = "/swaps" };
+        var n = new Notification { AccountId = account, Kind = kind, Title = "Dr X asks to swap on-call dates", Body = "Note: secret body", Link = "/swaps" };
         db.Notifications.Add(n);
         await db.SaveChangesAsync();
         return n.Id;
@@ -115,25 +115,25 @@ public class PushTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var (phone, account, _) = await PhoneAsync(app, admin, "Dr Push");
         await SetToken(phone, "ExponentPushToken[abc]");
         long id = await Add(app, account, Notifier.SwapRequest);
-        await Add(app, account, Notifier.Points);   // not a push kind, still unread
+        await Add(app, account, Notifier.Feedback);   // not a push kind (admins only), still unread
 
         await Run(app);
         Assert.Single(expo.Bodies);
         Assert.Equal("test-access", expo.Auth[0]?.Parameter);
         var msg = JsonDocument.Parse(expo.Bodies[0]).RootElement[0];
         Assert.Equal("ExponentPushToken[abc]", msg.GetProperty("to").GetString());
-        Assert.Equal("New swap request", msg.GetProperty("title").GetString());
-        Assert.Equal("Open Rota-OC to respond.", msg.GetProperty("body").GetString());
+        Assert.Equal("Dr X asks to swap on-call dates", msg.GetProperty("title").GetString());   // the notice's own title
+        Assert.Equal("Note: secret body", msg.GetProperty("body").GetString());   // the notice's own body, note included
         Assert.Equal("default", msg.GetProperty("sound").GetString());
         Assert.Equal(2, msg.GetProperty("badge").GetInt32());
         Assert.Equal(id, msg.GetProperty("data").GetProperty("notificationId").GetInt64());
         Assert.Equal("/swaps", msg.GetProperty("data").GetProperty("link").GetString());
-        Assert.DoesNotContain("secret body", expo.Bodies[0]);
-        Assert.DoesNotContain("private reason", expo.Bodies[0]);
+        Assert.Equal(Notifier.SwapRequest, msg.GetProperty("data").GetProperty("kind").GetString());   // the app routes by it
         Assert.Equal(0, await InDb(app, db => db.Notifications.CountAsync(n => n.PushedAt == null)));
 
         await Run(app);
         Assert.Single(expo.Bodies);   // nothing left to push
+
     }
 
     [Fact]

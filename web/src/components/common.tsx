@@ -2,6 +2,7 @@ import { Alert, Card, Center, Group, Loader, Select, Text, Title } from '@mantin
 import { IconAlertTriangle, type Icon } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import type { Period, PeriodStatus } from '../api'
+import { isFuture } from '../dates'
 
 export function Loading() {
   return <Center py="xl"><Loader /></Center>
@@ -18,8 +19,12 @@ export function ErrorBox({ error }: { error: unknown }) {
 const statusLabel: Record<PeriodStatus, string> = { Open: 'Open', Locked: 'Locked', Review: 'In review', Published: 'Published' }
 
 /** One quiet style for every period status: neutral chip with a small coloured dot (see .status-badge in styles.css). */
-export function StatusBadge({ status }: { status: PeriodStatus }) {
-  return <span className={`status-badge status-${status.toLowerCase()}`}><span className="status-dot" />{statusLabel[status]}</span>
+/** An open period with an opening time still ahead is Scheduled: officers can't enter leave yet. */
+const scheduled = (status: PeriodStatus, opensAt?: string | null) => status === 'Open' && isFuture(opensAt)
+
+export function StatusBadge({ status, opensAt }: { status: PeriodStatus; opensAt?: string | null }) {
+  const key = scheduled(status, opensAt) ? 'scheduled' : status.toLowerCase()
+  return <span className={`status-badge status-${key}`}><span className="status-dot" />{key === 'scheduled' ? 'Scheduled' : statusLabel[status]}</span>
 }
 
 export function PeriodSelect({ periods, value, onChange, label = 'Rota period' }: {
@@ -28,7 +33,7 @@ export function PeriodSelect({ periods, value, onChange, label = 'Rota period' }
   return (
     <Select
       label={label}
-      data={periods.map(p => ({ value: p.id, label: `${p.name} (${statusLabel[p.status]})` }))}
+      data={periods.map(p => ({ value: p.id, label: `${p.name} (${scheduled(p.status, p.opensAt) ? 'Scheduled' : statusLabel[p.status]})` }))}
       value={value}
       onChange={onChange}
       allowDeselect={false}

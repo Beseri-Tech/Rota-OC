@@ -1,7 +1,7 @@
 import { onlineManager, useQueryClient } from '@tanstack/react-query'
-import { addDays, eachDayOfInterval, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
-import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
+import { addDays, differenceInCalendarDays, eachDayOfInterval, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { ApiError } from '@/api/client'
@@ -25,12 +25,21 @@ const useOnline = () => useSyncExternalStore(cb => onlineManager.subscribe(cb), 
 export function MyLeave() {
   const me = useMe()
   const periods = usePeriods()
-  // Periods open for leave; one that is open but past its deadline still shows, read-only.
+  // Periods open for leave, then locked ones (read-only) until their rota goes to review: the officer can still see what they entered.
   const open = useMemo(
-    () => (periods.data ?? []).filter(p => p.status === 'Open').sort((a, b) => a.startDate.localeCompare(b.startDate)),
+    () => (periods.data ?? []).filter(p => p.status === 'Open' || p.status === 'Locked')
+      .sort((a, b) => Number(a.status === 'Locked') - Number(b.status === 'Locked') || a.startDate.localeCompare(b.startDate)),
     [periods.data],
   )
-  const [chosen, setChosen] = useState<string | null>(null)
+  // ?period= from a notice (leave open, leave closed) opens that period; cleared after, like the Rota tab.
+  const { period: wanted } = useLocalSearchParams<{ period?: string }>()
+  const [chosen, setChosen] = useState<string | null>(wanted ?? null)
+  const [seen, setSeen] = useState(wanted)
+  if (wanted !== seen) {
+    setSeen(wanted)
+    if (wanted) setChosen(wanted)
+  }
+  useEffect(() => { if (wanted) router.setParams({ period: undefined }) }, [wanted])
   const period = open.find(p => p.id === chosen) ?? open[0]
   const personId = me.data?.personId
 
@@ -48,7 +57,9 @@ export function MyLeave() {
       picker={
         <PeriodPicker
           periods={open} current={period} onPick={setChosen} label="Leave period"
-          status={p => (p.leaveDeadline ? `Until ${format(parseISO(p.leaveDeadline), 'd MMM')}` : 'Open')} />
+          status={p => (p.status === 'Locked' ? 'Closed'
+            : p.opensAt && new Date(p.opensAt) > new Date() ? `Opens ${format(new Date(p.opensAt), 'd MMM')}`
+            : p.leaveDeadline ? `Until ${format(parseISO(p.leaveDeadline), 'd MMM')}` : 'Open')} />
       }
       onRefresh={() => void periods.refetch()}
     />
@@ -121,7 +132,7 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
     ? `You are not included in the rota for ${period.name}, so there is no leave to enter.`
     : opensLater
       ? `Leave for ${period.name} opens ${format(new Date(period.opensAt!), 'EEE d MMM, HH:mm')}.`
-      : 'Leave for this period can no longer be changed (the deadline has passed or it is locked). Contact the admin if something is wrong.'
+      : 'Your leave below is what was saved. The rota is being prepared; contact the admin if something is wrong.'
 
   const leaveDates = (current?.leave ?? []).map(l => l.date)
   const left = r ? remaining(leaveDates, r, kindOf) : null
@@ -241,10 +252,40 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { onRefresh(); void rules.refetch(); void entries.refetch() }} tintColor={t.brand} />}>
         {picker}
 
-        {readOnly ? (
-          <View style={[styles.banner, { backgroundColor: t.warnBg }]} accessibilityRole="alert">
-            <Icon name={{ ios: 'lock', md: 'lock' }} color={t.warnText} size={18} />
-            <Text style={[ui.meta, { color: t.warnText, flex: 1 }]}>{readOnlyText}</Text>
+        {opensLater ? (
+          // Not open yet: when it opens and closes, in the Home card's yellow, so the read-only calendar below makes sense.
+          <View style={[styles.state, { backgroundColor: t.warnBg }]} accessibilityRole="summary">
+            <View style={styles.stateHead}>
+              <View style={[styles.stateIcon, { backgroundColor: t.card }]}>
+                <Icon name={{ ios: 'clock', md: 'schedule' }} color={t.warnText} size={20} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={[ui.meta, { color: t.warnText, fontWeight: '600' }]}>Leave entry opens soon</Text>
+                <Text style={[styles.stateTitle, { color: t.ink }]}>{format(new Date(period.opensAt!), 'EEE, d MMM, HH:mm')}</Text>
+              </View>
+              <View style={[styles.statePill, { backgroundColor: t.card }]}>
+                <Text style={[styles.stateNum, { color: t.warnText }]}>{Math.max(0, differenceInCalendarDays(new Date(period.opensAt!), new Date())) || 'Today'}</Text>
+                {differenceInCalendarDays(new Date(period.opensAt!), new Date()) > 0 ? <Text style={[styles.stateUnit, { color: t.warnText }]}>days to go</Text> : null}
+              </View>
+            </View>
+            <Text style={[ui.meta, { color: t.text2 }]}>
+              {period.leaveDeadline ? <>Closes <Text style={{ fontWeight: '600', color: t.ink }}>{format(parseISO(period.leaveDeadline), 'EEE, d MMM')}</Text> · </> : null}
+              {"You'll get a notification when it opens. Your allowance and each day's places are below."}
+            </Text>
+          </View>
+        ) : readOnly ? (
+          <View style={[styles.state, { backgroundColor: excluded ? t.warnBg : t.leaveBg }]} accessibilityRole="alert">
+            <View style={styles.stateHead}>
+              <View style={[styles.stateIcon, { backgroundColor: t.card }]}>
+                <Icon name={{ ios: 'lock', md: 'lock' }} color={excluded ? t.warnText : t.leaveText} size={20} />
+              </View>
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={[ui.meta, { color: excluded ? t.warnText : t.leaveText, fontWeight: '600' }]}>
+                  {excluded ? 'Not in this rota' : 'Leave entry is closed'}
+                </Text>
+                <Text style={[ui.meta, { color: t.text2 }]}>{readOnlyText}</Text>
+              </View>
+            </View>
           </View>
         ) : null}
 
@@ -445,6 +486,13 @@ function Legend({ t }: { t: Theme }) {
 const styles = StyleSheet.create({
   page: { paddingHorizontal: space.page, paddingTop: space.md, gap: space.md, paddingBottom: space.xl },
   loading: { padding: space.page },
+  state: { borderRadius: radius.card, padding: space.md, gap: space.sm + 4 },
+  stateHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
+  stateIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  stateTitle: { fontSize: 17, fontWeight: '700', lineHeight: 22 },
+  statePill: { borderRadius: 12, paddingHorizontal: space.sm + 2, paddingVertical: space.xs, alignItems: 'center', minWidth: 56 },
+  stateNum: { fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: 22 },
+  stateUnit: { fontSize: 10, fontWeight: '600' },
   banner: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.card, padding: space.md },
   summary: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.md, paddingHorizontal: space.md, gap: space.md },
   stat: { flex: 1, gap: 2 },

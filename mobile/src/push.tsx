@@ -10,7 +10,7 @@ import { AppState, Linking, Platform } from 'react-native'
 import { queryClient } from '@/api/cache'
 import { post, put } from '@/api/client'
 import { useNotifications } from '@/api/queries'
-import { linkToRoute } from '@/push-link'
+import { noticeRoute } from '@/push-link'
 import { createStore } from '@/utils/store'
 
 // Push (plan, section D): the server sends a generic text plus { notificationId, link }; the real content stays behind sign-in.
@@ -78,7 +78,8 @@ export function usePush() {
       await refreshStatus()
       void registerToken()
     })()
-    const inbox = () => void queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    // A notice usually means data changed (a rota in review, a swap, leave): refresh everything, not just the Inbox.
+    const inbox = () => void queryClient.invalidateQueries()
     const subs = [
       Notifications.addNotificationReceivedListener(inbox),
       Notifications.addPushTokenListener(() => void registerToken()),
@@ -96,14 +97,15 @@ export function usePush() {
   // Tap, also the one that cold-started the app. The lock overlay sits above the router, so this lands behind it.
   useEffect(() => {
     if (!last || last.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return
-    const { notificationId, link } = last.notification.request.content.data as { notificationId?: number; link?: string | null }
+    const { notificationId, kind, link } = last.notification.request.content.data as { notificationId?: number; kind?: string; link?: string | null }
     Notifications.clearLastNotificationResponse()
     if (notificationId) {
       post(`/api/notifications/${notificationId}/read`)
         .catch(e => warn('mark read', e))
         .finally(() => void queryClient.invalidateQueries({ queryKey: ['notifications'] }))
     }
-    router.navigate(linkToRoute(link))
+    void queryClient.invalidateQueries()
+    router.navigate(noticeRoute(kind, link))
   }, [last, router])
 }
 

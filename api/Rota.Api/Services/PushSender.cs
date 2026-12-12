@@ -7,23 +7,20 @@ using Rota.Api.Data;
 namespace Rota.Api.Services;
 
 /// <summary>
-/// Announces new notifications on the phones through the Expo Push API. The text is generic per kind, never the
-/// notification's own title/body, so nothing sensitive reaches a lock screen. A failed request leaves the rows for the next run.
+/// Announces new notifications on the phones through the Expo Push API, with the notice's own title and body, so the
+/// phone shows what happened (who asked to swap, which dates). A failed request leaves the rows for the next run.
 /// </summary>
 public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory http, IConfiguration config, ILogger<PushSender> log) : BackgroundService
 {
     public const string ClientName = "expo-push";
     private const string Url = "https://exp.host/--/api/v2/push/send";
 
-    private static readonly Dictionary<string, (string Title, string Body)> Texts = new()
-    {
-        [Notifier.SwapRequest] = ("New swap request", "Open Rota-OC to respond."),
-        [Notifier.SwapAccepted] = ("Swap update", "A swap you asked for has an answer."),
-        [Notifier.Published] = ("Rota published", "The new rota is out."),
-        [Notifier.ShiftChanged] = ("On-call change", "Your on-call dates have changed."),
-        [Notifier.PeriodOpen] = ("Leave entry", "Leave entry has an update."),
-        [Notifier.ConfirmedLeave] = ("Leave update", "Your leave request has an update."),
-    };
+    /// <summary>The kinds pushed to phones, with the notice's own title and body (who, which dates, any note or reason).</summary>
+    private static readonly HashSet<string> Pushed =
+    [
+        Notifier.SwapRequest, Notifier.SwapAccepted, Notifier.SwapDeclined, Notifier.SwapCancelled, Notifier.Review,
+        Notifier.Published, Notifier.Locked, Notifier.ShiftChanged, Notifier.PeriodOpen, Notifier.ConfirmedLeave, Notifier.Points,
+    ];
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -49,9 +46,9 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
         if (rows.Count == 0) return;
 
         var now = DateTimeOffset.UtcNow;
-        foreach (var n in rows.Where(n => !Texts.ContainsKey(n.Kind))) n.PushedAt = now;
+        foreach (var n in rows.Where(n => !Pushed.Contains(n.Kind))) n.PushedAt = now;
 
-        foreach (var byAccount in rows.Where(n => Texts.ContainsKey(n.Kind)).GroupBy(n => n.AccountId))
+        foreach (var byAccount in rows.Where(n => Pushed.Contains(n.Kind)).GroupBy(n => n.AccountId))
         {
             var devices = await db.Devices.Where(d => d.AccountId == byAccount.Key && d.PushToken != null).ToListAsync(ct);
             if (devices.Count == 0) { foreach (var n in byAccount) n.PushedAt = now; continue; }
@@ -65,11 +62,11 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
                             select (Device: d, Message: new
                             {
                                 to = d.PushToken,
-                                title = Texts[n.Kind].Title,
-                                body = Texts[n.Kind].Body,
+                                title = n.Title,
+                                body = n.Body ?? "",
                                 sound = "default",
                                 badge = unread,
-                                data = new { notificationId = n.Id, link = n.Link },
+                                data = new { notificationId = n.Id, kind = n.Kind, link = n.Link },
                             })).ToList();
 
             try

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, type ConfirmedLeave, type Entries, type IsoDate, type Period } from '../api'
 import { isAdmin, useMe } from '../auth'
 import { ErrorBox, Legend, Loading, PageHeader, PeriodSelect, StatCard, StatusBadge } from '../components/common'
-import { defaultPeriod, notifyError, notifyOk, pick } from '../lib'
+import { defaultPeriod, notifyError, notifyOk, notifyWarning, pick } from '../lib'
 import { MonthGrid } from '../components/MonthGrid'
 import { dayOfWeek, diffDays, eachDay, formatCountdown, formatLong, formatMoment, formatRange, isFuture, monthsBetween, todayIso, toRanges } from '../dates'
 import { dayCap, dayKind, usage } from '../leaveRules'
@@ -125,7 +125,7 @@ export function LeavePage() {
 
       {editingOther && (
         <Alert color="blue" icon={<IconInfoCircle />} title="Editing on someone's behalf">
-          As an admin, the leave limits and the deadline don't apply to changes you make here.
+          As an admin, the leave limits and the deadline don't apply to changes you make here (you'll get a warning when you go past them), but at least one officer must stay available each day.
         </Alert>
       )}
 
@@ -228,6 +228,8 @@ function LeaveEditor({ personId, period, initial, byAdmin }: { personId: string;
       qc.invalidateQueries({ queryKey: ['overview', period.id] })
       qc.invalidateQueries({ queryKey: ['leaveRules', period.id] })
       notifyOk(`${data.leave.length} leave day(s) and ${data.preferred.length} preferred day(s) saved.`)
+      // An admin's save went past the leave limits: saved anyway, but say which.
+      if (data.warnings?.length) notifyWarning(data.warnings.join(' '), 'Saved over the leave limits')
     },
     onError: e => {
       // Saved from another device since this page loaded: show the latest and let the officer check it.
@@ -335,7 +337,7 @@ function LeaveEditor({ personId, period, initial, byAdmin }: { personId: string;
         <StatCard label={period.name}>
           <Text fw={500} mt={2} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatLong(period.startDate)} – {formatLong(period.endDate)}</Text>
           <Group gap={8} mt={4} wrap="wrap">
-            <StatusBadge status={period.status} />
+            <StatusBadge status={period.status} opensAt={period.opensAt} />
           <Text size="sm" c={readOnly ? 'red.8' : 'var(--text-2)'}>
             {readOnly
               ? excluded ? 'Not included in this rota'
