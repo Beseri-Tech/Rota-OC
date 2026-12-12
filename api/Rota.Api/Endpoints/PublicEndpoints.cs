@@ -90,8 +90,10 @@ public static class PublicEndpoints
         });
 
         api.MapGet("/periods/{id:guid}/leave-rules", async (Guid id, Guid personId, RotaDbContext db, LeaveLimits limits,
-            CancellationToken ct) =>
+            HttpContext http, CancellationToken ct) =>
         {
+            // The officer's grant reason, rewards and deductions are theirs (and the admins'), like their entries.
+            if (!CanAccess(http, personId)) return Results.Forbid();
             var period = await db.Periods.FindAsync([id], ct);
             if (period is null) return Results.NotFound();
 

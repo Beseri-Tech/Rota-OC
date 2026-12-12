@@ -12,6 +12,12 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.16.1', date: '2026-12-12', title: 'Leave allowances stay private',
+    changes: [
+      { kind: 'fixed', text: 'An officer could look up another officer\'s leave allowance details, such as the reason for extra points, rewards and deductions, by changing the web address. Now only the officer and the admins can see them.' },
+    ],
+  },
+  {
     version: '3.16.0', date: '2026-12-12', title: 'Stay signed in on this device',
     changes: [
       { kind: 'new', text: 'The sign-in page has a "Stay signed in on this device" tick box. Officers stay signed in for 30 days of use, admins and supervisors for 7 days, and everyone must type the password again after 90 days. Leave it unticked on a shared computer.' },

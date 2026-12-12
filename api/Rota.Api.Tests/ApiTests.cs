@@ -128,6 +128,9 @@ public class ApiTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var rules = await Read<LeaveRulesDto>(await officers[4].GetAsync($"/api/periods/{period.Id}/leave-rules?personId={people[4].Id}"));
         Assert.Equal((3, 0, 3, 5, 10), (rules.Budget, rules.Extra, rules.BusyDayCap, rules.WeekdayCap, rules.OnCall));
         Assert.Equal(3, rules.OthersOff[new DateOnly(2026, 10, 17)]);
+        // Another officer's grant reason, rewards and deductions are private.
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await officers[4].GetAsync($"/api/periods/{period.Id}/leave-rules?personId={people[3].Id}")).StatusCode);
 
         // A peak weekday costs a point but is not a weekend shift for the rota.
         (await admin.PutAsJsonAsync($"/api/admin/periods/{period.Id}/days",
