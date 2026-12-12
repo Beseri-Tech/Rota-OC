@@ -12,6 +12,13 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.16.0', date: '2026-12-12', title: 'Stay signed in on this device',
+    changes: [
+      { kind: 'new', text: 'The sign-in page has a "Stay signed in on this device" tick box. Officers stay signed in for 30 days of use, admins and supervisors for 7 days, and everyone must type the password again after 90 days. Leave it unticked on a shared computer.' },
+      { kind: 'improved', text: 'Changing your password or being disabled by an admin still signs you out everywhere, including devices that stay signed in.' },
+    ],
+  },
+  {
     version: '3.15.3', date: '2026-12-07', title: 'Reopen leave from the Rota tab, ETAP default times',
     changes: [
       { kind: 'improved', text: 'Admins can now reopen leave for a locked period straight from the Rota tab, next to Generate draft, as well as from Periods & holidays.' },
