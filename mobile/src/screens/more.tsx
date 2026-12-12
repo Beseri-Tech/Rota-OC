@@ -90,6 +90,11 @@ export function More() {
         <ListRow icon={{ ios: 'key', md: 'key' }} label="Change password" onPress={() => router.push('/change-password')} />
       </ListGroup>
 
+      <ListGroup title="Requests">
+        <ListRow icon={{ ios: 'arrow.left.arrow.right', md: 'swap_horiz' }} label="Swaps" onPress={() => router.push('/(tabs)/(more)/swaps')} />
+        <ListRow icon={{ ios: 'doc.text', md: 'description' }} label="Leave requests" onPress={() => router.push('/(tabs)/(more)/leave-requests')} />
+      </ListGroup>
+
       <ListGroup title="Support">
         <ListRow icon={{ ios: 'questionmark.circle', md: 'help' }} label="Help" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/help`)} />
       </ListGroup>
