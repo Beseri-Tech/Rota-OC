@@ -6,11 +6,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
-import { Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, Logo, styles as ui } from '@/components/ui'
+import { Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
 import { SwapCard } from '@/screens/swaps/home-card'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
+import { leavePhase } from '@/utils/leave-phase'
 
 /** A leave deadline this close turns amber (design review: amber only when it needs attention soon). */
 const SOON_DAYS = 3
@@ -44,9 +45,10 @@ export function Home() {
   const all = [...(shifts.data ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const next = all.find(s => s.date >= today)
   const thisMonth = all.filter(s => s.date.startsWith(month))
-  const openForLeave = (periods.data ?? [])
-    .filter(p => p.status === 'Open' && p.leaveDeadline && p.leaveDeadline >= today)
-    .sort((a, b) => a.leaveDeadline!.localeCompare(b.leaveDeadline!))[0]
+  // The period whose leave entry is coming, open or closed: it stays on Home until its rota goes to review.
+  const leavePeriod = (periods.data ?? [])
+    .filter(p => p.status === 'Open' || p.status === 'Locked')
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
   // A rota in review: my provisional dates in it, so they can be checked (and swapped) before it is published.
   const review = (periods.data ?? []).filter(p => p.status === 'Review').sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
   const reviewMine = all.filter(s => s.periodId === review?.id && s.date >= today)
@@ -167,7 +169,7 @@ export function Home() {
             </Pressable>
           ) : null}
 
-          {openForLeave ? <LeaveOpen period={openForLeave} /> : null}
+          {leavePeriod ? <LeaveCard period={leavePeriod} /> : null}
 
           {thisMonth.length > 0 ? (
             <View style={{ gap: space.sm }}>
@@ -270,51 +272,84 @@ function CalendarArt({ t, date }: { t: Theme; date: string }) {
   )
 }
 
-function LeaveOpen({ period }: { period: Period }) {
+/** Leave entry for the coming period, in one of three colours: yellow opening soon, green open, red closed. */
+function LeaveCard({ period }: { period: Period }) {
   const t = useTheme()
   const router = useRouter()
-  const deadline = parseISO(period.leaveDeadline!)
-  const left = daysUntil(period.leaveDeadline!)
-  const soon = left <= SOON_DAYS
-  const stacked = useWindowDimensions().fontScale > 1.2   // large text: the button goes full width under the deadline
+  const now = new Date()
+  const phase = leavePhase(period, now, todayIso())
+  const stacked = useWindowDimensions().fontScale > 1.2   // large text: the button goes full width under the line
+  const deadline = period.leaveDeadline ? parseISO(period.leaveDeadline) : null
+  const opensAt = period.opensAt ? new Date(period.opensAt) : null
+  const left = period.leaveDeadline ? daysUntil(period.leaveDeadline) : null
+  const toOpen = opensAt ? differenceInCalendarDays(opensAt, now) : null
+
+  const tone = {
+    soon: { bg: t.warnBg, fg: t.warnText, label: 'Leave entry opens soon', icon: { ios: 'clock', md: 'schedule' } },
+    open: { bg: t.okBg, fg: t.okText, label: 'Leave entry is open', icon: { ios: 'calendar.badge.plus', md: 'edit_calendar' } },
+    closed: { bg: t.leaveBg, fg: t.leaveText, label: 'Leave entry is closed', icon: { ios: 'lock', md: 'lock' } },
+  }[phase] as { bg: string; fg: string; label: string; icon: IconName }
+  // Open, in the last days before the deadline: the counter turns red as a nudge.
+  const urgent = phase === 'open' && left !== null && left <= SOON_DAYS
+
+  // The counter: days until it opens, days left, or a lock once closed.
+  const count = phase === 'soon' ? toOpen : phase === 'open' ? left : null
+  const unit = phase === 'soon' ? (count === 1 ? 'day to go' : 'days to go') : count === 1 ? 'day left' : 'days left'
+
   // How much of the entry window has passed, when the opening time is known.
-  const opened = period.opensAt ? new Date(period.opensAt) : null
-  const total = opened ? differenceInCalendarDays(deadline, opened) : 0
-  const used = total > 0 ? Math.min(1, Math.max(0.04, 1 - left / total)) : null
-  const accent = soon ? t.warnText : t.brand
+  const total = opensAt && deadline ? differenceInCalendarDays(deadline, opensAt) : 0
+  const used = phase === 'open' && total > 0 && left !== null ? Math.min(1, Math.max(0.04, 1 - left / total)) : null
+
+  const line = phase === 'soon'
+    ? <>Opens <Text style={{ fontWeight: '600', color: t.ink }}>{opensAt ? format(opensAt, 'EEE, d MMM, HH:mm') : 'soon'}</Text></>
+    : phase === 'open'
+      ? deadline ? <>Closes <Text style={{ fontWeight: '600', color: t.ink }}>{format(deadline, 'EEE, d MMM')}</Text></> : 'No closing date set'
+      : 'The rota is being prepared.'
+  const button = phase === 'soon' ? null : phase === 'open' ? 'Enter leave' : 'View my leave'
+
   return (
-    <View style={[styles.leave, soon ? { backgroundColor: t.warnBg } : { backgroundColor: t.card, borderColor: t.line, borderWidth: StyleSheet.hairlineWidth }]}>
+    <View style={[styles.leave, { backgroundColor: tone.bg }]}>
       <View style={styles.leaveHead}>
-        <View style={[styles.leaveIcon, { backgroundColor: soon ? t.card : t.brandSoft }]}>
-          <Icon name={{ ios: 'calendar.badge.plus', md: 'edit_calendar' }} color={accent} size={20} />
+        <View style={[styles.leaveIcon, { backgroundColor: t.card }]}>
+          <Icon name={tone.icon} color={tone.fg} size={20} />
         </View>
         <View style={{ flex: 1, gap: 1 }}>
-          <Text style={[ui.meta, { color: soon ? t.warnText : t.text2 }]}>Leave entry is open</Text>
+          <Text style={[ui.meta, { color: tone.fg, fontWeight: '600' }]}>{tone.label}</Text>
           <Text style={[styles.leaveTitle, { color: t.ink }]}>{period.name}</Text>
         </View>
-        <View style={[styles.leftPill, { backgroundColor: soon ? t.card : t.brandSoft }]}>
-          <Text style={[styles.leftNum, { color: accent }]}>{left === 0 ? 'Today' : left}</Text>
-          {left === 0 ? null : <Text style={[styles.leftUnit, { color: accent }]}>{left === 1 ? 'day left' : 'days left'}</Text>}
+        <View style={[styles.leftPill, { backgroundColor: t.card }]}>
+          {count === null ? (
+            <Icon name={{ ios: 'lock.fill', md: 'lock' }} color={tone.fg} size={20} />
+          ) : (
+            <>
+              <Text style={[styles.leftNum, { color: urgent ? t.error : tone.fg }]}>{count <= 0 ? 'Today' : count}</Text>
+              {count <= 0 ? null : <Text style={[styles.leftUnit, { color: urgent ? t.error : tone.fg }]}>{unit}</Text>}
+            </>
+          )}
         </View>
       </View>
 
       {used !== null ? (
-        <View style={[styles.track, { backgroundColor: soon ? t.card : t.surface }]} accessibilityElementsHidden importantForAccessibility="no">
-          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: accent }]} />
+        <View style={[styles.track, { backgroundColor: t.card }]} accessibilityElementsHidden importantForAccessibility="no">
+          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: urgent ? t.error : tone.fg }]} />
         </View>
       ) : null}
 
       <View style={stacked ? { gap: space.sm } : styles.leaveLine}>
-        <Text style={[ui.meta, { flex: stacked ? 0 : 1, color: soon ? t.warnText : t.text2 }]}>
-          Closes <Text style={{ fontWeight: '600', color: t.ink }}>{format(deadline, 'EEE, d MMM')}</Text>
-        </Text>
-        <Pressable
-          onPress={() => router.navigate('/(tabs)/(leave)')}
-          accessibilityRole="button"
-          accessibilityLabel="Enter leave"
-          style={({ pressed }) => [styles.leaveButton, stacked && { alignSelf: 'stretch' }, { backgroundColor: t.brand, opacity: pressed ? 0.8 : 1 }]}>
-          <Text style={[ui.meta, { color: t.onBrand, fontWeight: '600' }]}>Enter leave</Text>
-        </Pressable>
+        <Text style={[ui.meta, { flex: stacked ? 0 : 1, color: t.text2 }]}>{line}</Text>
+        {button ? (
+          <Pressable
+            onPress={() => router.navigate({ pathname: '/(tabs)/(leave)', params: { period: period.id } })}
+            accessibilityRole="button"
+            accessibilityLabel={button}
+            style={({ pressed }) => [
+              styles.leaveButton, stacked && { alignSelf: 'stretch' },
+              phase === 'open' ? { backgroundColor: tone.fg } : { backgroundColor: t.card, borderWidth: 1, borderColor: tone.fg },
+              { opacity: pressed ? 0.8 : 1 },
+            ]}>
+            <Text style={[ui.meta, { color: phase === 'open' ? t.card : tone.fg, fontWeight: '600' }]}>{button}</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   )
