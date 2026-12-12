@@ -59,8 +59,10 @@ export function Home() {
     : todayDay?.personName ?? (todayDay ? 'No one assigned' : todayPeriod && !hasRota ? "Today's rota isn't published yet" : 'No rota covers today')
 
   return (
+    <View style={{ flex: 1, backgroundColor: t.appBg }}>
+    <Skyline t={t} />
     <ScrollView
-      style={{ backgroundColor: t.appBg }}
+      style={{ backgroundColor: 'transparent' }}
       contentContainerStyle={[styles.page, { paddingTop: insets.top + space.md }]}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.brand} progressViewOffset={insets.top} />}>
       <View style={styles.header}>
@@ -152,6 +154,38 @@ export function Home() {
       )}
       {shifts.data ? <Freshness updatedAt={shifts.dataUpdatedAt} error={shifts.error ?? me.error} onRetry={refresh} /> : null}
     </ScrollView>
+    </View>
+  )
+}
+
+// Building widths (flex) and heights (dp), left to right; the hospital is the tall one with the cross.
+const BUILDINGS: [number, number][] = [[8, 52], [6, 78], [10, 60], [7, 96], [16, 118], [9, 70], [6, 88], [11, 56], [8, 82], [7, 46], [12, 74]]
+const HOSPITAL = 4
+
+/**
+ * A faint night skyline pinned to the bottom of Home, behind the cards, so the empty space feels intentional.
+ * Drawn in the divider colour; decorative only.
+ */
+function Skyline({ t }: { t: Theme }) {
+  return (
+    <View pointerEvents="none" style={styles.skyline} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[styles.skyMoon, { boxShadow: `-6px 4px 0px 0px ${t.line}` }]} />
+      {[[40, 18, 3], [62, 42, 2], [28, 58, 2], [78, 30, 2]].map(([right, top, size], i) => (
+        <View key={i} style={{ position: 'absolute', right: `${right}%`, top, width: size, height: size, borderRadius: size, backgroundColor: t.line }} />
+      ))}
+      <View style={styles.buildings}>
+        {BUILDINGS.map(([flex, height], i) => (
+          <View key={i} style={{ flex, height, backgroundColor: t.line, borderTopLeftRadius: 3, borderTopRightRadius: 3, alignItems: 'center' }}>
+            {i === HOSPITAL ? (
+              <View style={styles.cross}>
+                <View style={[styles.crossBar, { width: 18, height: 6, backgroundColor: t.appBg }]} />
+                <View style={[styles.crossBar, { width: 6, height: 18, backgroundColor: t.appBg }]} />
+              </View>
+            ) : null}
+          </View>
+        ))}
+      </View>
+    </View>
   )
 }
 
@@ -256,6 +290,11 @@ const CAL_BOTTOM = 4
 const TAB_W = 6
 
 const styles = StyleSheet.create({
+  skyline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 180, opacity: 0.6 },
+  skyMoon: { position: 'absolute', right: '14%', top: 10, width: 22, height: 22, borderRadius: 11 },
+  buildings: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
+  cross: { marginTop: 14, width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },
+  crossBar: { position: 'absolute', borderRadius: 1.5 },
   page: { paddingHorizontal: space.page, paddingBottom: space.xl, gap: space.lg },
   header: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   hero: { flexDirection: 'row', alignItems: 'center', gap: space.md, borderRadius: radius.card, padding: space.page, overflow: 'hidden' },
