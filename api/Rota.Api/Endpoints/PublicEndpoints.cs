@@ -66,7 +66,7 @@ public static class PublicEndpoints
             if (status is { } s) q = q.Where(p => p.Status == s);
             var periods = await q.OrderBy(p => p.StartDate).ToListAsync(ct);
             return periods.Select(p => p.ToDto(clock.Today));
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         // Holidays in effect: each period's own list, and the master list for dates outside every period.
         api.MapGet("/holidays", async (DateOnly? from, DateOnly? to, RotaDbContext db, CancellationToken ct) =>
@@ -78,7 +78,7 @@ public static class PublicEndpoints
                 .Where(h => h.Date >= f && h.Date <= t && !db.Periods.Any(p => p.StartDate <= h.Date && h.Date <= p.EndDate))
                 .Select(h => new HolidayDto(h.Date, h.Name)).ToListAsync(ct);
             return applied.Concat(master).OrderBy(h => h.Date).ToList();
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         api.MapGet("/people/{id:guid}/entries", async (Guid id, Guid periodId, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
@@ -87,7 +87,7 @@ public static class PublicEndpoints
             if (period is null || !await db.People.AnyAsync(p => p.Id == id, ct)) return Results.NotFound();
 
             return Results.Ok(await LoadEntriesAsync(db, id, period, ct));
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         api.MapGet("/periods/{id:guid}/leave-rules", async (Guid id, Guid personId, RotaDbContext db, LeaveLimits limits,
             HttpContext http, CancellationToken ct) =>
@@ -106,7 +106,7 @@ public static class PublicEndpoints
                 rules.ConfirmedDays(personId), rules.PeriodDays, rules.PointsDeducted(personId), rules.WeekdaysDeducted(personId),
                 rules.Reward(personId).Points, rules.RewardFrom, rules.Reward(personId).Points > 0 ? rules.Reward(personId).Describe() : null,
                 rules.DayCaps()));
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         api.MapPut("/people/{id:guid}/entries", async (Guid id, Guid periodId, EntriesDto body, RotaDbContext db,
             LocalClock clock, LeaveLimits limits, HttpContext http, CancellationToken ct) =>
@@ -181,6 +181,16 @@ public static class PublicEndpoints
 
             // Read after the lock so we see what the previous save just committed.
             var before = await LoadEntriesAsync(db, id, period, ct);
+            if (body.Revision is not null && body.Revision != before.Revision)
+            {
+                // Another device saved since this one loaded. A retry of a save whose response was lost already matches: fine.
+                bool same = before.Leave.Select(l => (l.Date, Note: Clean(l.Note))).Order().SequenceEqual(
+                                body.Leave.Where(l => !l.Confirmed).GroupBy(l => l.Date).Select(g => (g.Key, Note: Clean(g.Last().Note))).Order()) &&
+                            before.Preferred.Order().SequenceEqual(body.Preferred.Distinct().Order());
+                if (same) return Results.Ok(before);
+                return Results.Problem("Your leave changed on another device.", statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = "stale", ["entries"] = before });
+            }
             var rules = await LeaveRules.LoadAsync(db, limits, period, ct);
 
             // Confirmed leave is the admin's (Confirmed leave page): it stays as it is, whatever the body says about those days.
@@ -191,7 +201,11 @@ public static class PublicEndpoints
 
             var limitErrors = byAdmin ? [] : rules.Validate(id, before.Leave.Select(l => l.Date).ToList(), ownLeave.Select(l => l.Date).Distinct().ToList());
             if (limitErrors.Count > 0)
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["leave"] = [.. limitErrors] });
+            {
+                var full = rules.FullDays(id, before.Leave.Select(l => l.Date).ToList(), ownLeave.Select(l => l.Date).Distinct().ToList());
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["leave"] = [.. limitErrors] },
+                    extensions: full.Count == 0 ? null : new Dictionary<string, object?> { ["code"] = "day-full", ["dates"] = full });
+            }
 
             await db.LeaveDays.Where(l => l.PersonId == id && l.ApprovalId == null && l.Date >= period.StartDate && l.Date <= period.EndDate)
                 .ExecuteDeleteAsync(ct);
@@ -278,7 +292,7 @@ public static class PublicEndpoints
             var holidays = await Mapping.HolidaysAsync(db, period.Id, ct);
             return Results.Ok(new PublishedRotaDto(period.ToDto(clock.Today), run.Id, Mapping.ToDays(run.Assignments, names, holidays),
                 !run.IsPublished));
-        });
+        }).AddEndpointFilter<ETagFilter>();
     }
 
     private static bool CanAccess(HttpContext http, Guid personId) => http.User.IsAdmin() || http.User.PersonId() == personId;
@@ -298,6 +312,14 @@ public static class PublicEndpoints
             .OrderBy(a => a.StartDate)
             .Select(a => new ConfirmedLeaveDto(a.Id, a.StartDate, a.EndDate, a.Reason, a.Reference)).ToListAsync(ct);
         bool excluded = await db.PeriodExclusions.AnyAsync(x => x.PeriodId == period.Id && x.PersonId == personId, ct);
-        return new EntriesDto(leave, preferred, confirmed, excluded);
+        return new EntriesDto(leave, preferred, confirmed, excluded, Revision(leave, preferred));
+    }
+
+    /// <summary>Stable hash of the saved leave (date and note) and preferred dates, so a save can tell if another device changed them.</summary>
+    private static string Revision(IEnumerable<LeaveEntryDto> leave, IEnumerable<DateOnly> preferred)
+    {
+        string text = string.Join('|', leave.OrderBy(l => l.Date).Select(l => $"{l.Date:O}={l.Note}")) + "#" +
+                      string.Join('|', preferred.Order().Select(d => d.ToString("O")));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
     }
 }
