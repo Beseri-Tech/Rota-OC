@@ -10,6 +10,7 @@ import { Empty, ErrorState, Freshness, Icon, styles as ui } from '@/components/u
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { initials } from '@/utils/names'
+import { usePullRefresh } from '@/utils/pull-refresh'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
@@ -43,7 +44,7 @@ export function Rota() {
   const rota = useRota(period?.id)
   const mineId = me.data?.personId
   const shifts = useShifts(mineId)
-  const refresh = () => { void periods.refetch(); void rota.refetch(); void shifts.refetch() }
+  const { refreshing, onRefresh: refresh } = usePullRefresh(() => Promise.all([periods.refetch(), rota.refetch(), shifts.refetch()]))
 
   // A rota in review that isn't the one on screen: say so, with my provisional dates in it.
   const review = published.find(p => p.status === 'Review' && p.id !== period?.id)
@@ -78,7 +79,7 @@ export function Rota() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.page}
-      refreshControl={<RefreshControl refreshing={periods.isRefetching || rota.isRefetching} onRefresh={refresh} tintColor={t.brand} />}>
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.brand} />}>
       {period ? <PeriodPicker
           periods={published} current={period} onPick={setChosen} label="Rota period"
           status={p => (p.status === 'Review' ? { label: 'In review', tone: 'review' }

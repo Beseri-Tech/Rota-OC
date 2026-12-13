@@ -9,6 +9,7 @@ import { Button, Empty, ErrorState, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 
 import { groupRequests, rangeWords } from './logic'
+import { usePullRefresh } from '@/utils/pull-refresh'
 
 function chip(t: Theme, s: LeaveRequestStatus) {
   switch (s) {
@@ -24,6 +25,7 @@ export function LeaveRequests() {
   const t = useTheme()
   const router = useRouter()
   const list = useMyLeaveRequests()
+  const pull = usePullRefresh(() => list.refetch())
   const [withdraw, setWithdraw] = useState<LeaveRequestRange | null>(null)
 
   if (!list.data && list.error) return <ErrorState message={list.error.message} onRetry={() => void list.refetch()} />
@@ -37,7 +39,7 @@ export function LeaveRequests() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.page}
-        refreshControl={<RefreshControl refreshing={list.isRefetching} onRefresh={() => void list.refetch()} tintColor={t.brand} />}>
+        refreshControl={<RefreshControl {...pull} tintColor={t.brand} />}>
         {groups.length === 0 ? (
           <>
             <Empty title="No leave requests yet" hint="Ask for a trip, CR days or relief duty. The admin approves or rejects each one." />
