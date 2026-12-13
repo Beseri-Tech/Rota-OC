@@ -58,13 +58,13 @@ export function useSaveEntries(personId: string | null | undefined, periodId: st
   return useMutation({
     mutationFn: (body: Entries) => put<Entries>(`/api/people/${personId}/entries?periodId=${periodId}`, body),
     onSuccess: data => qc.setQueryData(['entries', personId, periodId], data),
-    onSettled: () => qc.invalidateQueries({ queryKey: ['leaveRules', periodId] }),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['leaveRules', periodId] }) },
   })
 }
 
 export function useReadNotifications() {
   const qc = useQueryClient()
-  const done = { onSettled: () => qc.invalidateQueries({ queryKey: ['notifications'] }) }
+  const done = { onSettled: () => { void qc.invalidateQueries({ queryKey: ['notifications'] }) } }
   return {
     readOne: useMutation({ mutationFn: (id: number) => post<void>(`/api/notifications/${id}/read`), ...done }),
     readAll: useMutation({ mutationFn: () => post<void>('/api/notifications/read-all'), ...done }),

@@ -422,7 +422,7 @@ export function HelpPage() {
       body: (
         <Items>
           <List.Item>The <b>bell</b> shows rota, swap and leave updates, including when a rota period will open and when it has.</List.Item>
-          <List.Item>You get an email for swap requests, confirmed leave, when the final rota is published and when an admin changes your date on a published rota.</List.Item>
+          <List.Item>You get an email when leave entry is scheduled, opens tomorrow or opens, when the draft rota is ready and when the final rota is published, for swap requests, for confirmed leave and leave request decisions, and when an admin changes your date on a published rota.</List.Item>
           <List.Item>Report a problem or share an idea with <b>Send feedback</b>: the speech-bubble icon in the header, or <b>Send feedback</b> in the side menu on a phone. You can choose whether your hospital's admins or the app team read it.</List.Item>
         </Items>
       ),

@@ -193,7 +193,7 @@ public class EmailTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Contains("text/plain", eml);
         Assert.Contains("text/html", eml);
         Assert.Contains("""<img src="https://rota.test/email-logo.png" """, eml);
-        Assert.Contains(">Choose a new password</a>", eml);
+        Assert.Contains(">Set new password</a>", eml);
         Directory.Delete(mail, recursive: true);
     }
 

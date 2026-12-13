@@ -50,7 +50,7 @@ export function useSaveCase(editingId?: string) {
     },
     onSuccess: hapticSuccess,
     onError: hapticError,
-    onSettled: () => qc.invalidateQueries({ queryKey: ['cases'] }),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['cases'] }) },
   })
 }
 
@@ -60,6 +60,6 @@ export function useDeleteCase() {
     mutationFn: (id: string) => del<void>(`/api/cases/${id}`),
     onSuccess: hapticSuccess,
     onError: hapticError,
-    onSettled: () => qc.invalidateQueries({ queryKey: ['cases'] }),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: ['cases'] }) },
   })
 }

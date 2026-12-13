@@ -63,7 +63,7 @@ public static class LeaveRequestEndpoints
             try
             {
                 db.LeaveRequests.Add(request);
-                await notify.ToAdminsAsync(Notifier.ConfirmedLeave, $"Leave request from {person.Name}",
+                await notify.ToAdminsAsync(Notifier.ConfirmedLeave, $"Leave request: {person.Name}",
                     string.Join("; ", request.Ranges.OrderBy(r => r.StartDate).Select(r => $"{AdminLeaveApprovalEndpoints.Range(r.StartDate, r.EndDate)} ({KindName(r.Kind)})")),
                     "/admin/leave", ct);
                 Mapping.Log(db, http, "leave-request.create", personId, new { officer = person.Name, ranges = request.Ranges.Count }, request.Id, null, null);
@@ -158,8 +158,8 @@ public static class LeaveRequestEndpoints
             range.DecidedAt = DateTimeOffset.UtcNow;
             range.DecidedByAccountId = http.User.AccountId();
             string when = AdminLeaveApprovalEndpoints.Range(range.StartDate, range.EndDate);
-            await notify.ToPeopleAsync([person.Id], Notifier.ConfirmedLeave, $"Leave request approved: {when}",
-                "You won't be put on call on these days." + (range.DecisionNote is null ? "" : $"\nNote from the admin: {range.DecisionNote}"),
+            await notify.ToPeopleAsync([person.Id], Notifier.ConfirmedLeave, $"Leave approved: {when}",
+                "You won't be on call on these days." + (range.DecisionNote is null ? "" : $"\nNote from the admin: {range.DecisionNote}"),
                 "/leave-requests", email: true, ct);
             Mapping.Log(db, http, "leave-request.approve", person.Id, new { officer = person.Name }, range.Id, null,
                 AdminLeaveApprovalEndpoints.AuditOf(approval));
@@ -190,8 +190,8 @@ public static class LeaveRequestEndpoints
             range.DecidedAt = DateTimeOffset.UtcNow;
             range.DecidedByAccountId = http.User.AccountId();
             await notify.ToPeopleAsync([request.PersonId], Notifier.ConfirmedLeave,
-                $"Leave request rejected: {AdminLeaveApprovalEndpoints.Range(range.StartDate, range.EndDate)}",
-                $"Reason: {note}\nYou can mark your own leave as usual, or send a new request.", "/leave-requests", email: true, ct);
+                $"Leave not approved: {AdminLeaveApprovalEndpoints.Range(range.StartDate, range.EndDate)}",
+                $"Reason: {note}\nYou can mark these days as your own leave, or send a new request.", "/leave-requests", email: true, ct);
             Mapping.Log(db, http, "leave-request.reject", request.PersonId, new { note }, range.Id, null, null);
             await db.SaveChangesAsync(ct);
             return Results.Ok(new DecideLeaveRequestResult((await ToDtosAsync(db, [range], ct)).Single(), []));

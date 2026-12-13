@@ -20,24 +20,25 @@ public sealed class Notifier
 
     public Notifier(RotaDbContext db, Mailer mailer, IHttpContextAccessor http) => (_db, _mailer, _http) = (db, mailer, http);
 
-    /// <summary>People who can't sign in (no email, never invited, disabled) are skipped.</summary>
+    /// <summary>People who can't sign in (no email, never invited, disabled) are skipped. emailBody, when given, replaces the
+    /// short body (written for a push) in the email.</summary>
     public async Task ToPeopleAsync(IEnumerable<Guid> personIds, string kind, string title, string? body, string? link, bool email,
-        CancellationToken ct)
+        CancellationToken ct, string? emailBody = null)
     {
         var ids = personIds.Distinct().ToList();
         if (ids.Count == 0) return;
         var accounts = await CanSignIn(_db.People).Where(a => ids.Contains(a.Id)).ToListAsync(ct);
-        Add(accounts, kind, title, body, link, email);
+        Add(accounts, kind, title, body, link, email, emailBody);
     }
 
     public async Task ToOnCallOfficersAsync(string kind, string title, string? body, string? link, bool email, CancellationToken ct,
-        IReadOnlyCollection<Guid>? except = null, Guid? facilityId = null)
+        IReadOnlyCollection<Guid>? except = null, Guid? facilityId = null, string? emailBody = null)
     {
         // facilityId is for background work, which has no signed-in hospital to scope the query by.
         var accounts = await CanSignIn(_db.Officers).Where(a => a.Status == OfficerStatus.OnCall && (facilityId == null || a.FacilityId == facilityId))
             .ToListAsync(ct);
         if (except is { Count: > 0 }) accounts = accounts.Where(a => !except.Contains(a.Id)).ToList();
-        Add(accounts, kind, title, body, link, email);
+        Add(accounts, kind, title, body, link, email, emailBody);
     }
 
     public async Task ToAdminsAsync(string kind, string title, string? body, string? link, CancellationToken ct)
@@ -56,7 +57,7 @@ public sealed class Notifier
     private static IQueryable<Person> CanSignIn(IQueryable<Person> q) =>
         q.Where(a => a.Enabled && a.Email != null && a.PasswordHash != null && a.Status != OfficerStatus.Left);
 
-    private void Add(List<Person> accounts, string kind, string title, string? body, string? link, bool email)
+    private void Add(List<Person> accounts, string kind, string title, string? body, string? link, bool email, string? emailBody = null)
     {
         foreach (var a in accounts)
         {
@@ -66,7 +67,7 @@ public sealed class Notifier
                 _mailer.Enqueue(_db, a.Email!, new EmailContent(
                     Subject: title,
                     Heading: title,
-                    Paragraphs: (body ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                    Paragraphs: (emailBody ?? body ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
                     ButtonText: baseUrl.Length > 0 ? "Open On-Call Rota" : null,
                     ButtonUrl: baseUrl.Length > 0 ? $"{baseUrl}{link ?? "/home"}" : null), _http.HttpContext);
         }

@@ -17,7 +17,7 @@ export type SwapAction = 'accept' | 'decline' | 'cancel'
 
 export const useSwaps = (enabled = true) => useQuery({ queryKey: ['swaps'], queryFn: () => get<Swap[]>('/api/swaps'), enabled })
 
-/** Swaps change shifts and send notices: refresh all of them (what the web does). */
+/** Swaps change shifts and send notices: refresh all of them (what the web does). Not awaited: the button frees as soon as the server answers, the lists catch up behind it. */
 function useRefreshAfterSwap() {
   const qc = useQueryClient()
   return () => Promise.all(['swaps', 'shifts', 'rota', 'notifications'].map(k => qc.invalidateQueries({ queryKey: [k] })))
@@ -29,7 +29,7 @@ export function useSwapAction() {
     mutationFn: ({ id, action }: { id: string; action: SwapAction }) => post<void>(`/api/swaps/${id}/${action}`),
     onSuccess: hapticSuccess,
     onError: hapticError,
-    onSettled: refresh,   // also on error: the request may have been closed meanwhile
+    onSettled: () => { void refresh() },   // also on error: the request may have been closed meanwhile
   })
 }
 
@@ -39,6 +39,6 @@ export function useRequestSwap() {
     mutationFn: (b: { runId: string; fromDate: IsoDate; toDate: IsoDate; note: string | null }) => post<Swap>('/api/swaps', b),
     onSuccess: hapticSuccess,
     onError: hapticError,
-    onSettled: refresh,
+    onSettled: () => { void refresh() },
   })
 }
