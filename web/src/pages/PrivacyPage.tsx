@@ -81,7 +81,7 @@ export function PrivacyPage() {
           <P>Questions, or a request to see or correct your data:</P>
           <Items>
             <List.Item>{AGENCY.name}</List.Item>
-            <List.Item>{AGENCY.address}</List.Item>
+            {AGENCY.address ? <List.Item>{AGENCY.address}</List.Item> : null}
             <List.Item>Email: {AGENCY.email}</List.Item>
             <List.Item>Phone: {AGENCY.phone}</List.Item>
           </Items>
