@@ -124,7 +124,7 @@ The category and SDG go on the GAMMA upload form.
   - **versioning such as `/api/v1/*`, with backward compatibility**;
   - **API documentation** (endpoints, request formats, responses, data dictionary; template in Appendix 8).
 - **Third-party libraries (Table 16):** check compatibility, popularity and support, documentation, **licence**, size, maintenance, known vulnerabilities and long-term sustainability.
-- **Cloud services and MBaaS** (5.2.7): push, auth and storage services must follow **PKPA Bil. 1/2021 (Dasar Perkhidmatan Pengkomputeran Awan Sektor Awam)** and the cloud security guideline **SPA Bil. 2/2021**. This covers Expo (EAS, push), Firebase (FCM) and Cloudflare (Pages, R2).
+- **Cloud services and MBaaS** (5.2.7): push, auth and storage services must follow **PKPA Bil. 1/2021 (Dasar Perkhidmatan Pengkomputeran Awan Sektor Awam)**, summarised in section 8, and the cloud security guideline **SPA Bil. 2/2021**. This covers Expo (EAS, push), Firebase (FCM) and Cloudflare (Pages, R2).
 - **Errors and logging (5.3.3):**
   - friendly error messages that never expose sensitive data;
   - minimal logging in release builds;
@@ -178,7 +178,11 @@ The category and SDG go on the GAMMA upload form.
    - the signing keystore.
 
    This is the largest non-code item.
-3. **Cloud services.** Expo push, EAS, Firebase and Cloudflare need checking against the public-sector cloud policy (PKPA 1/2021, SPA 2/2021). If they're not allowed, push could be sent directly through FCM and APNs from the API, and the plan's open question about Expo push comes back.
+3. **Cloud services.** PKPA 1/2021 (section 8) requires cloud use to be approved by JTISA and bought through the government's Cloud Framework Agreement, or hosted on MyGovCloud@PDSA. Today's hosting (our own server, Cloudflare, Expo, Firebase) is outside both routes, so the agency has to either:
+   - apply to JTISA for the services it keeps; or
+   - move the API and database to MyGovCloud@PDSA virtual machines. The Docker stack fits its IaaS packages.
+
+   Expo push and Firebase aren't covered by the circular at all. Ask whether they're acceptable; if not, send push directly through FCM and APNs from the API.
 
 **Gaps in the app**
 
@@ -207,14 +211,79 @@ The category and SDG go on the GAMMA upload form.
 4. The agency submits through the GAMMA admin portal, with the Appendix 7 checklist, store forms, icon, screenshots and banner.
 5. After launch: monitoring, the impact study at six months, and yearly library and SDK updates.
 
-## 8. Related government documents
+## 8. Cloud policy: PKPA Bil. 1/2021
+
+**Pekeliling Kemajuan Pentadbiran Awam Bil. 1/2021, Dasar Perkhidmatan Pengkomputeran Awan Sektor Awam.** Issued by the Chief Secretary on 10 June 2021 (ref. MAMPU.600-1/17/1), in force from that date and still listed as in force. Source: <https://dasar.jdn.gov.my> (a scanned PDF of 62 pages). It has the circular itself (5 pages) and two appendices:
+- **Lampiran A:** the public-sector cloud services guideline, with approval governance in A1 and A2.
+- **Lampiran B:** the MyGovCloud@PDSA guideline, with application forms B1 to B3.
+
+**The circular (para 7–16)**
+- **Cloud for everything:** agencies **must use cloud technology for all ICT projects** (7a). They plan their procurement and budget around it (8), and consider cloud when upgrading an existing system (9).
+- **Government cloud first:** agencies must **give priority to MyGovCloud@PDSA, especially for critical government applications** (7b). MyGovCloud@PDSA is MAMPU's (now JDN's) cloud in the Public Sector Data Centre.
+- **Approval:** every cloud subscription needs approval and goes through the **Cloud Framework Agreement (CFA)**, the government's central panel contract with providers (11). Existing subscriptions with any provider must also comply (10).
+- **Exceptions:** allowed where law, security, system architecture or high-performance processing prevents cloud use (12). The appendices don't say how to request one.
+- **Who it applies to:** federal agencies, and by adoption state services, statutory bodies and local authorities (15).
+
+**Approval and procurement (Lampiran A para 2.2.1, A1, A2)**
+- **Approval:** the agency applies to **JTISA** (Jawatankuasa Teknikal ICT Sektor Awam) for **any** cloud subscription, **whatever its value**. MAMPU checks the application and is JTISA's secretariat.
+- **Preparing the application:** the agency prepares:
+  - a market study;
+  - data classification;
+  - a risk assessment (aligned with RAKKSSA);
+  - a migration plan;
+  - a backup plan.
+
+  The cloud plan also goes in the agency's ICT plan.
+- **Buying:** an approved agency buys from a CFA provider **through its appointed local reseller (MSP)**, under the ICT procurement circular, with its own contract that uses the CFA as its base.
+- **What the contract's SLA covers:** quality, availability (for example 99.5–99.99%), security, **data ownership**, payment and termination.
+- **Afterwards:** the agency appoints a cloud administrator (PPA) who reports usage regularly.
+
+**Data**
+- **Classification:** the agency must classify its data and pick the cloud model to match. The rules are in CGSO's cloud information-security guideline, which isn't part of this circular and is probably SPA 2/2021 (not read, section 9).
+- **The agency:** keeps full control of and responsibility for its data.
+- **MyGovCloud@PDSA isn't for:** RAHSIA and RAHSIA BESAR data, or systems whose law forbids data leaving the agency's premises. It doesn't say where those go instead.
+- **Location:** no rule that data must stay in Malaysia. Providers can be domestic or foreign; the MSP must be a local company.
+- **Leaving a provider:** an exit plan is required:
+  - move or back up the data;
+  - give notice;
+  - delete the agency's data **at every provider location**, primary, backup and copies;
+  - **the provider gives proof** that the data was sanitised.
+
+**Provider requirements (Lampiran A para 2.2.2(d))**
+- **Security:** an **ISO/IEC 27001** certificate from a body accredited or recognised by Jabatan Standard Malaysia, with its scope covering **ISO/IEC 27017** (cloud security) and **ISO/IEC 27018** (personal data in public clouds).
+- **Business continuity:** **ISO 22301** certification, or a justification of an equal or better mechanism that MAMPU accepts.
+- **Agency duties:** backups tested by restoring them, monitoring of availability, performance and security, and incident handling under the agency's own ICT security policy.
+
+**MyGovCloud@PDSA (Lampiran B)**
+- **What it is:** a government private cloud, run by MAMPU/JDN in a restricted government data centre. It covers 99.5% availability, 24×7 monitoring and ISO 27001.
+- **Who can use it:** ministries, federal departments, state secretariats and their agencies, statutory bodies and local authorities, with the Director-General's approval.
+- **Services:**
+  - **IaaS virtual machines** in three packages: Standard (development and staging), Enterprise (production with backup), and Premium (with disaster recovery);
+  - PaaS;
+  - a few SaaS systems;
+  - SSL VPN and co-location.
+- **Applying:** a formal application through the head of department, using form B1. It gives users, data size, CPU, RAM, storage and bandwidth, network ports, a diagram, the OS and the expected savings. Then a meeting with MAMPU, an Operational Level Understanding, and an account on <https://mygovcloud.mampu.gov.my>.
+- **The agency's own duties:** penetration and performance tests, licences, patching, a DR plan with a yearly DR drill, and moving its own servers in.
+- **Not stated:** cost and who pays.
+
+**What it means for Rota-OC**
+- **Hosting:** run the API, database and backups on **MyGovCloud@PDSA** (the plain choice, and the circular's priority), or get **JTISA approval** and buy through the CFA.
+- **Today's services:** the self-run server, Cloudflare Pages and R2, Expo (EAS builds, push) and Firebase have no JTISA approval and aren't bought through the CFA. Each one kept needs approval, or a replacement:
+  - **website:** served from the same government VM as the API;
+  - **backups:** go to PDSA storage;
+  - **push:** sent directly to FCM and APNs.
+- **EAS builds and Expo push:** these are developer tools and a messaging relay, and the circular doesn't mention either. Ask JDN whether they count as a cloud subscription.
+- **Data classification:** the case log holds **patient data**. The agency has to classify it, with CGSO's guideline, before choosing where it lives.
+
+## 9. Related government documents
 
 - **SAKP MAMPU Bil. 1/2021:** GAMMA service guideline, with the upload and update procedure.
 - **KRISA:** documents for each development phase. <https://sqa.jdn.gov.my>
 - **PPrISA:** ICT project management.
 - **DevOps framework:** <https://www.osdec.gov.my/index.php/pengenalan-projek/rangka-kerja/>
 - **PKPA Bil. 2/2021:** public-sector data sharing policy.
-- **PKPA Bil. 1/2021** and **SPA Bil. 2/2021:** cloud policy and cloud security.
+- **PKPA Bil. 1/2021:** cloud policy, summarised in section 8.
+- **SPA Bil. 2/2021**, *Garis Panduan Pengurusan Keselamatan Maklumat Melalui Pengkomputeran Awan*: cloud information security, probably the CGSO guideline PKPA 1/2021 refers to for data classification. **Not read:** the link in GP-PAMASA returns 404, and it isn't on the NACSA or JDN lists (checked 13 Dec 2026). Get a copy from the agency or NACSA.
 - **Surat Pekeliling Am Bil. 4/2024:** ICT security assessment (NACSA).
 - **Surat Pekeliling Am Bil. 3/2024:** information security risk management.
 - **Panduan Perlindungan Data Peribadi Sektor Awam** and **PDPA 2010 (Akta 709).**
