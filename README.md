@@ -52,7 +52,7 @@ The app is at <http://localhost:8080> and the admin page at `/admin`. Database m
 | `ADMIN_PASSWORD_HASH` | first master's password hash | required |
 | `APP_BASE_URL` | public address, used in email links | the request's address |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | email for invites and password resets; without it invites show the temporary password to the admin | off |
-| `PUSH_ENABLED` | phone push, sent by the worker straight to Google and Apple; a new notice wakes it at once through PostgreSQL NOTIFY (`Push__FallbackSeconds` is the safety timer) | on |
+| `PUSH_ENABLED` | phone push, sent by the worker straight to Google and Apple; a new notice wakes it at once through PostgreSQL NOTIFY (`Push__FallbackSeconds` is the safety timer, `Push__MaxConcurrent` the sends in flight at once, default 100) | on |
 | `FCM_SERVICE_ACCOUNT_JSON` | Android push: the whole Firebase service-account JSON on one line (a secret). Empty = no Android push | none |
 | `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_KEY`, `APNS_SANDBOX` | iPhone push: Apple APNs key id, team id, app bundle id, the `.p8` text (a secret) and `true` for development builds. Empty until there is an Apple account | none |
 

@@ -21,7 +21,6 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
     public const string ApnsClientName = "apns";
 
     private const int BatchSize = 500;
-    private const int MaxConcurrent = 50;
     /// <summary>Flood cap: more than this many notices at once for one person is a flood on a lock screen; the rest stay in the Inbox only.</summary>
     private const int MaxPerPerson = 5;
 
@@ -37,6 +36,8 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
     private readonly Lazy<FcmAuth?> fcm = new(() => FcmAuth.TryCreate(config["Push:Fcm:ServiceAccountJson"], log));
     private readonly Lazy<ApnsAuth?> apns = new(() => ApnsAuth.TryCreate(config, log));
     private readonly HashSet<string> warned = [];
+    /// <summary>Sends in flight at once (Push:MaxConcurrent): about 5 x this many pushes a second.</summary>
+    private readonly int maxConcurrent = Math.Clamp(config.GetValue("Push:MaxConcurrent", 100), 1, 1000);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -101,7 +102,7 @@ public sealed class PushSender(IServiceScopeFactory scopes, IHttpClientFactory h
                 foreach (var d in devices[byAccount.Key]) sends.Add((d, n, count));
         }
 
-        using var gate = new SemaphoreSlim(MaxConcurrent);
+        using var gate = new SemaphoreSlim(maxConcurrent);
         var outcomes = await Task.WhenAll(sends.Select(async s =>
         {
             await gate.WaitAsync(ct);
