@@ -4,6 +4,7 @@ import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 're
 
 import { appVersion, signOut, WEB_URL } from '@/api/client'
 import { useMe } from '@/api/queries'
+import { useProfile } from '@/api/profile'
 import { Icon, type IconName, ListGroup, ListRow, Logo, styles as ui } from '@/components/ui'
 import { lockState, setLockEnabled } from '@/lock'
 import { openPushSettings, pushState } from '@/push'
@@ -25,6 +26,7 @@ export function More() {
   const { enabled } = lockState.useValue()
   const mode = appearance.useValue()
   const push = pushState.useValue().status
+  const profile = useProfile(!!me.data?.personId).data
   const name = me.data?.personName ?? me.data?.email ?? ''
 
   const confirmSignOut = () =>
@@ -102,6 +104,15 @@ export function More() {
         <ListRow icon={{ ios: 'arrow.left.arrow.right', md: 'swap_horiz' }} label="Swaps" onPress={() => router.push('/(tabs)/(more)/swaps')} />
         <ListRow icon={{ ios: 'doc.text', md: 'description' }} label="Leave requests" onPress={() => router.push('/(tabs)/(more)/leave-requests')} />
       </ListGroup>
+
+      {me.data?.personId ? (
+        <ListGroup title="Clinical">
+          <ListRow icon={{ ios: 'cross.case', md: 'medical_services' }} label="Case log" onPress={() => router.push('/(tabs)/(more)/cases')} />
+          <ListRow icon={{ ios: 'doc.plaintext', md: 'receipt_long' }} label="ETAP claim" onPress={() => router.push('/(tabs)/(more)/etap')} />
+          <ListRow icon={{ ios: 'person.text.rectangle', md: 'badge' }} label="ETAP profile" detail={profile ? (profile.verified ? 'Verified' : 'Not verified') : undefined}
+            onPress={() => router.push('/(tabs)/(more)/etap-profile')} />
+        </ListGroup>
+      ) : null}
 
       <ListGroup title="Support">
         <ListRow icon={{ ios: 'questionmark.circle', md: 'help' }} label="Help" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/help`)} />

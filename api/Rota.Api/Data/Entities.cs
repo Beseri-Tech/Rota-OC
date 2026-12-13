@@ -726,6 +726,9 @@ public sealed class Device
     public string AppVersion { get; set; } = "";
     public string? PushToken { get; set; }
 
+    /// <summary>SHA-256 hex of the secret the phone releases with fingerprint / Face ID (verifies the ETAP profile without the password).</summary>
+    public string? BiometricKeyHash { get; set; }
+
     /// <summary>SHA-256 of the current refresh secret; only the newest token works.</summary>
     public string RefreshTokenHash { get; set; } = "";
     public DateTimeOffset RefreshExpiresAt { get; set; }

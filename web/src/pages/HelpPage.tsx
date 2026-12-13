@@ -308,7 +308,7 @@ export function HelpPage() {
       body: (
         <>
           <Text size="sm">
-            Record every patient you see on call on <Anchor inherit component={Link} to="/cases">Cases</Anchor> (under <b>On call</b>), on the <b>New case</b> tab,
+            Record every patient you see on call on <Anchor inherit component={Link} to="/cases/new">New case</Anchor> (open <b>Case log</b> under <b>On call</b> and press <b>New case</b>),
             instead of the Google Form. Only officers on the rota record cases.
           </Text>
           <Items>

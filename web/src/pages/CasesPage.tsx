@@ -1,15 +1,16 @@
 import {
-  ActionIcon, Alert, Autocomplete, Badge, Button, Checkbox, CopyButton, Fieldset, FileButton, Grid, Group, Input, Menu, Modal, Paper,
-  SegmentedControl, Select, SimpleGrid, Stack, Table, Tabs, TagsInput, Text, TextInput, Textarea, Tooltip,
+  ActionIcon, Alert, Anchor, Autocomplete, Badge, Button, Checkbox, CopyButton, Fieldset, FileButton, Grid, Group, Input, Menu, Modal, Paper,
+  SegmentedControl, Select, SimpleGrid, Stack, Table, TagsInput, Text, TextInput, Textarea, Tooltip,
 } from '@mantine/core'
 import { DatePickerInput, MonthPickerInput, TimeInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  IconBrandWhatsapp, IconCheck, IconChevronDown, IconCopy, IconDownload, IconEdit, IconFileImport, IconLock, IconSearch,
+  IconArrowLeft, IconBrandWhatsapp, IconCheck, IconChevronDown, IconCopy, IconDownload, IconEdit, IconFileImport, IconLock, IconPlus, IconSearch,
   IconTrash,
 } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router'
 import { api, type CaseImportResult, type CaseInput, type IsoDate, type OnCallCase } from '../api'
 import { isAdmin, useMe } from '../auth'
 import { ErrorBox, Loading, PageHeader } from '../components/common'
@@ -56,8 +57,20 @@ const toInput = (c: OnCallCase): CaseInput => ({
 const pickOrType = 'Choose, or type if not listed'
 
 /** The on-call case log ("Buku Oncall"): replaces the Google Form. Everyone in the hospital reads it. */
-export function CasesPage() {
-  const [tab, setTab] = useState<string | null>('new')
+export function CaseLogPage() {
+  return (
+    <Stack gap="md">
+      <PageHeader title="Case log"
+        description="Browse and download the hospital's on-call cases. Patient details stay inside the hospital.">
+        <Button component={Link} to="/cases/new" size="md" leftSection={<IconPlus size={18} />}>New case</Button>
+      </PageHeader>
+      <CaseLog />
+    </Stack>
+  )
+}
+
+/** Record a new on-call case. */
+export function NewCasePage() {
   // After a new case is saved the form starts again from scratch (a new key), keeping only the shift, taggers and DSA.
   const [formKey, setFormKey] = useState(0)
   const [carry, setCarry] = useState<CaseInput | undefined>()
@@ -78,16 +91,14 @@ export function CasesPage() {
 
   return (
     <Stack gap="md">
-      <PageHeader title="On-call cases"
-        description="Record every patient you see on call, and browse or download the hospital's case log. Patient details stay inside the hospital." />
-      <Tabs value={tab} onChange={setTab} keepMounted={false}>
-        <Tabs.List className="tabs-scroll" mb="md">
-          <Tabs.Tab value="new">New case</Tabs.Tab>
-          <Tabs.Tab value="log">Case log</Tabs.Tab>
-        </Tabs.List>
-        <Tabs.Panel value="new"><Paper className="panel" p="lg"><CaseForm key={formKey} initial={carry} onAdded={added} /></Paper></Tabs.Panel>
-        <Tabs.Panel value="log"><CaseLog /></Tabs.Panel>
-      </Tabs>
+      <div>
+        <Anchor component={Link} to="/cases" size="sm" mb={4} display="inline-flex" style={{ alignItems: 'center', gap: 4 }}>
+          <IconArrowLeft size={14} />Case log
+        </Anchor>
+        <PageHeader title="New case"
+          description="Record a patient you saw on call. Patient details stay inside the hospital." />
+      </div>
+      <Paper className="panel" p="lg"><CaseForm key={formKey} initial={carry} onAdded={added} /></Paper>
       {shareId && <WhatsAppModal caseId={shareId} onClose={() => setShareId(null)} />}
     </Stack>
   )

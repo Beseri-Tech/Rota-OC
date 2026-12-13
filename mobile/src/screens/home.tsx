@@ -139,6 +139,9 @@ export function Home() {
             )}
           </HeroCard>
 
+          {/* Quick entry for a patient seen on call: solid teal while you are the one on call. */}
+          {myId ? <RecordCase t={t} live={coverMe && cover.status === 'now'} onPress={() => router.push('/(tabs)/(more)/cases/new')} /> : null}
+
           {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
           <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
             <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
@@ -302,6 +305,19 @@ function Skyline({ t }: { t: Theme }) {
 }
 
 /** The deep teal main card: text on the left, the calendar-and-moon art on the right (it shrinks for long names). */
+function RecordCase({ t, live, onPress }: { t: Theme; live: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Record a case"
+      style={({ pressed }) => [styles.record, { backgroundColor: live ? t.brand : 'transparent', borderColor: t.brand, opacity: pressed ? 0.8 : 1 }]}>
+      <Icon name={{ ios: 'plus', md: 'add' }} color={live ? t.onBrand : t.brand} size={20} />
+      <Text style={[ui.body, { color: live ? t.onBrand : t.brand, fontWeight: '600' }]}>{live ? 'Record a case · on call now' : 'Record a case'}</Text>
+    </Pressable>
+  )
+}
+
 function HeroCard({ t, label, date, children }: { t: Theme; label: string; date: string; children: ReactNode }) {
   return (
     // Gentle light source: deep teal behind the text, brightening diagonally toward the artwork.
@@ -452,6 +468,7 @@ const styles = StyleSheet.create({
   greeting: { fontSize: 24, fontWeight: '700', letterSpacing: -0.5, lineHeight: 30 },
   logoFrame: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)' },
   sectionTitle: { fontSize: 14, fontWeight: '600' },
+  record: { minHeight: 48, borderRadius: radius.pill, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },

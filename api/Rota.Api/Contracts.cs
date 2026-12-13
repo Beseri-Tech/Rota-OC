@@ -354,7 +354,8 @@ public sealed record ProfileDto(
     string? AlamatRumah, decimal? JarakKm, string? NoGaji, string? NoTelefonPejabat, string? NoTelefonBimbit, string? Email,
     string? NoAkaunBank, string? NamaCawanganBank, bool Verified, DateTimeOffset? VerifiedAt, IReadOnlyList<string> Missing);
 
-public sealed record VerifyProfileRequest(string? Password, bool Confirm);
+/// <param name="BiometricKey">The phone's device-bound secret (32+ characters). With the password it enrols the phone; without a password it verifies.</param>
+public sealed record VerifyProfileRequest(string? Password, bool Confirm, string? BiometricKey = null);
 
 // ---------------- ETAP claim ----------------
 

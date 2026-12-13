@@ -65,10 +65,10 @@ export function Layout() {
         { heading: 'On call', items: me?.personId
           ? [
               { to: '/my-oncall', label: 'My on-call', icon: IconCalendarCheck },
-              { to: '/cases', label: 'Cases', icon: IconStethoscope },
+              { to: '/cases', label: 'Case log', icon: IconStethoscope },
               { to: '/etap', label: 'ETAP Claim', icon: IconReceipt2 },
             ]
-          : [{ to: '/cases', label: 'Cases', icon: IconStethoscope }] },
+          : [{ to: '/cases', label: 'Case log', icon: IconStethoscope }] },
         { heading: 'Rota', items: [
           { to: '/overview', label: 'Overview', icon: IconLayoutGrid },
           { to: '/rota', label: 'Rota', icon: IconCalendarEvent },

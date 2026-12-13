@@ -6,7 +6,11 @@ import type { TokenResponse } from './types'
 
 // Tokens live only in SecureStore (Keychain / Keystore), never in backups or on another phone.
 const opts: SecureStore.SecureStoreOptions = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY }
-const K = { access: 'rota.access', refresh: 'rota.refresh', must: 'rota.must' }
+const K = { access: 'rota.access', refresh: 'rota.refresh', must: 'rota.must', biometric: 'rota.profile.key', biometricSet: 'rota.profile.key.set' }
+/** SecureStore name of the fingerprint-protected key that verifies the ETAP profile (src/api/profile.ts). Deleted on sign-out. */
+export const BIOMETRIC_KEY = K.biometric
+/** Plain marker that the key above exists (reading the key itself shows the biometric prompt). */
+export const BIOMETRIC_MARKER = K.biometricSet
 
 export interface SessionState { ready: boolean; signedIn: boolean; mustChangePassword: boolean }
 export const session = createStore<SessionState>({ ready: false, signedIn: false, mustChangePassword: false })

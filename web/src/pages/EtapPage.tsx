@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Alert, Anchor, Badge, Button, Checkbox, Group, List, Paper, SimpleGrid, Stack, Table, Text, Title, Tooltip,
+  ActionIcon, Alert, Anchor, Badge, Button, Group, List, Paper, SimpleGrid, Stack, Table, Text, Title, Tooltip,
 } from '@mantine/core'
 import { DatePickerInput, MonthPickerInput, TimeInput } from '@mantine/dates'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -24,7 +24,8 @@ const CATEGORY: Record<string, { label: string; color: string }> = {
 
 /** What the officer edits for one row: the on-call date, start time, end time and whether it ends the next day. */
 interface Draft { date: IsoDate; from: string; to: string; nextDay: boolean }
-const toDraft = (r: EtapRowInput): Draft => ({ date: r.date, from: hm(r.fromTime), to: hm(r.toTime), nextDay: r.toDate > r.date })
+// The duty always ends the morning after the on-call date, so there is no next-day choice.
+const toDraft = (r: EtapRowInput): Draft => ({ date: r.date, from: hm(r.fromTime), to: hm(r.toTime), nextDay: true })
 /** The usual times for a date: 08:00 to 08:00 the next day on a weekend or public holiday, else 17:00 to 08:00. */
 const usual = (rest: boolean) => ({ from: rest ? '08:00' : '17:00', to: '08:00', nextDay: true })
 const toInput = (d: Draft): EtapRowInput => ({
@@ -123,10 +124,7 @@ function Claim({ month, claim }: { month: string; claim: EtapClaim }) {
                       </Table.Td>
                       <Table.Td><TimeInput size="xs" w={90} value={r.from} onChange={e => set(i, { from: e.currentTarget.value })} /></Table.Td>
                       <Table.Td>
-                        <Group gap={6} wrap="nowrap">
-                          <TimeInput size="xs" w={90} value={r.to} onChange={e => set(i, { to: e.currentTarget.value })} />
-                          <Checkbox size="xs" label="next day" checked={r.nextDay} onChange={e => set(i, { nextDay: e.currentTarget.checked })} />
-                        </Group>
+                        <TimeInput size="xs" w={90} value={r.to} onChange={e => set(i, { to: e.currentTarget.value })} />
                       </Table.Td>
                       <Table.Td>{c ? <Text size="sm">{c.caseCount}, {hours(c.caseMinutes)}</Text> : <Text size="xs" c="dimmed">save to see</Text>}</Table.Td>
                       <Table.Td>{c && <Badge variant="light" color={CATEGORY[c.category].color}>{c.category}, {CATEGORY[c.category].label}</Badge>}</Table.Td>
