@@ -8,11 +8,13 @@ import { radius, space, type Theme, useTheme } from '@/theme'
 
 import { type Pending, SmallButton, SwapConfirm } from './confirm-sheet'
 import { groupSwaps, swapText } from './logic'
+import { usePullRefresh } from '@/utils/pull-refresh'
 
 export function Swaps() {
   const t = useTheme()
   const me = useMe()
   const q = useSwaps()
+  const pull = usePullRefresh(() => q.refetch())
   const [pending, setPending] = useState<Pending | null>(null)
   const myId = me.data?.personId
 
@@ -35,7 +37,7 @@ export function Swaps() {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={styles.page}
-        refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={t.brand} />}>
+        refreshControl={<RefreshControl {...pull} tintColor={t.brand} />}>
         {q.data.length === 0 ? (
           <Empty title="No swap requests" hint="While a rota is in review you can ask a colleague to swap: open one of your days on the Rota tab." />
         ) : (

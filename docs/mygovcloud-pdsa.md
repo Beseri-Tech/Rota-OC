@@ -74,9 +74,8 @@ The guide's matrix, with the rows the current code also needs, marked **added**:
 | In | Internet, ministry network | VM 1 public IP | 80 TCP | Redirect to HTTPS |
 | In | PDSA admin VPN | VM 1, VM 2 | 22 TCP | Maintenance and deployment, never from the internet |
 | Internal | VM 1 | VM 2 | 5432 TCP | API to PostgreSQL |
-| Out | VM 1 | `fcm.googleapis.com` and Google's OAuth host (`oauth2.googleapis.com`) | 443 TCP | Android push, **if the API sends to FCM directly** (section 5) |
-| Out | VM 1 | `exp.host` | 443 TCP | **Added:** push through Expo's service, which the code uses **today** |
-| Out | VM 1 | `api.push.apple.com` | 443 TCP | **Added, later:** iPhone push, if sent directly to Apple |
+| Out | VM 1 (worker) | `oauth2.googleapis.com` and `fcm.googleapis.com` | 443 TCP | **Added:** Android push, sent directly to FCM |
+| Out | VM 1 (worker) | `api.push.apple.com` | 443 TCP | **Added:** iPhone push, sent directly to APNs |
 | Out | VM 1 | The SMTP server (or the ministry's mail relay) | 587 TCP | **Added:** email (invites, password reset, notices) |
 | Out | VM 1, VM 2 | OS repositories, `ghcr.io` | 443 TCP | Security patches and Docker image pulls |
 
@@ -89,7 +88,7 @@ The guide's matrix, with the rows the current code also needs, marked **added**:
 | Database | PostgreSQL on the VPS | PostgreSQL on VM 2 | Connection string only |
 | Files (leave documents) | Cloudflare R2 | MinIO on VM 1, encrypted at rest | **Small code change:** the storage endpoint is fixed to `*.r2.cloudflarestorage.com` (`R2Options.Endpoint`). Add a setting for MinIO's address. |
 | Database backups | R2 (`rota-db-backup` bucket) | PDSA's backup service (Enterprise package), or MinIO on VM 1 plus PDSA backup | The same endpoint setting. A backup on VM 1 alone isn't off-site. |
-| Push | API to Expo's push service, then FCM (Android) or APNs (iPhone) | Unchanged if `exp.host` is allowed; otherwise the API sends to FCM directly | **Decision:** keep Expo push (one more outbound host) or send to FCM and APNs from the API (new code, Google and Apple credentials on the server) |
+| Push | The worker to FCM (Android) or APNs (iPhone), no relay; a new notice wakes it through PostgreSQL NOTIFY | Unchanged | Google service-account JSON and Apple APNs key are settings on the server (secrets) |
 | Email | SMTP | SMTP, or the ministry's mail relay | Config only |
 | Domain | `zogami.uk` | `*.gov.my` from BPM or JDN | App Links file and the mobile app's API and web addresses change: a new app build, done together with the GAMMA package rename |
 | Deployment | Watchtower pulls from `ghcr.io` | Same, if `ghcr.io` is allowed; or deploys over the admin VPN | None, or a deploy script |
@@ -101,7 +100,7 @@ The guide's matrix, with the rows the current code also needs, marked **added**:
 1. **Approval body:** the guide names **JPICT** (the ministry's committee). PKPA 1/2021 names **JTISA** for cloud subscriptions. MyGovCloud@PDSA isn't a commercial subscription, so JPICT is likely enough, but confirm.
 2. **Forms:** PDSA-2 and PDSA-4 (the guide) versus B1–B3 (PKPA 1/2021's appendix).
 3. **Who pays** for the VMs, and the minimum package for production (Enterprise or Premium).
-4. **Outbound access:** Expo's push host, Google FCM, Apple push, SMTP and `ghcr.io`.
+4. **Outbound access:** Google OAuth and FCM, Apple push, SMTP and `ghcr.io`.
 5. **Admin access for Beseri-Tech:** can the developer get VPN access, or must a government officer run deployments?
 6. **Push contents:** may officer names appear in notifications?
 7. **Staging:** on PDSA too, or kept outside with test data only?

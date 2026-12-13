@@ -193,8 +193,8 @@ namespace Rota.Api.Data.Migrations
                         .HasColumnType("character varying(16)");
 
                     b.Property<string>("PushToken")
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)");
+                        .HasMaxLength(4096)
+                        .HasColumnType("character varying(4096)");
 
                     b.Property<DateTimeOffset>("RefreshExpiresAt")
                         .HasColumnType("timestamp with time zone");

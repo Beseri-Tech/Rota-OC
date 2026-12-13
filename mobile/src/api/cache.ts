@@ -1,13 +1,19 @@
-import { type Query, QueryClient, onlineManager } from '@tanstack/react-query'
+import { type Query, QueryClient, focusManager, onlineManager } from '@tanstack/react-query'
 import type { Persister } from '@tanstack/react-query-persist-client'
 import NetInfo from '@react-native-community/netinfo'
 import * as Crypto from 'expo-crypto'
 import * as SecureStore from 'expo-secure-store'
 import * as SQLite from 'expo-sqlite'
+import { AppState } from 'react-native'
 
 import { onWipe, session } from './session'
 
 onlineManager.setEventListener(setOnline => NetInfo.addEventListener(s => setOnline(s.isConnected !== false)))
+// The app coming back to the front counts as focus: the screens on show reload what is stale, and timed checks pause in the background.
+focusManager.setEventListener(setFocused => {
+  const sub = AppState.addEventListener('change', s => setFocused(s === 'active'))
+  return () => sub.remove()
+})
 
 const DAY = 24 * 60 * 60 * 1000
 export const CACHE_MAX_AGE = 7 * DAY

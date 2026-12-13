@@ -13,6 +13,7 @@ import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { leavePhase } from '@/utils/leave-phase'
 import { nextOnCall, onCallNow } from '@/utils/on-call-now'
+import { usePullRefresh } from '@/utils/pull-refresh'
 
 /** A leave deadline this close turns amber (design review: amber only when it needs attention soon). */
 const SOON_DAYS = 3
@@ -66,8 +67,8 @@ export function Home() {
   const [showAllReview, setShowAllReview] = useState(false)
   const firstName = (me.data?.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
-  const refreshing = (me.isRefetching || shifts.isRefetching) && !me.isLoading
-  const refresh = () => { void me.refetch(); void shifts.refetch(); void periods.refetch(); void todayRota.refetch(); void yesterdayRota.refetch(); void tomorrowRota.refetch() }
+  const { refreshing, onRefresh: refresh } = usePullRefresh(() =>
+    Promise.all([me.refetch(), shifts.refetch(), periods.refetch(), todayRota.refetch(), yesterdayRota.refetch(), tomorrowRota.refetch()]))
   const failed = !shifts.data && (me.error ?? shifts.error)
   const loading = !shifts.data && (me.isLoading || shifts.isLoading)
   const toRota = () => router.navigate('/(tabs)/(rota)')

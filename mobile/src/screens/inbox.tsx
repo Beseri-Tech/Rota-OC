@@ -10,6 +10,7 @@ import { noticeRoute } from '@/push-link'
 import type { AppNotification } from '@/api/types'
 import { Empty, ErrorState, Freshness, Icon, type IconName, styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
+import { usePullRefresh } from '@/utils/pull-refresh'
 
 // Kinds from api/Rota.Api/Services/Notifier.cs. One icon size and weight; teal for rota events, neutral for the rest.
 const ICONS: Record<string, IconName> = {
@@ -97,6 +98,7 @@ export function Inbox() {
   const t = useTheme()
   const router = useRouter()
   const q = useNotifications()
+  const pull = usePullRefresh(() => q.refetch())
   const { readOne, readAll } = useReadNotifications()
   const { fontScale } = useWindowDimensions()
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
@@ -165,7 +167,7 @@ export function Inbox() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.page}
-      refreshControl={<RefreshControl refreshing={q.isRefetching} onRefresh={() => void q.refetch()} tintColor={t.brand} />}>
+      refreshControl={<RefreshControl {...pull} tintColor={t.brand} />}>
       {items.length > 0 ? (
         <View style={styles.toolbar}>
           <View style={styles.filters} accessibilityRole="tablist">

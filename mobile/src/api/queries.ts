@@ -32,13 +32,14 @@ export const useEntries = (personId: string | null | undefined, periodId: string
     enabled: !!personId && !!periodId,
   })
 
-/** Caps change as others save: always refetch when the screen opens or is focused. */
-export const useLeaveRules = (periodId: string | undefined, personId: string | null | undefined) =>
+/** Caps change as others save: always refetch when the screen opens or is focused, and every 30 s while `poll`. */
+export const useLeaveRules = (periodId: string | undefined, personId: string | null | undefined, poll = false) =>
   useQuery({
     queryKey: ['leaveRules', periodId, personId],
     queryFn: () => get<LeaveRules>(`/api/periods/${periodId}/leave-rules?personId=${personId}`),
     enabled: !!periodId && !!personId,
     staleTime: 0,
+    refetchInterval: poll ? 30_000 : false,
   })
 
 export const useHolidays = (from: string | undefined, to: string | undefined) =>

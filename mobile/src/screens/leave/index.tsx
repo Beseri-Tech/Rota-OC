@@ -12,6 +12,7 @@ import { Button, Empty, ErrorState, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { hapticSelect, hapticSuccess } from '@/utils/haptics'
+import { usePullRefresh } from '@/utils/pull-refresh'
 
 import { DaySheet } from './day-sheet'
 import { applyMany, dayCap, dayCost, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft, stateOf, type DayKind, type DayState } from './rules'
@@ -62,7 +63,7 @@ export function MyLeave() {
             : p.opensAt && new Date(p.opensAt) > new Date() ? { label: `Opens ${format(new Date(p.opensAt), 'd MMM')}`, tone: 'review' }
             : { label: p.leaveDeadline ? `Until ${format(parseISO(p.leaveDeadline), 'd MMM')}` : 'Open', tone: 'current' })} />
       }
-      onRefresh={() => void periods.refetch()}
+      onRefresh={() => periods.refetch()}
     />
   )
 }
@@ -71,13 +72,12 @@ export function MyLeave() {
 interface Draft { value: Entries; from: Entries }
 
 function Editor({ period, personId, weekendDays, picker, onRefresh }: {
-  period: Period; personId: string; weekendDays: number[]; picker: React.ReactNode; onRefresh: () => void
+  period: Period; personId: string; weekendDays: number[]; picker: React.ReactNode; onRefresh: () => Promise<unknown>
 }) {
   const t = useTheme()
   const qc = useQueryClient()
   const online = useOnline()
   const entries = useEntries(personId, period.id)
-  const rules = useLeaveRules(period.id, personId)
   const holidays = useHolidays(period.startDate, period.endDate)
   const profile = usePerson(personId)
   const save = useSaveEntries(personId, period.id)
@@ -91,11 +91,20 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
   const [sheetDate, setSheetDate] = useState<string | null>(null)
   /** Select mode (like the web's multi-select): null = off, otherwise the picked days. */
   const [selected, setSelected] = useState<Set<string> | null>(null)
+  const [focused, setFocused] = useState(false)
 
-  // Caps move as others save: refresh on open and whenever the tab is focused.
+  // Caps move as others save: re-check every 30 s while this tab is on show and leave can be entered,
+  // paused while the day popup is open or a save is running so nothing shifts mid-tap.
+  const canEnter = period.isEditable && !entries.data?.excluded && !(period.opensAt && new Date(period.opensAt) > new Date())
+  const rules = useLeaveRules(period.id, personId, focused && canEnter && !sheetDate && !save.isPending)
   const refetchRules = rules.refetch
   const refetchEntries = entries.refetch
-  useFocusEffect(useCallback(() => { void refetchRules(); void refetchEntries() }, [refetchRules, refetchEntries]))
+  useFocusEffect(useCallback(() => {
+    setFocused(true)
+    void refetchRules(); void refetchEntries()
+    return () => setFocused(false)
+  }, [refetchRules, refetchEntries]))
+  const { refreshing, onRefresh: pull } = usePullRefresh(() => Promise.all([onRefresh(), rules.refetch(), entries.refetch()]))
 
   const base = draft?.from ?? entries.data
   const current = draft?.value ?? base
@@ -244,7 +253,6 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
     return `${format(parseISO(date), 'EEEE d MMMM')}${holidayName.has(date) ? `, ${holidayName.get(date)}` : ''}, ${what}${marked.has(date) ? ', differs from the saved version' : ''}`
   }
 
-  const refreshing = rules.isRefetching || entries.isRefetching
   const selecting = selected !== null
   const showBar = !readOnly && (selecting || changes > 0 || done || !!conflict || !!error)
   const num = (n: number | undefined) => (n === undefined ? '–' : String(n))
@@ -254,7 +262,7 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         contentContainerStyle={[styles.page, showBar && { paddingBottom: 120 }]}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { onRefresh(); void rules.refetch(); void entries.refetch() }} tintColor={t.brand} />}>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={pull} tintColor={t.brand} />}>
         {picker}
 
         {opensLater ? (
@@ -455,7 +463,7 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
         state={sheetInfo?.state ?? null}
         leaveReason={sheetReason}
         onPick={s => sheetDate && edit(e => setDay(e, sheetDate, s))}
-        onClose={() => setSheetDate(null)}
+        onClose={() => { setSheetDate(null); if (canEnter) void rules.refetch() }}
       />
     </View>
   )
