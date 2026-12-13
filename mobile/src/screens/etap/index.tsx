@@ -3,7 +3,7 @@ import * as Sharing from 'expo-sharing'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import * as WebBrowser from 'expo-web-browser'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { documentViewUrl } from '@/api/documents'
 import { downloadEtapPdf, type EtapClaim, saveEtapPdfToPhone, useEtap, useSaveEtap } from '@/api/etap'
@@ -117,7 +117,7 @@ function Claim({ month, claim, locked, header }: { month: string; claim: EtapCla
             <Text style={[styles.h, { color: t.ink, flex: 1 }]}>On-call days</Text>
             <Text style={[ui.meta, { color: t.text2 }]}>{rows.length} of 30</Text>
           </View>
-          <Text style={[ui.meta, { color: t.text2 }]}>Type what your punch card shows. Usually 17:00–08:00 on working days and 08:00–08:00 on rest days.</Text>
+          <Text style={[ui.meta, { color: t.text2 }]}>Type what your punch card shows. The duty ends the next morning: usually 17:00–08:00 on working days and 08:00–08:00 on rest days.</Text>
           {claim.unclaimedRotaRows.length > 0 ? (
             <Pressable accessibilityRole="button" style={[styles.rotaAdd, { backgroundColor: t.brandSoft }]}
               onPress={() => setRows(rs => sorted([...rs, ...claim.unclaimedRotaRows.filter(r => free(r.date)).map(toDraft)]))}>
@@ -151,16 +151,17 @@ function Claim({ month, claim, locked, header }: { month: string; claim: EtapCla
                   <View style={{ flex: 1, gap: space.xs }}><Text style={[ui.meta, { color: t.text2 }]}>From</Text><PickerField mode="time" label="From" value={r.from} onPick={x => set(i, { from: x })} /></View>
                   <View style={{ flex: 1, gap: space.xs }}><Text style={[ui.meta, { color: t.text2 }]}>To</Text><PickerField mode="time" label="To" value={r.to} onPick={x => set(i, { to: x })} /></View>
                 </View>
-                <View style={styles.switchRow}>
-                  <Text style={[ui.meta, { color: t.ink, flex: 1 }]}>Ends the next day</Text>
-                  <Switch value={r.nextDay} onValueChange={x => set(i, { nextDay: x })} trackColor={{ false: t.line, true: t.brand }} thumbColor="#ffffff" ios_backgroundColor={t.line} />
-                </View>
                 {c ? (
-                  <View style={styles.chips}>
-                    <View style={[styles.chip, { backgroundColor: t.brandSoft }]}><Text style={[ui.meta, { color: t.brandDark, fontWeight: '700' }]}>{c.category}</Text></View>
-                    <Text style={[ui.meta, { color: t.text2, flex: 1 }]}>{CATEGORY[c.category] ?? ''} · {c.caseCount} case{c.caseCount === 1 ? '' : 's'}, {hours(c.caseMinutes)}</Text>
-                    <View style={[styles.chip, { backgroundColor: c.inRota ? t.okBg : t.warnBg }]}>
-                      <Text style={[ui.meta, { color: c.inRota ? t.okText : t.warnText, fontWeight: '600' }]}>
+                  <View style={[styles.result, { borderTopColor: t.line }]}>
+                    <View style={styles.resultRow}>
+                      <View style={[styles.code, { backgroundColor: t.brandSoft }]}><Text style={[ui.meta, { color: t.brandDark, fontWeight: '700' }]}>{c.category}</Text></View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[ui.meta, { color: t.ink }]}>{CATEGORY[c.category] ?? ''}</Text>
+                        <Text style={[ui.meta, { color: t.text2 }]}>{c.caseCount} case{c.caseCount === 1 ? '' : 's'}, {hours(c.caseMinutes)}</Text>
+                      </View>
+                    </View>
+                    <View style={[styles.chip, { alignSelf: 'flex-start', backgroundColor: c.inRota ? t.okBg : t.warnBg }]}>
+                      <Text style={[ui.meta, { color: c.inRota ? t.okText : t.warnText, fontWeight: '600' }]} numberOfLines={2}>
                         {c.inRota ? 'In rota' : c.rotaOfficer ? `Rota: ${c.rotaOfficer.name}` : 'Not in rota'}
                       </Text>
                     </View>
@@ -279,8 +280,8 @@ const styles = StyleSheet.create({
   dayTag: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 2 },
   remove: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
   times: { flexDirection: 'row', gap: space.sm + 4 },
-  switchRow: { flexDirection: 'row', alignItems: 'center', minHeight: 40 },
-  chips: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: space.sm },
+  result: { gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.sm + 4 },
+  resultRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   chip: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 2 },
   addDay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, minHeight: 52, borderRadius: radius.card, borderWidth: 1.5, borderStyle: 'dashed' },
   table: { paddingHorizontal: space.md, paddingVertical: space.xs },

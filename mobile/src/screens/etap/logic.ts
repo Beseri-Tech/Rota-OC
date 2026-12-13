@@ -4,7 +4,8 @@ import { addIsoDays, hm } from '../cases/logic'
 /** What the officer edits for one row: the on-call date, start time, end time and whether it ends the next day. */
 export interface Draft { date: string; from: string; to: string; nextDay: boolean }
 
-export const toDraft = (r: EtapRowInput): Draft => ({ date: r.date, from: hm(r.fromTime), to: hm(r.toTime), nextDay: r.toDate > r.date })
+/** The duty always ends the morning after the on-call date, so there is no next-day choice. */
+export const toDraft = (r: EtapRowInput): Draft => ({ date: r.date, from: hm(r.fromTime), to: hm(r.toTime), nextDay: true })
 export const toInput = (d: Draft): EtapRowInput => ({
   date: d.date, fromDate: d.date, fromTime: `${d.from}:00`, toDate: d.nextDay ? addIsoDays(d.date, 1) : d.date, toTime: `${d.to}:00`,
 })
