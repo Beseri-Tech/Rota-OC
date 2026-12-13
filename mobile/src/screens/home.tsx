@@ -1,7 +1,7 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
@@ -146,7 +146,7 @@ export function Home() {
               <Pressable
                 onPress={cover.day?.personName ? () => openDay(cover.date) : toRota}
                 accessibilityRole="button"
-                accessibilityHint={cover.day?.personName ? 'Shows the on-call details' : 'Opens the rota'}
+                accessibilityHint={cover.day?.personName ? 'Shows the officer, with call and WhatsApp' : 'Opens the rota'}
                 style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: t.surface }]}>
                 {cover.day?.personName ? (
                   <Avatar name={cover.day.personName} mine={coverMe} size={42} />
@@ -157,27 +157,14 @@ export function Home() {
                 )}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[styles.coverName, { color: t.ink }]} numberOfLines={2}>{coverName}</Text>
-                  <View style={styles.coverStatus}>
-                    <View style={styles.hoursRow}>
-                      {cover.day && cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
-                      {cover.day ? <Text style={[styles.metaText, { color: t.text2 }]}>{cover.hours}</Text> : null}
+                  {cover.day ? (
+                    <View style={[styles.hoursRow, styles.coverStatus]}>
+                      {cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
+                      <Text style={[styles.metaText, { color: t.text2 }]}>{cover.hours}</Text>
                     </View>
-                    <View style={styles.hoursRow}>
-                      {cover.day?.personPhone && !coverMe ? (
-                        <Pressable
-                          onPress={() => void Linking.openURL(`tel:${cover.day!.personPhone!.replace(/[^\d+]/g, '')}`)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Call ${cover.day.personName}`}
-                          hitSlop={8}
-                          style={({ pressed }) => [styles.callPill, { backgroundColor: t.okBg, borderColor: t.okText + '40', opacity: pressed ? 0.7 : 1 }]}>
-                          <Icon name={{ ios: 'phone', md: 'call' }} color={t.okText} size={14} />
-                          <Text style={[styles.callText, { color: t.okText }]}>Call</Text>
-                        </Pressable>
-                      ) : null}
-                      <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={16} />
-                    </View>
-                  </View>
+                  ) : null}
                 </View>
+                <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
               </Pressable>
 
               {/* Zone 2: who takes over, quieter, on a tinted strip. */}
@@ -186,22 +173,19 @@ export function Home() {
                   onPress={after.day.personName ? () => openDay(after.date) : toRota}
                   accessibilityRole="button"
                   accessibilityLabel={`Next on call: ${nameOf(after.day)}, ${after.hours}`}
+                  accessibilityHint="Shows the officer, with call and WhatsApp"
                   style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
-                  <View style={{ marginTop: 2 }}>
-                    {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
-                  </View>
+                  {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.nextMeta}>
                       <View style={[styles.nextBadge, { backgroundColor: t.line }]}>
                         <Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text>
                       </View>
-                      <View style={styles.hoursRow}>
-                        <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
-                        <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={14} />
-                      </View>
+                      <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
                     </View>
                     <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{nameOf(after.day)}</Text>
                   </View>
+                  <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
                 </Pressable>
               ) : null}
             </View>
@@ -469,15 +453,13 @@ const styles = StyleSheet.create({
   logoFrame: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)' },
   sectionTitle: { fontSize: 14, fontWeight: '600' },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
-  coverRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16 },
+  coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
-  coverStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
+  coverStatus: { marginTop: 6 },
   metaText: { fontSize: 12.5, fontWeight: '500' },
   metaSmall: { fontSize: 11.5, fontWeight: '500' },
-  callPill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1 },
-  callText: { fontSize: 11.5, fontWeight: '600' },
-  nextRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
-  nextMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
+  nextMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
   nextBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   nextBadgeText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.6 },
   nextName: { fontSize: 13.5, fontWeight: '600', lineHeight: 18 },

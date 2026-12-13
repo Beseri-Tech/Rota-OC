@@ -11,7 +11,7 @@ namespace Rota.Api.Tests;
 public class RotaPhoneTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 {
     [Fact]
-    public async Task The_rota_carries_phones_only_for_yesterday_today_and_tomorrow()
+    public async Task The_rota_carries_each_assigned_officers_phone()
     {
         await using var app = fixture.CreateApp();
         var admin = await ApiFixture.AdminClientAsync(app);
@@ -21,7 +21,9 @@ public class RotaPhoneTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         using (var scope = app.Services.CreateScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<RotaDbContext>();
-            await db.People.Where(p => people.Select(x => x.Id).Contains(p.Id)).ExecuteUpdateAsync(s => s.SetProperty(p => p.Phone, "012-3456789"));
+            // Dr C has no phone.
+            var withPhone = people.Where(x => x.Name != "Dr C").Select(x => x.Id).ToList();
+            await db.People.Where(p => withPhone.Contains(p.Id)).ExecuteUpdateAsync(s => s.SetProperty(p => p.Phone, "012-3456789"));
         }
 
         var period = (await (await admin.PostAsJsonAsync("/api/admin/periods",
@@ -34,11 +36,9 @@ public class RotaPhoneTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 
         var officer = await ApiFixture.OfficerClientAsync(app, admin, people[0].Id);
         var rota = (await officer.GetFromJsonAsync<PublishedRotaDto>($"/api/periods/{period.Id}/rota", ApiFixture.Json))!;
+        var drC = people.Single(x => x.Name == "Dr C").Id;
         foreach (var d in rota.Days.Where(d => d.PersonId is not null))
-        {
-            bool near = Math.Abs(d.Date.DayNumber - today.DayNumber) <= 1;
-            Assert.Equal(near ? "012-3456789" : null, d.PersonPhone);
-        }
+            Assert.Equal(d.PersonId == drC ? null : "012-3456789", d.PersonPhone);
         Assert.Contains(rota.Days, d => d.PersonPhone is not null);
     }
 }
