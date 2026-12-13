@@ -6,7 +6,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
-import { ContactButtons } from '@/components/contact'
 import { Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
 import { SwapCard } from '@/screens/swaps/home-card'
@@ -148,7 +147,7 @@ export function Home() {
               <Pressable
                 onPress={cover.day?.personName ? () => openDay(cover.date) : toRota}
                 accessibilityRole="button"
-                accessibilityHint={cover.day?.personName ? 'Shows the on-call details' : 'Opens the rota'}
+                accessibilityHint={cover.day?.personName ? 'Shows the officer, with call and WhatsApp' : 'Opens the rota'}
                 style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: t.surface }]}>
                 {cover.day?.personName ? (
                   <Avatar name={cover.day.personName} mine={coverMe} size={42} />
@@ -165,10 +164,7 @@ export function Home() {
                       {cover.day ? <Text style={[styles.metaText, { color: t.text2 }]}>{cover.hours}</Text> : null}
                     </View>
                     <View style={styles.hoursRow}>
-                      {cover.day?.personPhone && cover.day.personName && !coverMe ? (
-                        <ContactButtons compact name={cover.day.personName} phone={cover.day.personPhone} />
-                      ) : null}
-                      <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={16} />
+                      {cover.day?.personPhone && !coverMe ? <ContactCue t={t} /> : <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={16} />}
                     </View>
                   </View>
                 </View>
@@ -180,6 +176,7 @@ export function Home() {
                   onPress={after.day.personName ? () => openDay(after.date) : toRota}
                   accessibilityRole="button"
                   accessibilityLabel={`Next on call: ${nameOf(after.day)}, ${after.hours}`}
+                  accessibilityHint="Shows the officer, with call and WhatsApp"
                   style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
                   <View style={{ marginTop: 2 }}>
                     {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
@@ -196,11 +193,7 @@ export function Home() {
                     </View>
                     <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{nameOf(after.day)}</Text>
                   </View>
-                  {nextPhone && after.day.personName ? (
-                    <View style={{ alignSelf: 'center' }}>
-                      <ContactButtons compact name={after.day.personName} phone={nextPhone} />
-                    </View>
-                  ) : null}
+                  {nextPhone ? <View style={{ alignSelf: 'center' }}><ContactCue t={t} /></View> : null}
                 </Pressable>
               ) : null}
             </View>
@@ -460,6 +453,17 @@ const CAL_LEFT = 10
 const CAL_BOTTOM = 4
 const TAB_W = 6
 
+/** Says the row opens the officer's details, with Call and WhatsApp there. */
+function ContactCue({ t }: { t: Theme }) {
+  return (
+    <View style={styles.cue}>
+      <Icon name={{ ios: 'phone.fill', md: 'call' }} color={t.brand} size={13} />
+      <Text style={[styles.cueText, { color: t.brand }]}>Contact</Text>
+      <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.brand} size={14} />
+    </View>
+  )
+}
+
 const styles = StyleSheet.create({
   // Every card under the main one: same radius, border and padding, so the page reads as one system.
   secondary: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 76, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 6, paddingHorizontal: space.md },
@@ -473,6 +477,8 @@ const styles = StyleSheet.create({
   coverStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
   metaText: { fontSize: 12.5, fontWeight: '500' },
   metaSmall: { fontSize: 11.5, fontWeight: '500' },
+  cue: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  cueText: { fontSize: 13, fontWeight: '600' },
   nextRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
   nextMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
   nextBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
