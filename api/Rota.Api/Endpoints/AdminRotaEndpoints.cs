@@ -87,11 +87,11 @@ public static class AdminRotaEndpoints
             {
                 string day = SwapEndpoints.Day(date);
                 if (previous is { } off)
-                    await notify.ToPeopleAsync([off], Notifier.ShiftChanged, $"You're no longer on call on {day}",
-                        $"The admin changed the {run.Period!.Name} rota under review.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
+                    await notify.ToPeopleAsync([off], Notifier.ShiftChanged, $"Removed from duty: {day}",
+                        $"Changed in the {run.Period!.Name} draft rota.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
                 if (req.PersonId is { } on)
-                    await notify.ToPeopleAsync([on], Notifier.ShiftChanged, $"You're now on call on {day}",
-                        $"The admin changed the {run.Period!.Name} rota under review.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
+                    await notify.ToPeopleAsync([on], Notifier.ShiftChanged, $"Assigned on-call: {day}",
+                        $"Changed in the {run.Period!.Name} draft rota.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
                 await SwapEndpoints.ExpireStaleAsync(db, run, notify, ct);
             }
             Mapping.Log(db, http, "run.override", req.PersonId, new { period = run.Period!.Name, date }, id,
@@ -142,12 +142,12 @@ public static class AdminRotaEndpoints
 
                 (slotA.PersonId, slotB.PersonId) = (officerB, officerA);
                 slotA.IsManual = slotB.IsManual = true;
-                await notify.ToPeopleAsync([officerA], Notifier.ShiftChanged, "Your on-call dates have changed",
-                    $"The admin changed the published {period} rota. You're now on call on {dayB} instead of {day}.",
-                    $"/my-oncall?period={run.PeriodId}", email: true, ct);
-                await notify.ToPeopleAsync([officerB], Notifier.ShiftChanged, "Your on-call dates have changed",
-                    $"The admin changed the published {period} rota. You're now on call on {day} instead of {dayB}.",
-                    $"/my-oncall?period={run.PeriodId}", email: true, ct);
+                await notify.ToPeopleAsync([officerA], Notifier.ShiftChanged, $"On-call date changed ({period})",
+                    $"Now {dayB} (previously {day}).", $"/my-oncall?period={run.PeriodId}", email: true, ct,
+                    emailBody: $"The admin changed the published {period} rota. You're now on call on {dayB} instead of {day}.");
+                await notify.ToPeopleAsync([officerB], Notifier.ShiftChanged, $"On-call date changed ({period})",
+                    $"Now {day} (previously {dayB}).", $"/my-oncall?period={run.PeriodId}", email: true, ct,
+                    emailBody: $"The admin changed the published {period} rota. You're now on call on {day} instead of {dayB}.");
                 Mapping.Log(db, http, "run.swap-published", null,
                     new { period, dateA = slotA.Date, dateB, officerA = personA!.Name, officerB = personB!.Name }, id,
                     new Dictionary<string, string> { [day] = personA.Name, [dayB] = personB.Name },
@@ -166,10 +166,10 @@ public static class AdminRotaEndpoints
 
                 slotA.PersonId = newId;
                 slotA.IsManual = true;
-                await notify.ToPeopleAsync([officerA], Notifier.ShiftChanged, $"You're no longer on call on {day}",
-                    $"The admin changed the published {period} rota: {personB.Name} now covers {day}.", $"/my-oncall?period={run.PeriodId}", email: true, ct);
-                await notify.ToPeopleAsync([newId], Notifier.ShiftChanged, $"You're now on call on {day}",
-                    $"The admin changed the published {period} rota: you now cover {day} in place of {personA!.Name}.",
+                await notify.ToPeopleAsync([officerA], Notifier.ShiftChanged, $"Removed from duty: {day}",
+                    $"{personB.Name} now covers {day} ({period} rota).", $"/my-oncall?period={run.PeriodId}", email: true, ct);
+                await notify.ToPeopleAsync([newId], Notifier.ShiftChanged, $"Assigned on-call: {day}",
+                    $"You cover {day} in place of {personA!.Name} ({period} rota).",
                     $"/my-oncall?period={run.PeriodId}", email: true, ct);
                 Mapping.Log(db, http, "run.replace-published", null,
                     new { period, date = slotA.Date, officer = personA!.Name, replacement = personB.Name }, id,
@@ -207,9 +207,9 @@ public static class AdminRotaEndpoints
             run.IsInReview = true;
             run.Period.Status = PeriodStatus.Review;
             run.Period.SwapDeadline = req?.SwapDeadline;
-            string until = req?.SwapDeadline is { } d ? $" until {SwapEndpoints.Day(d)}" : " until it is published";
-            await notify.ToOnCallOfficersAsync(Notifier.Review, $"{run.Period.Name} rota is ready for review",
-                $"Check your on-call dates. You can ask other officers to swap{until}.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
+            string swaps = req?.SwapDeadline is { } d ? $"Swaps close {SwapEndpoints.Day(d)}." : "Swaps are open until it's published.";
+            await notify.ToOnCallOfficersAsync(Notifier.Review, $"{run.Period.Name} draft rota ready",
+                $"Check your dates. {swaps}", $"/my-oncall?period={run.PeriodId}", email: true, ct);
             Mapping.Log(db, http, "run.review", null, new { period = run.Period.Name, req?.SwapDeadline }, id);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -226,8 +226,8 @@ public static class AdminRotaEndpoints
             run.IsInReview = false;
             run.Period.Status = PeriodStatus.Locked;
             await SwapEndpoints.ExpireStaleAsync(db, run, notify, ct, "The admin took the rota back to draft.");
-            await notify.ToOnCallOfficersAsync(Notifier.Review, $"{run.Period.Name} rota withdrawn from review",
-                "The admin is reworking the rota. You will be told when it is ready again.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
+            await notify.ToOnCallOfficersAsync(Notifier.Review, $"{run.Period.Name} draft rota withdrawn",
+                "The admin is revising it. You'll be told when it's ready.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
             Mapping.Log(db, http, "run.withdraw-review", null, new { period = run.Period.Name }, id);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -253,8 +253,8 @@ public static class AdminRotaEndpoints
             run.PublishedAt = DateTimeOffset.UtcNow;
             run.Period.Status = PeriodStatus.Published;
             await SwapEndpoints.ExpireStaleAsync(db, run, notify, ct, "The rota was published, so swap requests are closed.");
-            await notify.ToOnCallOfficersAsync(Notifier.Published, $"{run.Period.Name} rota is published",
-                "The final on-call rota is out. Check your dates.", $"/my-oncall?period={run.PeriodId}", email: true, ct);
+            await notify.ToOnCallOfficersAsync(Notifier.Published, $"{run.Period.Name} rota published",
+                "The final rota is out. Check your on-call dates.", $"/my-oncall?period={run.PeriodId}", email: true, ct);
             Mapping.Log(db, http, "run.publish", null, new { period = run.Period.Name }, id);
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);

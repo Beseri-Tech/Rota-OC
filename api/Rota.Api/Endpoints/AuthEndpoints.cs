@@ -159,9 +159,9 @@ public static class AuthEndpoints
             string link = $"{mailer.BaseUrl(http)}/reset-password?token={token}";
             mailer.Enqueue(db, account.Email!, new EmailContent(
                 Subject: "Reset your On-Call Rota password",
-                Heading: "Reset your password",
-                Paragraphs: [$"We received a request to reset the password for {account.Email}."],
-                ButtonText: "Choose a new password",
+                Heading: "Reset your On-Call Rota password",
+                Paragraphs: [$"A password reset was requested for {account.Email}."],
+                ButtonText: "Set new password",
                 ButtonUrl: link,
                 Note: $"This link works once and expires in {ResetTokenLifetime.TotalMinutes:0} minutes. " +
                       "If you didn't ask for this, you can ignore this email; your password won't change."), http);

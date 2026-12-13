@@ -38,48 +38,23 @@ function when(d: Date) {
 type Shown = { title: string; detail: ReactNode; group?: string; webLink?: string }
 
 /**
- * Write each notice for the event (design review): the change or action first, the received time kept apart.
- * Parses the server's sentences (AdminRotaEndpoints, PeriodOpener, AdminEndpoints, FeedbackEndpoints); anything
- * that doesn't match shows as sent.
+ * The server's own title and body, as sent in the push. Leave-opening notices for the same period (the period in the
+ * link) group under the newest; feedback opens on the website.
  */
-function present(n: AppNotification, strong: (s: string) => ReactNode): Shown {
-  const body = n.body ?? ''
-  if (n.kind === 'shift-changed') {
-    const m = /now on call on (.+?) instead of (.+?)\.?$/.exec(body)
-    if (m) return { title: 'Your on-call date changed', detail: <>Now {strong(m[1])} · Previously {m[2]}</> }
-  }
-  if (n.kind === 'published') {
-    const m = /^(.+) rota is published$/.exec(n.title)
-    if (m) return { title: `${m[1]} rota published`, detail: 'View your assigned dates.' }
-  }
-  if (n.kind === 'period-open') {
-    const enter = /^Enter your leave for (.+)$/.exec(n.title)
-    const until = /until (.+?)\.?$/.exec(body)
-    if (enter) return { title: 'Leave entry is open', detail: `${enter[1]} · Enter dates by ${until?.[1] ?? 'the deadline'}.`, group: enter[1] }
-    const opens = /^(.+?) (?:now )?opens (?:on .+|tomorrow|in about an hour)$/.exec(n.title)
-    const at = /opens on (.+?)\.?$/.exec(body)
-    if (opens) return { title: 'Leave entry opening', detail: `${opens[1]}${at ? ` · Opens ${at[1]}` : ''}.`, group: opens[1] }
-  }
-  if (n.kind === 'feedback') {
-    const m = /^New (?:app )?feedback: (.+)$/.exec(n.title)
-    const category = m?.[1] ?? 'Feedback'
-    return {
-      title: /^bug$/i.test(category) ? 'Bug report received' : `${category} feedback received`,
-      detail: body || null,
-      webLink: n.link ? `${WEB_URL}${n.link}` : undefined,
-    }
-  }
-  return { title: n.title, detail: body || null }
+function present(n: AppNotification): Shown {
+  const group = n.kind === 'period-open' ? /[?&]period=([^&]+)/.exec(n.link ?? '')?.[1] : undefined
+  const webLink = n.kind === 'feedback' && n.link ? `${WEB_URL}${n.link}` : undefined
+  return { title: n.title, detail: n.body || null, group, webLink }
 }
 
 type Row = { n: AppNotification; shown: Shown; earlier: { n: AppNotification; shown: Shown }[] }
 
 /** Newest first; leave reminders for the same period fold under the newest one. */
-function build(items: AppNotification[], strong: (s: string) => ReactNode) {
+function build(items: AppNotification[]) {
   const rows: Row[] = []
   const byGroup = new Map<string, Row>()
   for (const n of [...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt))) {
-    const shown = present(n, strong)
+    const shown = present(n)
     const head = shown.group ? byGroup.get(shown.group) : undefined
     if (head) { head.earlier.push({ n, shown }); continue }
     const row = { n, shown, earlier: [] }
@@ -108,9 +83,8 @@ export function Inbox() {
 
   if (!q.data && q.error) return <ErrorState message={q.error.message} onRetry={() => void q.refetch()} />
 
-  const strong = (s: string) => <Text style={{ color: t.ink, fontWeight: '600' }}>{s}</Text>
   const items = q.data?.items ?? []
-  const sections = build(onlyUnread ? items.filter(n => !n.read) : items, strong)
+  const sections = build(onlyUnread ? items.filter(n => !n.read) : items)
 
   const open = (n: AppNotification, shown: Shown) => {
     if (!n.read) readOne.mutate(n.id)

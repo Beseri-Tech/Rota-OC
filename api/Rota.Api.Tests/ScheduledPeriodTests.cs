@@ -40,7 +40,7 @@ public class ScheduledPeriodTests(ApiFixture fixture) : IClassFixture<ApiFixture
 
         var opener = app.Services.GetRequiredService<PeriodOpener>();
         Assert.Equal(0, await opener.RunOnceAsync(CancellationToken.None));
-        Assert.Equal(2, await CountAsync(app, "opens on"));   // one per officer
+        Assert.Equal(2, await CountAsync(app, "leave scheduled"));   // one per officer
 
         // Within a day: one reminder, not repeated.
         await SetOpensAtAsync(app, period.Id, DateTimeOffset.UtcNow.AddHours(5));
@@ -52,7 +52,7 @@ public class ScheduledPeriodTests(ApiFixture fixture) : IClassFixture<ApiFixture
         await SetOpensAtAsync(app, period.Id, DateTimeOffset.UtcNow.AddMinutes(-1));
         Assert.Equal(1, await opener.RunOnceAsync(CancellationToken.None));
         Assert.Equal(0, await opener.RunOnceAsync(CancellationToken.None));
-        Assert.Equal(2, await CountAsync(app, "Enter your leave for Dec 2026"));
+        Assert.Equal(2, await CountAsync(app, "Apply leave: Dec 2026"));
         Assert.Equal(HttpStatusCode.OK, (await officer.PutAsJsonAsync(url, days, ApiFixture.Json)).StatusCode);
     }
 
@@ -73,7 +73,7 @@ public class ScheduledPeriodTests(ApiFixture fixture) : IClassFixture<ApiFixture
         var moved = await Read<PeriodDto>(await admin.PutAsJsonAsync($"/api/admin/periods/{period.Id}",
             new UpsertPeriodRequest(period.Name, period.StartDate, period.EndDate, null, OpensAt: later), ApiFixture.Json));
         Assert.Equal(later.ToUnixTimeSeconds(), moved.OpensAt!.Value.ToUnixTimeSeconds());
-        Assert.Equal(1, await CountAsync(app, "now opens on"));
+        Assert.Equal(1, await CountAsync(app, "leave rescheduled"));
 
         var open = await Read<PeriodDto>(await admin.PutAsJsonAsync($"/api/admin/periods/{period.Id}",
             new UpsertPeriodRequest(period.Name, period.StartDate, period.EndDate, null, OpensAt: null), ApiFixture.Json));

@@ -101,7 +101,7 @@ public class FacilityTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         // The audit log is app-wide: masters only.
         Assert.Equal(HttpStatusCode.Forbidden, (await sup.GetAsync("/api/admin/audit")).StatusCode);
         var bell = await Read<NotificationsDto>(await master.GetAsync("/api/notifications"));
-        Assert.Equal("New app feedback: Bug", Assert.Single(bell.Items, n => n.Kind == "feedback").Title);
+        Assert.Equal("App feedback: Bug", Assert.Single(bell.Items, n => n.Kind == "feedback").Title);
 
         // Back in HTF the master sees HTF's officer only; with no hospital picked, hospital pages ask for one.
         await Read<MeDto>(await master.PostAsJsonAsync("/api/auth/facility", new SetFacilityRequest(Facility.HtfId)));

@@ -57,8 +57,8 @@ public static class SwapEndpoints
             db.SwapRequests.Add(swap);
 
             string fromName = await NameAsync(db, me, ct);
-            await notify.ToPeopleAsync([other.Value], Notifier.SwapRequest, $"{fromName} asks to swap on-call dates",
-                $"{fromName} would take your {Day(req.ToDate)} and give you {Day(req.FromDate)} ({run.Period!.Name})." +
+            await notify.ToPeopleAsync([other.Value], Notifier.SwapRequest, $"Swap request from {fromName}",
+                $"Takes your {Day(req.ToDate)}, gives you {Day(req.FromDate)} ({run.Period!.Name})." +
                 (swap.Note is null ? "" : $"\nNote: {swap.Note}"), "/my-oncall", email: true, ct);
             Mapping.Log(db, http, "swap.request", me, new
             {
@@ -94,9 +94,9 @@ public static class SwapEndpoints
 
             string fromName = await NameAsync(db, swap.FromPersonId, ct), toName = await NameAsync(db, swap.ToPersonId, ct);
             await notify.ToPeopleAsync([swap.FromPersonId], Notifier.SwapAccepted, $"{toName} accepted your swap",
-                $"You're now on call on {Day(swap.ToDate)} instead of {Day(swap.FromDate)} ({run.Period!.Name}).", "/my-oncall", email: false, ct);
-            await notify.ToAdminsAsync(Notifier.SwapAccepted, $"Swap in {run.Period.Name}",
-                $"{fromName} ({Day(swap.FromDate)}) and {toName} ({Day(swap.ToDate)}) swapped dates.", "/admin/rota", ct);
+                $"Now on call {Day(swap.ToDate)} instead of {Day(swap.FromDate)} ({run.Period!.Name}).", "/my-oncall", email: false, ct);
+            await notify.ToAdminsAsync(Notifier.SwapAccepted, $"Duty swap: {run.Period.Name}",
+                $"{fromName} ({Day(swap.FromDate)}) ↔ {toName} ({Day(swap.ToDate)}).", "/admin/rota", ct);
             await ExpireStaleAsync(db, run, notify, ct);
             Mapping.Log(db, http, "swap.accept", swap.ToPersonId, new { period = run.Period.Name }, id,
                 new Dictionary<string, string> { [Day(swap.FromDate)] = fromName, [Day(swap.ToDate)] = toName },
@@ -117,7 +117,7 @@ public static class SwapEndpoints
             swap.RespondedAt = DateTimeOffset.UtcNow;
             string toName = await NameAsync(db, swap.ToPersonId, ct);
             await notify.ToPeopleAsync([swap.FromPersonId], Notifier.SwapDeclined, $"{toName} declined your swap",
-                $"You keep {Day(swap.FromDate)}; {toName} keeps {Day(swap.ToDate)}.", "/my-oncall", email: false, ct);
+                $"No change: you keep {Day(swap.FromDate)}.", "/my-oncall", email: false, ct);
             Mapping.Log(db, http, "swap.decline", swap.ToPersonId, new { swap.FromDate, swap.ToDate, with = await NameAsync(db, swap.FromPersonId, ct) }, id);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -133,8 +133,8 @@ public static class SwapEndpoints
             swap.Status = SwapStatus.Cancelled;
             swap.RespondedAt = DateTimeOffset.UtcNow;
             string fromName = await NameAsync(db, swap.FromPersonId, ct);
-            await notify.ToPeopleAsync([swap.ToPersonId], Notifier.SwapCancelled, $"{fromName} withdrew a swap request",
-                $"The request to swap your {Day(swap.ToDate)} for {Day(swap.FromDate)} was withdrawn.", "/my-oncall", email: false, ct);
+            await notify.ToPeopleAsync([swap.ToPersonId], Notifier.SwapCancelled, $"Swap withdrawn by {fromName}",
+                $"The request for your {Day(swap.ToDate)} ↔ {Day(swap.FromDate)} was cancelled.", "/my-oncall", email: false, ct);
             Mapping.Log(db, http, "swap.cancel", swap.FromPersonId, new { swap.FromDate, swap.ToDate, with = await NameAsync(db, swap.ToPersonId, ct) }, id);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -157,7 +157,7 @@ public static class SwapEndpoints
             s.Status = SwapStatus.Expired;
             s.RespondedAt = DateTimeOffset.UtcNow;
             await notify.ToPeopleAsync([s.FromPersonId, s.ToPersonId], Notifier.SwapCancelled,
-                $"Swap request closed ({Day(s.FromDate)} ↔ {Day(s.ToDate)})", reason, "/my-oncall", email: false, ct);
+                $"Swap cancelled ({Day(s.FromDate)} ↔ {Day(s.ToDate)})", reason, "/my-oncall", email: false, ct);
         }
     }
 

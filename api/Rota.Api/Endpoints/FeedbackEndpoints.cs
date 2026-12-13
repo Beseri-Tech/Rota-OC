@@ -49,9 +49,9 @@ public static class FeedbackEndpoints
                 after: new { feedback.Category, feedback.Page, feedback.Message });
             string preview = message.Length > 200 ? message[..200] + "…" : message;
             if (feedback.FacilityId is null)
-                await notifier.ToMastersAsync(Notifier.Feedback, $"New app feedback: {feedback.Category}", preview, "/admin/feedback", ct);
+                await notifier.ToMastersAsync(Notifier.Feedback, $"App feedback: {feedback.Category}", preview, "/admin/feedback", ct);
             else
-                await notifier.ToAdminsAsync(Notifier.Feedback, $"New feedback: {feedback.Category}", preview, "/admin/feedback", ct);
+                await notifier.ToAdminsAsync(Notifier.Feedback, $"Feedback: {feedback.Category}", preview, "/admin/feedback", ct);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/admin/feedback/{feedback.Id}", new { feedback.Id });
         });

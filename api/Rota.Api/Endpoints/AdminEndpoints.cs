@@ -229,19 +229,20 @@ public static class AdminEndpoints
             db.Periods.Add(period);
             var excluded = await SetExclusionsAsync(db, period.Id, req.ExcludedPersonIds, ct);
             await PeriodDays.CopyFromMasterAsync(db, period, period.StartDate, period.EndDate, ct);
-            string deadline = req.LeaveDeadline is { } d ? $" until {SwapEndpoints.Day(d)}" : "";
+            string deadline = req.LeaveDeadline is { } d ? $" Enter dates by {SwapEndpoints.Day(d)}." : "";
+            string range = $"{SwapEndpoints.Day(req.StartDate)} – {SwapEndpoints.Day(req.EndDate)}";
             if (period.OpensAt is { } opensAt)
             {
                 // Scheduled: officers are told when it opens (in-app and email); PeriodOpener sends the reminders and the opening notice.
                 MarkRemindersSent(period, now);
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} opens on {clock.Format(opensAt)}",
-                    $"Leave for {SwapEndpoints.Day(req.StartDate)} - {SwapEndpoints.Day(req.EndDate)} opens on {clock.Format(opensAt)}. " +
-                    $"You can't enter leave until then; you'll be notified when it opens{deadline}.", $"/my-leave?period={period.Id}", email: true, ct, except: excluded);
+                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} leave scheduled",
+                    $"Opens {clock.Format(opensAt)} for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded,
+                    emailBody: $"Leave entry for the {period.Name} rota ({range}) opens on {clock.Format(opensAt)}. You'll be told when it opens.{deadline}");
             }
             else
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Enter your leave for {period.Name}",
-                    $"Leave for {SwapEndpoints.Day(req.StartDate)} - {SwapEndpoints.Day(req.EndDate)} is open{deadline}.", $"/my-leave?period={period.Id}", email: false, ct,
-                    except: excluded);
+                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Apply leave: {period.Name}",
+                    $"Open now for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded,
+                    emailBody: $"Leave entry for the {period.Name} rota ({range}) is now open.{deadline}");
             Mapping.Log(db, http, "period.create", null, null, period.Id, after: Audit.Period(period));
             await db.SaveChangesAsync(ct);
             return Results.Ok(period.ToDto(clock.Today) with { ExcludedPersonIds = excluded });
@@ -339,8 +340,8 @@ public static class AdminEndpoints
             else { grant.Points = req.Points; grant.Reason = reason; }
 
             if (req.Points > (grant?.Points ?? 0))
-                await notify.ToPeopleAsync([personId], Notifier.Points, $"You have {req.Points} extra leave point(s)",
-                    reason is null ? "Added by the admin for this period." : $"Reason: {reason}", "/my-leave", email: false, ct);
+                await notify.ToPeopleAsync([personId], Notifier.Points, $"+{req.Points} leave point(s) credited",
+                    reason ?? "Credited by the admin for this period.", "/my-leave", email: false, ct);
             Mapping.Log(db, http, "points.grant", personId, new { period = period.Name }, id, before,
                 req.Points == 0 ? null : new { req.Points, Reason = reason });
             await db.SaveChangesAsync(ct);
@@ -422,8 +423,8 @@ public static class AdminEndpoints
         if (notify is not null)
         {
             var excluded = await db.PeriodExclusions.Where(x => x.PeriodId == id).Select(x => x.PersonId).ToListAsync(ct);
-            await notify.ToOnCallOfficersAsync(Notifier.Locked, $"Leave entry for {period.Name} is closed",
-                "Leave can no longer be changed. The rota is being prepared.", $"/my-leave?period={id}", email: false, ct, except: excluded);
+            await notify.ToOnCallOfficersAsync(Notifier.Locked, $"{period.Name} leave closed",
+                "Entries are locked. The rota is being prepared.", $"/my-leave?period={id}", email: false, ct, except: excluded);
         }
         Mapping.Log(db, http, $"period.{to.ToString().ToLowerInvariant()}", null, null, id, before, Audit.Period(period));
         await db.SaveChangesAsync(ct);
@@ -465,20 +466,22 @@ public static class AdminEndpoints
         if (next == current) return;
 
         var excluded = await db.PeriodExclusions.Where(x => x.PeriodId == period.Id).Select(x => x.PersonId).ToListAsync(ct);
-        string range = $"{SwapEndpoints.Day(period.StartDate)} - {SwapEndpoints.Day(period.EndDate)}";
+        string range = $"{SwapEndpoints.Day(period.StartDate)} – {SwapEndpoints.Day(period.EndDate)}";
         if (next is { } at)
         {
             period.OpensAt = at;
             MarkRemindersSent(period, now);
-            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} now opens on {clock.Format(at)}",
-                $"The opening time for leave for {range} changed. It now opens on {clock.Format(at)}.", $"/my-leave?period={period.Id}", email: true, ct,
+            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} leave rescheduled",
+                $"Now opens {clock.Format(at)} ({range}).", $"/my-leave?period={period.Id}", email: true, ct,
                 except: excluded, facilityId: period.FacilityId);
         }
         else
         {
             period.OpensAt = null;
-            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Enter your leave for {period.Name}",
-                $"Leave for {range} is open now.", $"/my-leave?period={period.Id}", email: true, ct, except: excluded, facilityId: period.FacilityId);
+            string deadline = period.LeaveDeadline is { } d ? $" Enter dates by {SwapEndpoints.Day(d)}." : "";
+            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Apply leave: {period.Name}",
+                $"Open now for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded, facilityId: period.FacilityId,
+                emailBody: $"Leave entry for the {period.Name} rota ({range}) is now open.{deadline}");
         }
     }
 

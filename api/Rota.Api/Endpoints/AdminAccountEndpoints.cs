@@ -123,19 +123,18 @@ public static class AdminAccountEndpoints
 
     private static bool QueueInvite(RotaDbContext db, Mailer mailer, HttpContext http, Person a, string temp) =>
         mailer.Enqueue(db, a.Email!, new EmailContent(
-            Subject: "You've been invited to On-Call Rota",
-            Heading: "You've been invited to On-Call Rota",
+            Subject: "Welcome to On-Call Rota",
+            Heading: "Welcome to On-Call Rota",
             Paragraphs:
             [
-                "You have been invited to On-Call Rota, the on-call roster and leave planner for dental officers" +
+                "Your On-Call Rota account is ready. It's the on-call rota and leave planner for dental officers" +
                 (a.FacilityId is { } fid && db.Facilities.Find(fid)?.Name is { } name
                     ? $" at {name}." : "."),
-                "Use it to apply for leave, see your on-call dates and swap shifts with colleagues.",
-                "Sign in with the details below:",
+                "Sign in with the details below to manage leave, see your on-call dates and arrange swaps:",
             ],
-            ButtonText: "Sign in to On-Call Rota",
+            ButtonText: "Sign in",
             ButtonUrl: $"{mailer.BaseUrl(http)}/login",
             Details: [("Email", a.Email!), ("Temporary password", temp)],
-            Note: $"You'll be asked to choose your own password when you first sign in. " +
+            Note: $"You'll choose your own password when you first sign in. " +
                   $"The temporary password expires in {TempPasswordLifetime.TotalDays:0} days."), http);
 }
