@@ -30,7 +30,27 @@ async function problemMessage(res: Response): Promise<{ message: string; code?: 
   }
 }
 
-async function send(method: string, path: string, body: unknown, token: string | null) {
+/** Every API call gives up after this long. Uploads and the ETAP PDF use their own fetch and have no limit. */
+const TIMEOUT_MS = 30_000
+/** Sign-in and token refresh: a little over the server's 60 s connection-pool wait, so at peak the server answers first. */
+const AUTH_TIMEOUT_MS = 65_000
+const TIMEOUT_MESSAGE = "Couldn't reach the server. Check your connection and try again."
+
+/** Runs fn with an abort signal that fires after TIMEOUT_MS; a timeout becomes an ApiError with code "timeout". */
+async function withTimeout<T>(fn: (signal: AbortSignal) => Promise<T>, ms = TIMEOUT_MS): Promise<T> {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), ms)
+  try {
+    return await fn(ctl.signal)
+  } catch (e) {
+    if (ctl.signal.aborted) throw new ApiError(0, TIMEOUT_MESSAGE, 'timeout')
+    throw e
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function send(method: string, path: string, body: unknown, token: string | null, signal: AbortSignal) {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     'X-App-Version': appVersion,
@@ -38,16 +58,16 @@ async function send(method: string, path: string, body: unknown, token: string |
   }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
-  return fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
+  return fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal })
 }
 
 /** One refresh at a time: concurrent 401s share the same in-flight call. */
 let refreshing: Promise<boolean> | null = null
 function refresh(): Promise<boolean> {
-  refreshing ??= (async () => {
+  refreshing ??= withTimeout(async signal => {
     const rt = getRefreshToken()
     if (!rt) return false
-    const res = await send('POST', '/api/auth/token/refresh', { refreshToken: rt }, null)
+    const res = await send('POST', '/api/auth/token/refresh', { refreshToken: rt }, null, signal)
     if (res.status === 401) {
       await clearSession()
       return false
@@ -55,13 +75,17 @@ function refresh(): Promise<boolean> {
     if (!res.ok) throw new ApiError(res.status, (await problemMessage(res)).message)
     await saveTokens((await res.json()) as TokenResponse)
     return true
-  })().finally(() => { refreshing = null })
+  }, AUTH_TIMEOUT_MS).finally(() => { refreshing = null })
   return refreshing
 }
 
-async function request<T>(method: string, path: string, body?: unknown, auth = true): Promise<T> {
-  let res = await send(method, path, body, auth ? getAccessToken() : null)
-  if (res.status === 401 && auth && (await refresh())) res = await send(method, path, body, getAccessToken())
+function request<T>(method: string, path: string, body?: unknown, auth = true, ms = TIMEOUT_MS): Promise<T> {
+  return withTimeout(signal => attempt<T>(method, path, body, auth, signal), ms)
+}
+
+async function attempt<T>(method: string, path: string, body: unknown, auth: boolean, signal: AbortSignal): Promise<T> {
+  let res = await send(method, path, body, auth ? getAccessToken() : null, signal)
+  if (res.status === 401 && auth && (await refresh())) res = await send(method, path, body, getAccessToken(), signal)
   if (!res.ok) {
     const { message, code, data } = await problemMessage(res)
     if (res.status === 426 && code === 'update-required') updateRequired.set(true)
@@ -82,6 +106,7 @@ export async function signIn(email: string, password: string) {
     'POST', '/api/auth/token',
     { email, password, platform: Platform.OS, appVersion },
     false,
+    AUTH_TIMEOUT_MS,
   )
   await saveTokens(t)
 }
