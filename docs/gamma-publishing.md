@@ -182,6 +182,8 @@ The category and SDG go on the GAMMA upload form.
    - apply to JTISA for the services it keeps; or
    - move the API and database to MyGovCloud@PDSA virtual machines. The Docker stack fits its IaaS packages.
 
+   **Chosen path:** move to MyGovCloud@PDSA first, then publish through GAMMA. See [mygovcloud-pdsa.md](mygovcloud-pdsa.md).
+
    Expo push and Firebase aren't covered by the circular at all. Ask whether they're acceptable; if not, send push directly through FCM and APNs from the API.
 
 **Gaps in the app**
