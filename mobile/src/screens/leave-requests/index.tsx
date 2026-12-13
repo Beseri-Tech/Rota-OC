@@ -1,7 +1,9 @@
 import { useRouter } from 'expo-router'
+import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
+import { documentViewUrl } from '@/api/documents'
 import { kindLabel, type LeaveRequestRange, type LeaveRequestStatus, useCancelLeaveRange, useMyLeaveRequests } from '@/api/leave-requests'
 import { Button, Empty, ErrorState, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
@@ -81,10 +83,14 @@ function Row({ r, onWithdraw }: { r: LeaveRequestRange; onWithdraw: () => void }
         {r.addedByAdmin ? `${kindLabel(r.kind)} · ${r.reason} · added by the admin` : `${kindLabel(r.kind)} · ${r.reason}`}
       </Text>
       {r.documentName ? (
-        <View style={styles.doc}>
+        <Pressable
+          style={styles.doc}
+          accessibilityRole="link"
+          accessibilityLabel={`Open document ${r.documentName}`}
+          onPress={() => { if (r.documentId) void documentViewUrl(r.documentId).then(u => WebBrowser.openBrowserAsync(u)).catch(() => {}) }}>
           <Icon name={{ ios: 'paperclip', md: 'attach_file' }} color={t.text2} size={14} />
           <Text style={[ui.meta, { color: t.text2, flex: 1 }]} numberOfLines={1}>{r.documentName}</Text>
-        </View>
+        </Pressable>
       ) : null}
       {r.decisionNote && (r.status === 'Rejected' || r.status === 'Approved') ? (
         <View style={[styles.note, { backgroundColor: r.status === 'Rejected' ? t.leaveBg : t.surface }]}>

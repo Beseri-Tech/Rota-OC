@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { del, get, post } from './client'
+import { type PickedFile, uploadLeaveDocument } from './documents'
+import { hapticError, hapticSuccess } from '@/utils/haptics'
 
 export type LeaveKind = 'Trip' | 'Cr' | 'Relief' | 'Other'
 export type LeaveRequestStatus = 'Pending' | 'Approved' | 'Rejected' | 'Cancelled' | 'Removed'
@@ -22,7 +24,7 @@ export interface LeaveRequestRange {
   addedByAdmin?: boolean
 }
 
-export interface NewLeaveRange { startDate: string; endDate: string; kind: LeaveKind; reason: string }
+export interface NewLeaveRange { startDate: string; endDate: string; kind: LeaveKind; reason: string; document?: PickedFile | null }
 
 export const useMyLeaveRequests = () =>
   useQuery({ queryKey: ['leaveRequests', 'mine'], queryFn: () => get<LeaveRequestRange[]>('/api/leave-requests/mine') })
@@ -36,12 +38,17 @@ function useRefreshAfter() {
 export function useSendLeaveRequest() {
   const refresh = useRefreshAfter()
   return useMutation({
-    mutationFn: (range: NewLeaveRange) => post<LeaveRequestRange[]>('/api/leave-requests', { ranges: [range] }),
-    onSuccess: refresh,
+    mutationFn: async ({ document, ...range }: NewLeaveRange) =>
+      post<LeaveRequestRange[]>('/api/leave-requests', { ranges: [{ ...range, documentId: document ? await uploadLeaveDocument(document) : null }] }),
+    onSuccess: () => { hapticSuccess(); return refresh() },
+    onError: hapticError,
   })
 }
 
 export function useCancelLeaveRange() {
   const refresh = useRefreshAfter()
-  return useMutation({ mutationFn: (id: string) => del<void>(`/api/leave-requests/ranges/${id}`), onSuccess: refresh })
+  return useMutation({ mutationFn: (id: string) => del<void>(`/api/leave-requests/ranges/${id}`),
+    onSuccess: () => { hapticSuccess(); return refresh() },
+    onError: hapticError,
+  })
 }

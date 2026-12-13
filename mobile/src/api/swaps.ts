@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
+import { hapticError, hapticSuccess } from '@/utils/haptics'
+
 import { get, post } from './client'
 import type { IsoDate } from './types'
 
@@ -25,6 +27,8 @@ export function useSwapAction() {
   const refresh = useRefreshAfterSwap()
   return useMutation({
     mutationFn: ({ id, action }: { id: string; action: SwapAction }) => post<void>(`/api/swaps/${id}/${action}`),
+    onSuccess: hapticSuccess,
+    onError: hapticError,
     onSettled: refresh,   // also on error: the request may have been closed meanwhile
   })
 }
@@ -33,6 +37,8 @@ export function useRequestSwap() {
   const refresh = useRefreshAfterSwap()
   return useMutation({
     mutationFn: (b: { runId: string; fromDate: IsoDate; toDate: IsoDate; note: string | null }) => post<Swap>('/api/swaps', b),
+    onSuccess: hapticSuccess,
+    onError: hapticError,
     onSettled: refresh,
   })
 }

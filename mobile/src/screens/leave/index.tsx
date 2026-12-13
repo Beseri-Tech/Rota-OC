@@ -11,6 +11,7 @@ import { PeriodPicker } from '@/components/period-picker'
 import { Button, Empty, ErrorState, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
+import { hapticSelect, hapticSuccess } from '@/utils/haptics'
 
 import { DaySheet } from './day-sheet'
 import { applyMany, dayCap, dayCost, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft, stateOf, type DayKind, type DayState } from './rules'
@@ -156,7 +157,11 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
       preferred: d.value.preferred, excluded: false, revision: d.from.revision,
     }
     save.mutate(body, {
-      onSuccess: () => { setDraft(null); setConflict(null); setDone(true) },
+      onSuccess: () => {
+        setDraft(null); setConflict(null); setDone(true)
+        hapticSuccess()
+        setTimeout(() => setDone(false), 3000)   // the green check is brief, then the bar goes away
+      },
       onError: e => {
         const api = e instanceof ApiError ? e : null
         if (api?.status === 409 && api.code === 'stale' && api.data?.entries) setConflict(api.data.entries as Entries)
@@ -354,7 +359,7 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
                     <Pressable
                       disabled={!tappable}
                       onPress={() => (selecting ? toggle(date) : setSheetDate(date))}
-                      onLongPress={() => { if (!selecting) setSelected(new Set([date])) }}
+                      onLongPress={() => { if (!selecting) { hapticSelect(); setSelected(new Set([date])) } }}
                       accessibilityRole={selecting ? 'checkbox' : 'button'}
                       accessibilityLabel={dayLabel(date, i)}
                       accessibilityHint={selecting ? undefined : 'Press and hold to select several days'}
