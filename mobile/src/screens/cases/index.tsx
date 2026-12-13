@@ -23,7 +23,7 @@ function Log() {
   const me = useMe().data
   const [month, setMonth] = useState(todayIso().slice(0, 7))
   const list = useCases(month, me?.personId)
-  const add = <Button title="New case" onPress={() => router.push('/(tabs)/(more)/cases/new')} />
+  const add = <Button title="+  New case" onPress={() => router.push('/(tabs)/(more)/cases/new')} />
 
   if (me && !me.personId) return <Empty title="Officers only" hint="Only officers on the rota record on-call cases." />
   if (!list.data && list.error) return <ErrorState message={list.error.message} onRetry={() => void list.refetch()} />
@@ -39,10 +39,7 @@ function Log() {
       {add}
       <MonthSwitcher month={month} onChange={setMonth} />
       {!list.data ? <Text style={[ui.meta, { color: t.text2, textAlign: 'center' }]}>Loading...</Text> : groups.length === 0 ? (
-        <>
-          <Empty title="No cases this month" hint="Cases you record while on call appear here." />
-          {add}
-        </>
+        <Empty title="No cases this month" hint="Cases you record while on call appear here." />
       ) : (
         <>
           <Text style={[ui.meta, { color: t.text2, textAlign: 'center' }]}>

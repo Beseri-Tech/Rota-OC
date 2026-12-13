@@ -1,10 +1,11 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import { format, parseISO } from 'date-fns'
 import { useState } from 'react'
-import { Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
+import { DatePickerDialog, Host, TimePickerDialog } from '@expo/ui/jetpack-compose'
+import { Platform, Pressable, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native'
 
 import { Icon, type IconName, styles as ui } from '@/components/ui'
-import { radius, space, useTheme } from '@/theme'
+import { radius, space, type Theme, useTheme } from '@/theme'
 
 export type Tint = { bg: string; fg: string }
 
@@ -100,13 +101,20 @@ export function PickOrType({ options, value, onChange, placeholder }: {
   )
 }
 
-/** A row showing the date; tapping opens the native picker (dialog on Android, inline on iOS). Times use TimeField. */
+/** A row showing the date or time; tapping opens the picker. Android: the Material dialog, coloured from the app's theme
+ * instead of the phone's wallpaper colours. iOS: the native inline calendar or wheel. */
 export function PickerField({ mode, value, onPick, label }: { mode: 'date' | 'time'; value: string; onPick: (v: string) => void; label: string }) {
   const t = useTheme()
+  const scheme = useColorScheme() === 'dark' ? 'dark' : 'light'
   const [open, setOpen] = useState(false)
   const ios = Platform.OS === 'ios'
   const date = value ? (mode === 'date' ? parseISO(value) : new Date(2000, 0, 1, Number(value.slice(0, 2)), Number(value.slice(3, 5)))) : new Date()
   const shown = value ? (mode === 'date' ? format(parseISO(value), 'EEE d MMM yyyy') : value) : mode === 'date' ? 'Choose a date' : 'Choose a time'
+  const dialog = {
+    color: t.brand,
+    elementColors: pickerColors(t),
+    onDismissRequest: () => setOpen(false),
+  }
   return (
     <View style={{ gap: space.xs }}>
       <Pressable
@@ -117,117 +125,51 @@ export function PickerField({ mode, value, onPick, label }: { mode: 'date' | 'ti
         <Icon name={mode === 'date' ? { ios: 'calendar', md: 'calendar_month' } : { ios: 'clock', md: 'schedule' }} color={t.brand} size={20} />
         <Text style={[ui.body, { color: value ? t.ink : t.text3, flex: 1 }]}>{shown}</Text>
       </Pressable>
-      {open ? (
+      {open && !ios ? (
+        <Host colorScheme={scheme}>
+          {mode === 'time' ? (
+            <TimePickerDialog {...dialog} is24Hour initialDate={date.toISOString()}
+              onDateSelected={d => { setOpen(false); onPick(format(d, 'HH:mm')) }} />
+          ) : (
+            // Material date pickers work in UTC days: send the local day as a UTC day and read it back the same way.
+            <DatePickerDialog {...dialog} initialDate={`${format(date, 'yyyy-MM-dd')}T00:00:00.000Z`}
+              onDateSelected={d => { setOpen(false); onPick(d.toISOString().slice(0, 10)) }} />
+          )}
+        </Host>
+      ) : null}
+      {open && ios ? (
         <DateTimePicker
           value={date}
           mode={mode}
-          is24Hour
-          display={ios ? (mode === 'date' ? 'inline' : 'spinner') : 'default'}
+          display={mode === 'date' ? 'inline' : 'spinner'}
           accentColor={t.brand}
-          style={ios ? { height: mode === 'date' ? 340 : 180 } : undefined}
-          onChange={(e, d) => {
-            if (!ios) setOpen(false)
-            if (e.type === 'set' && d) onPick(mode === 'date' ? format(d, 'yyyy-MM-dd') : format(d, 'HH:mm'))
-          }}
+          style={{ height: mode === 'date' ? 340 : 180 }}
+          onValueChange={(_, d) => onPick(mode === 'date' ? format(d, 'yyyy-MM-dd') : format(d, 'HH:mm'))}
         />
       ) : null}
     </View>
   )
 }
 
-const HOURS = Array.from({ length: 24 }, (_, i) => i)
-const MINUTES = Array.from({ length: 12 }, (_, i) => i * 5)
-const pad = (n: number) => String(n).padStart(2, '0')
-
-/** Time without the system clock dialog: tap the hour, then the minute, from two small grids; ±1 for exact minutes. */
-export function TimeField({ value, onPick, label }: { value: string; onPick: (v: string) => void; label: string }) {
-  const t = useTheme()
-  const [open, setOpen] = useState(false)
-  const [part, setPart] = useState<'h' | 'm'>('h')
-  const h = value ? Number(value.slice(0, 2)) : null
-  const m = value ? Number(value.slice(3, 5)) : null
-  const pick = (hh: number, mm: number) => onPick(`${pad(hh)}:${pad(((mm % 60) + 60) % 60)}`)
-  const now = () => { const d = new Date(); pick(d.getHours(), d.getMinutes()); setOpen(false) }
-  const cell = (on: boolean) => [styles.cell, { backgroundColor: on ? t.brand : t.surface }]
-  const cellText = (on: boolean) => [styles.cellText, { color: on ? t.onBrand : t.ink }]
-  return (
-    <View style={{ gap: space.sm, flex: 1 }}>
-      <Pressable
-        onPress={() => { setPart('h'); setOpen(o => !o) }}
-        accessibilityRole="button"
-        accessibilityLabel={`${label}: ${value || 'not chosen'}`}
-        style={[styles.field, { backgroundColor: t.appBg, borderColor: open ? t.brand : t.line }]}>
-        <Icon name={{ ios: 'clock', md: 'schedule' }} color={t.brand} size={20} />
-        <Text style={[styles.time, { color: value ? t.ink : t.text3 }]}>{value || '--:--'}</Text>
-      </Pressable>
-      {open ? (
-        <View style={[styles.panel, { backgroundColor: t.card, borderColor: t.line }]}>
-          <View style={styles.panelHead}>
-            {(['h', 'm'] as const).map(p => (
-              <Pressable key={p} onPress={() => setPart(p)} accessibilityRole="tab" accessibilityState={{ selected: part === p }}
-                style={[styles.seg, { backgroundColor: part === p ? t.brandSoft : 'transparent' }]}>
-                <Text style={[styles.segText, { color: part === p ? t.brandDark : t.text2 }]}>
-                  {p === 'h' ? (h === null ? '--' : pad(h)) : (m === null ? '--' : pad(m))}
-                </Text>
-              </Pressable>
-            ))}
-            <View style={{ flex: 1 }} />
-            <Pressable onPress={now} accessibilityRole="button" hitSlop={8} style={[styles.now, { borderColor: t.line }]}>
-              <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Now</Text>
-            </Pressable>
-          </View>
-          <Text style={[ui.meta, { color: t.text2 }]}>{part === 'h' ? 'Hour' : 'Minute'}</Text>
-          <View style={styles.grid}>
-            {(part === 'h' ? HOURS : MINUTES).map(n => {
-              const on = part === 'h' ? n === h : n === m
-              return (
-                <View key={n} style={styles.cellWrap}>
-                  <Pressable
-                    onPress={() => (part === 'h' ? (pick(n, m ?? 0), setPart('m')) : (pick(h ?? 0, n), setOpen(false)))}
-                    accessibilityRole="button" accessibilityLabel={part === 'h' ? `${n} hours` : `${n} minutes`}
-                    style={cell(on)}>
-                    <Text style={cellText(on)}>{pad(n)}</Text>
-                  </Pressable>
-                </View>
-              )
-            })}
-          </View>
-          {part === 'm' ? (
-            <View style={styles.fine}>
-              {[-1, 1].map(d => (
-                <Pressable key={d} onPress={() => pick(h ?? 0, (m ?? 0) + d)} accessibilityRole="button"
-                  accessibilityLabel={d < 0 ? 'One minute earlier' : 'One minute later'} style={[styles.fineBtn, { backgroundColor: t.surface }]}>
-                  <Text style={[styles.cellText, { color: t.ink }]}>{d < 0 ? '− 1 min' : '+ 1 min'}</Text>
-                </Pressable>
-              ))}
-              <Pressable onPress={() => setOpen(false)} accessibilityRole="button" style={[styles.fineBtn, { backgroundColor: t.brand }]}>
-                <Text style={[styles.cellText, { color: t.onBrand }]}>Done</Text>
-              </Pressable>
-            </View>
-          ) : null}
-        </View>
-      ) : null}
-    </View>
-  )
-}
+/** Every Material picker colour from the app's palette, so no part falls back to the wallpaper colours. */
+const pickerColors = (t: Theme) => ({
+  containerColor: t.card, titleContentColor: t.text2, headlineContentColor: t.ink, weekdayContentColor: t.text2,
+  subheadContentColor: t.text2, navigationContentColor: t.text2, dividerColor: t.line,
+  yearContentColor: t.ink, currentYearContentColor: t.brand, selectedYearContentColor: t.onBrand, selectedYearContainerColor: t.brand,
+  dayContentColor: t.ink, selectedDayContentColor: t.onBrand, selectedDayContainerColor: t.brand,
+  todayContentColor: t.brand, todayDateBorderColor: t.brand,
+  clockDialColor: t.surface, clockDialContentColor: t.ink, clockDialSelectedContentColor: t.onBrand, selectorColor: t.brand,
+  timeSelectorContainerColor: t.surface, timeSelectorContentColor: t.ink,
+  timeSelectorSelectedContainerColor: t.brandSoft, timeSelectorSelectedContentColor: t.brandDark,
+  periodSelectorBorderColor: t.line, periodSelectorContainerColor: t.surface, periodSelectorContentColor: t.ink,
+  periodSelectorSelectedContainerColor: t.brandSoft, periodSelectorSelectedContentColor: t.brandDark,
+})
 
 const styles = StyleSheet.create({
   group: { padding: space.md, gap: space.md },
   groupHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
   tile: { width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   groupTitle: { flex: 1, fontSize: 16, fontWeight: '600' },
-  time: { flex: 1, fontSize: 18, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  panel: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, padding: space.md, gap: space.sm },
-  panelHead: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  seg: { borderRadius: radius.control, paddingHorizontal: space.md, paddingVertical: space.xs },
-  segText: { fontSize: 28, fontWeight: '700', fontVariant: ['tabular-nums'] },
-  now: { borderWidth: 1, borderRadius: radius.pill, paddingHorizontal: space.md, minHeight: 40, justifyContent: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -3 },
-  cellWrap: { width: `${100 / 6}%`, padding: 3 },
-  cell: { minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  cellText: { fontSize: 15, fontWeight: '600', fontVariant: ['tabular-nums'] },
-  fine: { flexDirection: 'row', gap: space.sm, marginTop: space.xs },
-  fineBtn: { flex: 1, minHeight: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   chip: { minHeight: 40, borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: space.md, justifyContent: 'center' },
   input: { minHeight: 48, borderRadius: radius.control, borderWidth: 1, paddingHorizontal: space.md, paddingVertical: space.sm, fontSize: 16 },

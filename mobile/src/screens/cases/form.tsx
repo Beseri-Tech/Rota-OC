@@ -7,7 +7,7 @@ import { useMe } from '@/api/queries'
 import { Button, Empty, Icon, styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
 
-import { Chips, Group, Input, Labelled, PickerField, PickOrType, TimeField } from './fields'
+import { Chips, Group, Input, Labelled, PickerField, PickOrType } from './fields'
 import { addIsoDays, blank, carryOver, type CaseSection, currentShift, requiredFields, duration, minutesBetween, seenDateFor, toBody, toInput } from './logic'
 import { sharePassover } from './passover'
 
@@ -84,8 +84,8 @@ export function CaseForm({ editing }: { editing?: OnCallCase }) {
               value={nextDay ? 'next' : 'same'} onChange={x => set('date', x === 'next' ? addIsoDays(shift, 1) : shift)} />
           </Labelled>
           <View style={styles.pair}>
-            <View style={{ flex: 1 }}><Labelled label="Start" required><TimeField label="Time start" value={v.timeStart} onPick={setStart} /></Labelled></View>
-            <View style={{ flex: 1 }}><Labelled label="Finish" required><TimeField label="Time finish" value={v.timeFinish} onPick={x => set('timeFinish', x)} /></Labelled></View>
+            <View style={{ flex: 1 }}><Labelled label="Start" required><PickerField mode="time" label="Time start" value={v.timeStart} onPick={setStart} /></Labelled></View>
+            <View style={{ flex: 1 }}><Labelled label="Finish" required><PickerField mode="time" label="Time finish" value={v.timeFinish} onPick={x => set('timeFinish', x)} /></Labelled></View>
           </View>
           {minutes ? <Text style={[ui.meta, { color: t.shiftText }]}>Duration {duration(minutes)}</Text> : null}
         </Group>
