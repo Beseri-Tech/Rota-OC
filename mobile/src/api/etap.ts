@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { File, Paths } from 'expo-file-system'
+import { Directory, File, Paths } from 'expo-file-system'
+import * as SecureStore from 'expo-secure-store'
 import { fetch } from 'expo/fetch'
 
 import { hapticError, hapticSuccess } from '@/utils/haptics'
@@ -51,8 +52,29 @@ export async function downloadEtapPdf(month: string): Promise<string> {
   deleteEtapPdfs()
   const file = new File(Paths.cache, `ETAP ${month}.pdf`)
   file.create()
-  file.write(new Uint8Array(await res.arrayBuffer()))
+  await file.write(new Uint8Array(await res.arrayBuffer()))
   return file.uri
+}
+
+const FOLDER_KEY = 'rota.etap.folder'
+
+/**
+ * Android: copies the PDF into a folder the officer picks (the picker opens at the last folder used) and returns the file
+ * name, or null when they cancel. iOS has no shared folders: callers share instead, where "Save to Files" is the way.
+ */
+export async function saveEtapPdfToPhone(month: string): Promise<string | null> {
+  const cached = new File(await downloadEtapPdf(month))
+  try {
+    const last = (await SecureStore.getItemAsync(FOLDER_KEY)) ?? undefined
+    let dir: Directory
+    try { dir = await Directory.pickDirectoryAsync(last) } catch { return null }   // cancelled
+    await SecureStore.setItemAsync(FOLDER_KEY, dir.uri)
+    const name = `ETAP ${month}.pdf`
+    await dir.createFile(name, 'application/pdf').write(await cached.bytes())
+    return name
+  } finally {
+    deleteEtapPdfs()
+  }
 }
 
 /** The PDF lists patients: keep at most the last one shared, and none after sign-out. */
