@@ -1,5 +1,6 @@
 import * as LocalAuthentication from 'expo-local-authentication'
 import { usePreventScreenCapture } from 'expo-screen-capture'
+import * as Updates from 'expo-updates'
 import { type ReactNode, useEffect, useState } from 'react'
 import { StyleSheet, Text, View } from 'react-native'
 
@@ -12,7 +13,6 @@ import { space, useTheme } from '@/theme'
  * shows the content only when the phone has a screen lock and Rota-OC's app lock is on.
  */
 export function PatientGate({ children, what = 'the case log' }: { children: ReactNode; what?: string }) {
-  usePreventScreenCapture()
   const t = useTheme()
   const { enabled } = lockState.useValue()
   const [hasLock, setHasLock] = useState<boolean | null>(null)
@@ -40,7 +40,16 @@ export function PatientGate({ children, what = 'the case log' }: { children: Rea
       </View>
     )
   }
-  return <>{children}</>
+  return <>{TEST_BUILD ? null : <NoCapture />}{children}</>
+}
+
+/** Development and preview (pilot) builds allow screenshots for feedback; pilots use test patients. Any other channel,
+ * production included, blocks them. */
+const TEST_BUILD = __DEV__ || Updates.channel === 'development' || Updates.channel === 'preview'
+
+function NoCapture() {
+  usePreventScreenCapture()
+  return null
 }
 
 const styles = StyleSheet.create({ page: { flex: 1, padding: space.page } })
