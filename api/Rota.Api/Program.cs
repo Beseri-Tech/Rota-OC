@@ -66,7 +66,9 @@ if (runJobs)
     builder.Services.AddHostedService<DocumentCleanup>();
     builder.Services.AddHostedService<DatabaseBackup>();
 }
-builder.Services.AddHttpClient(PushSender.ClientName, c => c.Timeout = TimeSpan.FromSeconds(20));
+foreach (var name in new[] { PushSender.FcmClientName, PushSender.OAuthClientName, PushSender.ApnsClientName })
+    builder.Services.AddHttpClient(name, c => c.Timeout = TimeSpan.FromSeconds(20))
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { EnableMultipleHttp2Connections = true });   // many pushes in parallel over HTTP/2
 builder.Services.AddSingleton<PushSender>();
 if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<PushSender>());
 builder.Services.AddProblemDetails();

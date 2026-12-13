@@ -254,7 +254,7 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
             e.ToTable("devices");
             e.Property(d => d.Platform).HasMaxLength(16);
             e.Property(d => d.AppVersion).HasMaxLength(32);
-            e.Property(d => d.PushToken).HasMaxLength(256);
+            e.Property(d => d.PushToken).HasMaxLength(4096);
             e.Property(d => d.RefreshTokenHash).HasMaxLength(64);
             e.Property(d => d.SecurityStamp).HasMaxLength(64);
             e.HasIndex(d => d.AccountId);

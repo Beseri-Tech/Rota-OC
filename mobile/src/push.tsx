@@ -1,4 +1,3 @@
-import Constants from 'expo-constants'
 import * as Device from 'expo-device'
 import * as Notifications from 'expo-notifications'
 import { AndroidImportance } from 'expo-notifications'
@@ -37,9 +36,9 @@ async function refreshStatus() {
 async function registerToken() {
   try {
     if (!Device.isDevice || !(await Notifications.getPermissionsAsync()).granted) return
-    const projectId = Constants.expoConfig?.extra?.eas?.projectId ?? Constants.easConfig?.projectId
-    const { data } = await Notifications.getExpoPushTokenAsync({ projectId })
-    await put('/api/devices/me/push-token', { token: data })
+    // The phone's own token (FCM on Android, APNs on iPhone); the server sends straight to Google / Apple.
+    const { data } = await Notifications.getDevicePushTokenAsync()
+    await put('/api/devices/me/push-token', { token: String(data) })
   } catch (e) { warn('token', e) }   // Expo Go, no network, no FCM key yet: nothing to show
 }
 
@@ -97,9 +96,11 @@ export function usePush() {
   // Tap, also the one that cold-started the app. The lock overlay sits above the router, so this lands behind it.
   useEffect(() => {
     if (!last || last.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return
-    const { notificationId, kind, link } = last.notification.request.content.data as { notificationId?: number; kind?: string; link?: string | null }
+    // The server sends the data as JSON; notificationId may arrive as a number or a numeric string.
+    const { notificationId: rawId, kind, link } = last.notification.request.content.data as { notificationId?: number | string; kind?: string; link?: string | null }
+    const notificationId = Number(rawId)
     Notifications.clearLastNotificationResponse()
-    if (notificationId) {
+    if (notificationId > 0) {
       post(`/api/notifications/${notificationId}/read`)
         .catch(e => warn('mark read', e))
         .finally(() => void queryClient.invalidateQueries({ queryKey: ['notifications'] }))
