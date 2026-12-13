@@ -17,13 +17,18 @@ public sealed record EtapLongShift(DateOnly Date, int Minutes, IReadOnlyList<OnC
 public static class EtapPatientsPdf
 {
     private static readonly string Ink = "#0F172A", Muted = "#64748B", Rule = "#CBD5E1", Head = "#E2E8F0", Brand = "#0E7490";
-    private static readonly CultureInfo Ms = CultureInfo.GetCultureInfo("ms-MY");
+    // Malay names written out: the Docker image runs .NET in globalization-invariant mode, where "ms-MY" doesn't exist.
+    private static readonly string[] Months = ["Januari", "Februari", "Mac", "April", "Mei", "Jun", "Julai", "Ogos", "September", "Oktober", "November", "Disember"];
+    private static readonly string[] Days = ["Ahad", "Isnin", "Selasa", "Rabu", "Khamis", "Jumaat", "Sabtu"];
+    public static string Month(int m) => Months[m - 1];
+    private static string Stamp(DateTimeOffset t) => $"{t.Day} {Month(t.Month)} {t.Year}, {t:HH\\:mm}";
+    public static string Long(DateOnly d) => $"{Days[(int)d.DayOfWeek]}, {d.Day} {Month(d.Month)} {d.Year}";
 
     public static byte[] Render(string hospital, OfficerProfile profile, Person person, int year, int month, IReadOnlyList<EtapLongShift> shifts,
         DateTimeOffset generatedAt)
     {
         QuestPDF.Settings.License = LicenseType.Community;
-        string monthName = new DateOnly(year, month, 1).ToString("MMMM yyyy", Ms).ToUpperInvariant();
+        string monthName = $"{Month(month)} {year}".ToUpperInvariant();
         int patients = shifts.Sum(s => s.Cases.Count);
 
         return Document.Create(doc => doc.Page(page =>
@@ -71,7 +76,7 @@ public static class EtapPatientsPdf
                     {
                         block.Item().Background(Head).PaddingVertical(4).PaddingHorizontal(6).Row(r =>
                         {
-                            r.RelativeItem().Text($"Tarikh panggilan: {shift.Date.ToString("dddd, d MMMM yyyy", Ms)}").Bold();
+                            r.RelativeItem().Text($"Tarikh panggilan: {Long(shift.Date)}").Bold();
                             r.AutoItem().Text($"{shift.Cases.Count} pesakit · jumlah {Hm(shift.Minutes)}").SemiBold();
                         });
                         block.Item().Table(t =>
@@ -94,7 +99,7 @@ public static class EtapPatientsPdf
                                 string[] cells =
                                 [
                                     $"{i + 1}.",
-                                    $"{c.TimeStart:HH\\:mm}–{c.TimeFinish:HH\\:mm}" + (c.Date != shift.Date ? $"\n({c.Date.ToString("d MMM", Ms)})" : ""),
+                                    $"{c.TimeStart:HH\\:mm}–{c.TimeFinish:HH\\:mm}" + (c.Date != shift.Date ? $"\n({c.Date.Day} {Month(c.Date.Month)[..3]})" : ""),
                                     $"{c.Minutes / 60}:{c.Minutes % 60:00}",
                                     c.Confidential ? "SULIT" : c.PatientName,
                                     c.Confidential ? "SULIT" : c.PatientIdNo,
@@ -124,7 +129,7 @@ public static class EtapPatientsPdf
                 r.RelativeItem().Text(t =>
                 {
                     t.DefaultTextStyle(x => x.FontSize(7).FontColor(Muted));
-                    t.Span($"Dijana oleh Rota-OC pada {generatedAt.ToOffset(TimeSpan.FromHours(8)).ToString("d MMMM yyyy, HH:mm", Ms)}. Sulit: maklumat pesakit.");
+                    t.Span($"Dijana oleh Rota-OC pada {Stamp(generatedAt.ToOffset(TimeSpan.FromHours(8)))}. Sulit: maklumat pesakit.");
                 });
                 r.AutoItem().Text(t =>
                 {
