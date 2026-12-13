@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "uk.zogami.rotaoc",
+      "sha256_cert_fingerprints": [
+        "5C:72:D0:78:AF:46:0A:A2:C1:44:6E:B4:6A:DE:04:8B:AC:EB:51:84:70:8A:96:39:86:0B:DF:4D:05:B0:72:F3"
+      ]
+    }
+  }
+]

@@ -21,7 +21,8 @@ public sealed record LeaveEntryDto(DateOnly Date, string? Note, bool Confirmed =
 public sealed record ConfirmedLeaveDto(Guid Id, DateOnly StartDate, DateOnly EndDate, string Reason, string? Reference);
 
 public sealed record RotaDayDto(
-    DateOnly Date, bool IsWeekendHoliday, string? HolidayName, Guid? PersonId, string? PersonName, bool IsManual);
+    DateOnly Date, bool IsWeekendHoliday, string? HolidayName, Guid? PersonId, string? PersonName, bool IsManual,
+    string? PersonPhone = null);
 
 // ---------------- public ----------------
 

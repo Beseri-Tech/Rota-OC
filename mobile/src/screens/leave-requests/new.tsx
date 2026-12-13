@@ -1,11 +1,12 @@
 import { DateTimePicker } from '@expo/ui/community/datetime-picker'
 import { format, parseISO } from 'date-fns'
+import * as DocumentPicker from 'expo-document-picker'
+import * as ImagePicker from 'expo-image-picker'
 import { useRouter } from 'expo-router'
-import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
 
-import { WEB_URL } from '@/api/client'
+import type { PickedFile } from '@/api/documents'
 import { LEAVE_KINDS, type LeaveKind, useSendLeaveRequest } from '@/api/leave-requests'
 import { Button, Empty, Icon, styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
@@ -24,6 +25,8 @@ export function NewLeaveRequest() {
   const [kind, setKind] = useState<LeaveKind>('Trip')
   const [reason, setReason] = useState('')
   const [sent, setSent] = useState(false)
+  const [doc, setDoc] = useState<PickedFile | null>(null)
+  const [docError, setDocError] = useState<string | null>(null)
 
   if (sent) {
     return (
@@ -80,21 +83,56 @@ export function NewLeaveRequest() {
           />
         </View>
 
-        <Pressable onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/leave-requests`)} accessibilityRole="link" style={styles.web}>
-          <Icon name={{ ios: 'paperclip', md: 'attach_file' }} color={t.brand} size={16} />
-          <Text style={[ui.meta, { color: t.brand, fontWeight: '600', flex: 1 }]}>Add a document on the website</Text>
-        </Pressable>
+        <View style={{ gap: space.xs }}>
+          <Text style={[ui.meta, { color: t.text2 }]}>Document (optional)</Text>
+          {doc ? (
+            <View style={[styles.field, { backgroundColor: t.card, borderColor: t.line }]}>
+              <Icon name={{ ios: 'paperclip', md: 'attach_file' }} color={t.brand} size={20} />
+              <Text style={[ui.body, { color: t.ink, flex: 1 }]} numberOfLines={1}>{doc.name}</Text>
+              <Pressable onPress={() => setDoc(null)} accessibilityRole="button" accessibilityLabel={`Remove ${doc.name}`} hitSlop={10}>
+                <Text style={[ui.meta, { color: t.error, fontWeight: '600' }]}>Remove</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Button
+              title="Add document"
+              kind="quiet"
+              onPress={() => Alert.alert('Add document', 'PDF or image, one per request.', [
+                { text: 'Take photo', onPress: () => void takePhoto(setDoc, setDocError) },
+                { text: 'Choose file', onPress: () => void chooseFile(setDoc, setDocError) },
+                { text: 'Cancel', style: 'cancel' },
+              ])}
+            />
+          )}
+          {docError ? <Text style={[ui.meta, { color: t.error }]} accessibilityRole="alert">{docError}</Text> : null}
+        </View>
 
         {send.error ? <Text style={[ui.body, { color: t.error }]} accessibilityRole="alert">{send.error.message}</Text> : null}
         <Button
           title="Send request"
           busy={send.isPending}
           disabled={!ready}
-          onPress={() => start && end && send.mutate({ startDate: start, endDate: end, kind, reason: reason.trim() }, { onSuccess: () => setSent(true) })}
+          onPress={() => start && end && send.mutate({ startDate: start, endDate: end, kind, reason: reason.trim(), document: doc }, { onSuccess: () => setSent(true) })}
         />
       </ScrollView>
     </KeyboardAvoidingView>
   )
+}
+
+async function takePhoto(set: (f: PickedFile) => void, fail: (m: string | null) => void) {
+  fail(null)
+  const perm = await ImagePicker.requestCameraPermissionsAsync()
+  if (!perm.granted) return fail('Allow camera access in Settings to take a photo, or choose a file instead.')
+  const r = await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.7 })
+  const a = r.canceled ? null : r.assets[0]
+  if (a) set({ uri: a.uri, name: `leave-${format(new Date(), 'yyyyMMdd-HHmmss')}.jpg`, size: a.fileSize ?? 0 })
+}
+
+async function chooseFile(set: (f: PickedFile) => void, fail: (m: string | null) => void) {
+  fail(null)
+  const r = await DocumentPicker.getDocumentAsync({ type: ['application/pdf', 'image/*'], copyToCacheDirectory: true })
+  const a = r.canceled ? null : r.assets[0]
+  if (a) set({ uri: a.uri, name: a.name, size: a.size ?? 0 })
 }
 
 /** A row showing the date; tapping opens the native picker (a dialog on Android, an inline calendar on iOS). */

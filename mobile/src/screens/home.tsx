@@ -1,7 +1,7 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
-import type { ReactNode } from 'react'
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { type ReactNode, useState } from 'react'
+import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
@@ -63,6 +63,7 @@ export function Home() {
   // A rota in review: my provisional dates in it, so they can be checked (and swapped) before it is published.
   const review = (periods.data ?? []).filter(p => p.status === 'Review').sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
   const reviewMine = all.filter(s => s.periodId === review?.id && s.date >= today)
+  const [showAllReview, setShowAllReview] = useState(false)
   const firstName = (me.data?.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
   const refreshing = (me.isRefetching || shifts.isRefetching) && !me.isLoading
@@ -88,9 +89,11 @@ export function Home() {
       <View style={styles.header}>
         <View style={{ flex: 1, gap: space.xs }}>
           <Text style={[ui.meta, { color: t.text2 }]}>{format(now, 'EEEE, d MMMM')}</Text>
-          <Text style={[ui.h1, { color: t.ink }]}>{greeting(now.getHours())}{firstName ? `, ${firstName}` : ''}</Text>
+          <Text style={[styles.greeting, { color: t.ink }]}>{greeting(now.getHours())}{firstName ? `, ${firstName}` : ''}</Text>
         </View>
-        <Logo size={40} />
+        <View style={[styles.logoFrame, { backgroundColor: t.card, borderColor: t.line }]}>
+          <Logo size={28} />
+        </View>
       </View>
 
       {push.status === 'undetermined' && !push.declined ? (
@@ -139,45 +142,66 @@ export function Home() {
           {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
           <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
             <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
+              {/* Zone 1: the officer on call. The name gets the full width (two lines); status and Call sit below it. */}
               <Pressable
                 onPress={cover.day?.personName ? () => openDay(cover.date) : toRota}
                 accessibilityRole="button"
                 accessibilityHint={cover.day?.personName ? 'Shows the on-call details' : 'Opens the rota'}
                 style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: t.surface }]}>
                 {cover.day?.personName ? (
-                  <Avatar name={cover.day.personName} mine={coverMe} />
+                  <Avatar name={cover.day.personName} mine={coverMe} size={42} />
                 ) : (
                   <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
                     <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
                   </View>
                 )}
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={[styles.todayName, { color: t.ink }]}>{coverName}</Text>
-                  {cover.day ? (
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.coverName, { color: t.ink }]} numberOfLines={2}>{coverName}</Text>
+                  <View style={styles.coverStatus}>
                     <View style={styles.hoursRow}>
-                      {cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
-                      <Text style={[ui.meta, { color: t.text2 }]}>{cover.hours}</Text>
+                      {cover.day && cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
+                      {cover.day ? <Text style={[styles.metaText, { color: t.text2 }]}>{cover.hours}</Text> : null}
                     </View>
-                  ) : null}
+                    <View style={styles.hoursRow}>
+                      {cover.day?.personPhone && !coverMe ? (
+                        <Pressable
+                          onPress={() => void Linking.openURL(`tel:${cover.day!.personPhone!.replace(/[^\d+]/g, '')}`)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Call ${cover.day.personName}`}
+                          hitSlop={8}
+                          style={({ pressed }) => [styles.callPill, { backgroundColor: t.okBg, borderColor: t.okText + '40', opacity: pressed ? 0.7 : 1 }]}>
+                          <Icon name={{ ios: 'phone', md: 'call' }} color={t.okText} size={14} />
+                          <Text style={[styles.callText, { color: t.okText }]}>Call</Text>
+                        </Pressable>
+                      ) : null}
+                      <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={16} />
+                    </View>
+                  </View>
                 </View>
-                <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
               </Pressable>
 
-              {/* Who takes over: a quieter second row, so the current officer stays the focus. */}
+              {/* Zone 2: who takes over, quieter, on a tinted strip. */}
               {after?.day ? (
                 <Pressable
                   onPress={after.day.personName ? () => openDay(after.date) : toRota}
                   accessibilityRole="button"
                   accessibilityLabel={`Next on call: ${nameOf(after.day)}, ${after.hours}`}
-                  style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line }, pressed && { backgroundColor: t.surface }]}>
-                  {/* The small avatar sits in the big one's column, so both names line up. */}
-                  <View style={styles.nextAvatar}>
-                    {after.day.personName ? <Avatar name={after.day.personName} size={28} mine={after.day.personId === myId} /> : null}
+                  style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
+                  <View style={{ marginTop: 2 }}>
+                    {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
                   </View>
-                  <Text style={[ui.body, { flex: 1, color: t.ink }]} numberOfLines={1}>
-                    <Text style={{ color: t.text3, fontWeight: '600' }}>Next  </Text>{nameOf(after.day)}
-                  </Text>
-                  <Text style={[ui.meta, { color: t.text2 }]}>{after.hours}</Text>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={styles.nextMeta}>
+                      <View style={[styles.nextBadge, { backgroundColor: t.line }]}>
+                        <Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text>
+                      </View>
+                      <View style={styles.hoursRow}>
+                        <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
+                        <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={14} />
+                      </View>
+                    </View>
+                    <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{nameOf(after.day)}</Text>
+                  </View>
                 </Pressable>
               ) : null}
             </View>
@@ -190,22 +214,46 @@ export function Home() {
             <Pressable
               onPress={() => router.navigate({ pathname: '/(tabs)/(rota)', params: { period: review.id } })}
               accessibilityRole="button"
-              style={({ pressed }) => [styles.secondary, { backgroundColor: pressed ? t.surface : t.card, borderColor: t.line }]}>
+              style={({ pressed }) => [styles.reviewCard, { backgroundColor: pressed ? t.surface : t.card, borderColor: t.line }]}>
               <View style={[styles.reviewIcon, { backgroundColor: t.warnBg }]}>
                 <Icon name={{ ios: 'eye', md: 'visibility' }} color={t.warnText} size={20} />
               </View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[ui.meta, { color: t.text2 }]}>{review.name}</Text>
-                <Text style={[styles.todayName, { color: t.ink }]}>
-                  {reviewMine.length
-                    ? `Your ${reviewMine.length === 1 ? 'date' : 'dates'}: ${reviewMine.map(s => format(parseISO(s.date), 'EEE d MMM')).join(', ')}`
-                    : 'No on-call dates for you'}
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <View style={styles.reviewHead}>
+                  <Text style={[styles.metaText, { color: t.text2 }]}>{review.name}</Text>
+                  <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={16} />
+                </View>
+                <Text style={[styles.reviewTitle, { color: t.ink }]}>
+                  {reviewMine.length ? `${reviewMine.length} ${reviewMine.length === 1 ? 'shift' : 'shifts'} assigned` : 'No shifts for you'}
                 </Text>
-                <Text style={[ui.meta, { color: t.text3 }]}>
-                  {review.swapDeadline ? `Provisional · swaps until ${format(parseISO(review.swapDeadline), 'EEE d MMM')}` : 'Provisional until published'}
-                </Text>
+                {reviewMine.length ? (
+                  <View style={styles.chips}>
+                    {(showAllReview ? reviewMine : reviewMine.slice(0, 2)).map(s => (
+                      <View key={s.date} style={[styles.chip, { backgroundColor: t.surface }]}>
+                        <Text style={[styles.chipText, { color: t.ink }]}>{format(parseISO(s.date), 'EEE d MMM')}</Text>
+                      </View>
+                    ))}
+                    {reviewMine.length > 2 ? (
+                      <Pressable
+                        onPress={() => setShowAllReview(v => !v)}
+                        accessibilityRole="button"
+                        accessibilityLabel={showAllReview ? 'Show fewer dates' : `Show ${reviewMine.length - 2} more dates`}
+                        hitSlop={6}
+                        style={[styles.chip, { backgroundColor: t.brandSoft }]}>
+                        <Text style={[styles.chipText, { color: t.brand, fontWeight: '600' }]}>
+                          {showAllReview ? 'Show less' : `+${reviewMine.length - 2} more`}
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
+                ) : null}
+                <View style={[styles.hoursRow, { marginTop: 10 }]}>
+                  <View style={[styles.liveDot, { backgroundColor: t.warnText }]} />
+                  <Text style={[styles.metaSmall, { color: t.text2 }]}>
+                    {review.swapDeadline ? `Provisional · swaps until ${format(parseISO(review.swapDeadline), 'EEE d MMM')}` : 'Provisional until published'}
+                  </Text>
+                </View>
               </View>
-              <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
             </Pressable>
             </Section>
           ) : null}
@@ -317,7 +365,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   const t = useTheme()
   return (
     <View style={{ gap: space.sm }}>
-      <Text style={[ui.label, { color: t.text2 }]} accessibilityRole="header">{title}</Text>
+      <Text style={[styles.sectionTitle, { color: t.text2 }]} accessibilityRole="header">{title}</Text>
       {children}
     </View>
   )
@@ -416,14 +464,33 @@ const TAB_W = 6
 const styles = StyleSheet.create({
   // Every card under the main one: same radius, border and padding, so the page reads as one system.
   secondary: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 76, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 6, paddingHorizontal: space.md },
-  coverCard: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
-  coverRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 76, paddingVertical: space.sm + 6, paddingHorizontal: space.md },
-  nextRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 48, paddingVertical: space.sm, paddingHorizontal: space.md, borderTopWidth: StyleSheet.hairlineWidth },
-  nextAvatar: { width: 44, alignItems: 'center' },
+  // Handoff: two-zone on-call card, names up to two lines, nothing inline beside them.
+  greeting: { fontSize: 24, fontWeight: '700', letterSpacing: -0.5, lineHeight: 30 },
+  logoFrame: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)' },
+  sectionTitle: { fontSize: 14, fontWeight: '600' },
+  coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
+  coverRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16 },
+  coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
+  coverStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
+  metaText: { fontSize: 12.5, fontWeight: '500' },
+  metaSmall: { fontSize: 11.5, fontWeight: '500' },
+  callPill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1 },
+  callText: { fontSize: 11.5, fontWeight: '600' },
+  nextRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
+  nextMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
+  nextBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  nextBadgeText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.6 },
+  nextName: { fontSize: 13.5, fontWeight: '600', lineHeight: 18 },
+  reviewCard: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16, borderRadius: 20, borderWidth: 1, boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
+  reviewHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  reviewTitle: { fontSize: 16, fontWeight: '700', marginTop: 2 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
+  chip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  chipText: { fontSize: 11.5, fontWeight: '500' },
   hoursRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   liveDot: { width: 7, height: 7, borderRadius: 4 },
-  reviewIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  skyline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 180, opacity: 0.6 },
+  reviewIcon: { width: 38, height: 38, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  skyline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 180, opacity: 0.28 },
   skyMoon: { position: 'absolute', right: '14%', top: 10, width: 22, height: 22, borderRadius: 11 },
   buildings: { position: 'absolute', left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'flex-end', gap: 3 },
   cross: { marginTop: 14, width: 18, height: 18, alignItems: 'center', justifyContent: 'center' },

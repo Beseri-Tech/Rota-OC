@@ -22,6 +22,88 @@
       "permissions": [
         "android.permission.USE_BIOMETRIC",
         "android.permission.USE_FINGERPRINT"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "rota-staging.zogami.uk",
+              "pathPrefix": "/my-leave"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-staging.zogami.uk",
+              "pathPrefix": "/my-oncall"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-staging.zogami.uk",
+              "pathPrefix": "/rota"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-staging.zogami.uk",
+              "pathPrefix": "/schedule"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-staging.zogami.uk",
+              "pathPrefix": "/swaps"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-staging.zogami.uk",
+              "pathPrefix": "/leave-requests"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-staging.zogami.uk",
+              "pathPrefix": "/notifications"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-oc.zogami.uk",
+              "pathPrefix": "/my-leave"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-oc.zogami.uk",
+              "pathPrefix": "/my-oncall"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-oc.zogami.uk",
+              "pathPrefix": "/rota"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-oc.zogami.uk",
+              "pathPrefix": "/schedule"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-oc.zogami.uk",
+              "pathPrefix": "/swaps"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-oc.zogami.uk",
+              "pathPrefix": "/leave-requests"
+            },
+            {
+              "scheme": "https",
+              "host": "rota-oc.zogami.uk",
+              "pathPrefix": "/notifications"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
       ]
     },
     "plugins": [
@@ -45,6 +127,15 @@
           "faceIDPermission": "Rota-OC uses Face ID to unlock the app."
         }
       ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take a photo of a document for your leave request.",
+          "photosPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      "expo-document-picker",
       [
         "expo-notifications",
         {

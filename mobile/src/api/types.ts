@@ -12,6 +12,8 @@ export interface Period {
 export interface RotaDay {
   date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null
   personId: string | null; personName: string | null; isManual: boolean
+  /** Only for yesterday, today and tomorrow: the officer to call now and next. */
+  personPhone?: string | null
 }
 export interface PublishedRota { period: Period; runId: string; days: RotaDay[]; inReview: boolean }
 export interface Shift {
