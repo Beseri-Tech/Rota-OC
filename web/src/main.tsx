@@ -42,7 +42,8 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ defaul
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const EtapPage = lazy(() => import('./pages/EtapPage').then(m => ({ default: m.EtapPage })))
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
-const CasesPage = lazy(() => import('./pages/CasesPage').then(m => ({ default: m.CasesPage })))
+const CaseLogPage = lazy(() => import('./pages/CasesPage').then(m => ({ default: m.CaseLogPage })))
+const NewCasePage = lazy(() => import('./pages/CasesPage').then(m => ({ default: m.NewCasePage })))
 
 // Clinical teal. Shade 7 is the default so white button text keeps 4.5:1 contrast.
 const theme = createTheme({
@@ -107,7 +108,8 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="help" element={<Suspense fallback={<Loading />}><HelpPage /></Suspense>} />
                   <Route path="rules" element={<Navigate to="/help" replace />} />
                   <Route path="changelog" element={<Suspense fallback={<Loading />}><ChangelogPage /></Suspense>} />
-                  <Route path="cases" element={<Suspense fallback={<Loading />}><CasesPage /></Suspense>} />
+                  <Route path="cases" element={<Suspense fallback={<Loading />}><CaseLogPage /></Suspense>} />
+                  <Route path="cases/new" element={<Suspense fallback={<Loading />}><NewCasePage /></Suspense>} />
                   <Route element={<OfficerOnly />}>
                     <Route path="my-leave" element={<Suspense fallback={<Loading />}><LeavePage /></Suspense>} />
                     <Route path="leave-requests" element={<Suspense fallback={<Loading />}><LeaveRequestsPage /></Suspense>} />
