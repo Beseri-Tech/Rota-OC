@@ -1,10 +1,3 @@
-// Agency details shown on the privacy policy (/privacy). THE OWNER MUST REPLACE EVERY '[...]' PLACEHOLDER before
-// the app goes to GAMMA. The phone app has its own copy in mobile/src/agency.ts; keep the two the same.
-export const AGENCY = {
-  name: '[AGENCY NAME]',
-  address: '[AGENCY ADDRESS]',
-  email: '[AGENCY CONTACT EMAIL]',
-  phone: '[AGENCY CONTACT PHONE]',
-  /** Date the policy took effect, e.g. '1 January 2027'. */
-  effectiveDate: '[EFFECTIVE DATE]',
-}
+// Agency details for the privacy policy. The values live in /agency.json at the repo root, shared with the phone app:
+// edit them there (the owner must replace every '[...]' placeholder before GAMMA).
+export const AGENCY = __AGENCY__
