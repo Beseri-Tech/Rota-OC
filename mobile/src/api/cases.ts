@@ -10,7 +10,7 @@ import type { IsoDate } from './types'
 // Patient data: query keys start with "case"/"etap" so cache.ts never writes them to disk.
 export interface CaseInput {
   date: IsoDate; timeStart: string; timeFinish: string; onCallDate: IsoDate | null
-  patientName: string; patientIdNo: string; gender: string; age: string | null; race: string | null
+  patientName: string; patientIdNo: string; underlyingCondition: string | null; gender: string; age: string | null; race: string | null
   referralSource: string | null; department: string | null; diagnosis: string | null; management: string | null; plan: string | null
   officerId: string | null; taggers: string | null; dsaName: string | null; dsaStatus: string | null; confidential: boolean
   spokenTo: string | null; seenBy: string | null

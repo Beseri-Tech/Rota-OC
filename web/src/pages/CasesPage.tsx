@@ -39,7 +39,7 @@ const minutesBetween = (start: string, finish: string) => {
 }
 
 const blank = (onCallDate: IsoDate): CaseInput => ({
-  date: onCallDate, timeStart: '', timeFinish: '', onCallDate, patientName: '', patientIdNo: '', gender: '', age: null, race: null,
+  date: onCallDate, timeStart: '', timeFinish: '', onCallDate, patientName: '', patientIdNo: '', underlyingCondition: 'NKMI, NKDFA', gender: '', age: null, race: null,
   referralSource: null, department: null, diagnosis: null, management: null, plan: null, officerId: null, taggers: null,
   dsaName: null, dsaStatus: null, confidential: false, spokenTo: null, seenBy: null, caseType: null, presentation: null,
   investigations: null, prescription: null, edZone: null,
@@ -47,7 +47,7 @@ const blank = (onCallDate: IsoDate): CaseInput => ({
 
 const toInput = (c: OnCallCase): CaseInput => ({
   date: c.date, timeStart: hm(c.timeStart), timeFinish: hm(c.timeFinish), onCallDate: c.onCallDate, patientName: c.patientName,
-  patientIdNo: c.patientIdNo, gender: c.gender, age: c.age, race: c.race, referralSource: c.referralSource, department: c.department,
+  patientIdNo: c.patientIdNo, underlyingCondition: c.underlyingCondition, gender: c.gender, age: c.age, race: c.race, referralSource: c.referralSource, department: c.department,
   diagnosis: c.diagnosis, management: c.management, plan: c.plan, officerId: c.personId, taggers: c.taggers, dsaName: c.dsaName,
   dsaStatus: c.dsaStatus, confidential: c.confidential, spokenTo: c.spokenTo, seenBy: c.seenBy, caseType: c.caseType,
   presentation: c.presentation, investigations: c.investigations, prescription: c.prescription, edZone: c.edZone,
@@ -229,6 +229,10 @@ function CaseForm({ editing, initial, onAdded, onSaved, onCancel }: {
               <Grid.Col span={{ base: 12, md: 4 }}>
                 <TextInput label="MyKad / KID / passport / reg no" required placeholder="e.g. 100711030571" value={v.patientIdNo}
                   maxLength={40} onChange={e => set('patientIdNo', e.currentTarget.value.toUpperCase())} />
+              </Grid.Col>
+              <Grid.Col span={12}>
+                <TextInput label="U/L (underlying medical condition)" value={v.underlyingCondition ?? ''} maxLength={300}
+                  onChange={e => set('underlyingCondition', e.currentTarget.value.toUpperCase() || null)} />
               </Grid.Col>
               <Grid.Col span={{ base: 12, sm: 6, md: 4 }}>
                 <Input.Wrapper label="Gender" required>
@@ -414,6 +418,7 @@ function CaseLog() {
                     <Table.Td>
                       <Text size="sm" fw={500}>{c.patientName} {c.confidential && <Badge size="xs" color="red" variant="light">Confidential</Badge>}</Text>
                       <Text size="xs" c="dimmed">{c.patientIdNo}, {c.gender}{c.age && `, ${c.age}`}{c.department && `, ${c.department}`}</Text>
+                      {c.underlyingCondition && <Text size="xs" c="dimmed">U/L: {c.underlyingCondition}</Text>}
                     </Table.Td>
                     <Table.Td><Text size="sm" lineClamp={2}>{c.diagnosis ?? '–'}</Text></Table.Td>
                     <Table.Td><Text size="sm">{c.officer}</Text>{c.taggers && <Text size="xs" c="dimmed">{c.taggers}</Text>}</Table.Td>

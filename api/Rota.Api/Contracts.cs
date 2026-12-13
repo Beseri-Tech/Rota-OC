@@ -310,7 +310,7 @@ public sealed record CaseInput(
     string? Age, string? Race, string? ReferralSource, string? Department, string? Diagnosis, string? Management, string? Plan,
     Guid? OfficerId, string? Taggers, string? DsaName, string? DsaStatus, bool Confidential,
     string? SpokenTo = null, string? SeenBy = null, string? CaseType = null, string? Presentation = null, string? Investigations = null,
-    string? Prescription = null, string? EdZone = null);
+    string? Prescription = null, string? EdZone = null, string? UnderlyingCondition = null);
 
 /// <summary>Whoever the rota (published, or in review) has on call on a date (shown on ETAP rows that aren't the officer's).</summary>
 public sealed record OnCallOfficerDto(Guid PersonId, string Name);
@@ -324,7 +324,7 @@ public sealed record CaseDto(
     int Minutes, string PatientName, string PatientIdNo, string Gender, string? Age, string? Race, string? ReferralSource, string? Department,
     string? Diagnosis, string? Management, string? Plan, string? Taggers, string? DsaName, string? DsaStatus, bool Confidential, bool CanEdit,
     bool CanShare, DateTimeOffset UpdatedAt, string? SpokenTo, string? SeenBy, string? CaseType, string? Presentation, string? Investigations,
-    string? Prescription, string? EdZone);
+    string? Prescription, string? EdZone, string? UnderlyingCondition);
 
 /// <summary>The case as a WhatsApp passover message for the department group.</summary>
 public sealed record CaseTextDto(string Text);

@@ -121,6 +121,7 @@ export function CaseForm({ editing }: { editing?: OnCallCase }) {
               <Labelled label="Seen by (S/B)"><Input value={v.seenBy ?? ''} onChangeText={x => set('seenBy', x || null)} placeholder="e.g. DR KHONG" maxLength={200} /></Labelled>
               <Labelled label="Patient name" required><Input value={v.patientName} onChangeText={x => set('patientName', x)} maxLength={200} /></Labelled>
               <Labelled label="MyKad / KID / passport / reg no" required><Input value={v.patientIdNo} onChangeText={x => set('patientIdNo', x)} maxLength={40} /></Labelled>
+              <Labelled label="U/L (underlying medical condition)"><Input value={v.underlyingCondition ?? ''} onChangeText={x => set('underlyingCondition', x || null)} maxLength={300} multiline /></Labelled>
               <Labelled label="Gender" required><Chips required options={['MALE', 'FEMALE']} value={v.gender || null} onChange={x => set('gender', x ?? '')} /></Labelled>
               <Labelled label="Age"><Input value={v.age ?? ''} onChangeText={x => set('age', x || null)} placeholder="e.g. 16, 8 MONTHS" maxLength={20} /></Labelled>
               <Labelled label="Race"><PickOrType options={RACES} value={v.race} placeholder="Type the race" onChange={x => set('race', x)} /></Labelled>

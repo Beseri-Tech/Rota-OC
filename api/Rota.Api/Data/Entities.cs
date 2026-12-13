@@ -517,6 +517,9 @@ public sealed class OnCallCase
     /// <summary>MyKad (no dashes), KID, passport or registration number.</summary>
     public string PatientIdNo { get; set; } = "";
 
+    /// <summary>U/L: the patient's underlying medical condition, as typed (the form starts with "NKMI, NKDFA").</summary>
+    public string? UnderlyingCondition { get; set; }
+
     public string Gender { get; set; } = "";
     public string? Age { get; set; }
     public string? Race { get; set; }
