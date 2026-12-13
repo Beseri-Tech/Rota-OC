@@ -1,10 +1,9 @@
 import { format, parseISO } from 'date-fns'
 import * as Sharing from 'expo-sharing'
-import * as WebBrowser from 'expo-web-browser'
+import { useRouter } from 'expo-router'
 import { useState } from 'react'
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 
-import { WEB_URL } from '@/api/client'
 import { downloadEtapPdf, type EtapClaim, useEtap, useSaveEtap } from '@/api/etap'
 import { useMe } from '@/api/queries'
 import { Button, Card, Empty, ErrorState, Icon, styles as ui } from '@/components/ui'
@@ -23,6 +22,7 @@ export function Etap() {
 
 function EtapMonth() {
   const t = useTheme()
+  const router = useRouter()
   const me = useMe().data
   const [month, setMonth] = useState(todayIso().slice(0, 7))
   const claim = useEtap(month, !!me?.personId)
@@ -36,8 +36,8 @@ function EtapMonth() {
         {locked ? (
           <Card style={{ backgroundColor: t.warnBg }}>
             <Text style={[ui.body, { color: t.warnText, fontWeight: '600' }]}>Your ETAP profile isn&apos;t verified</Text>
-            <Text style={[ui.meta, { color: t.warnText }]}>The ETAP form uses your profile. Complete and verify it on the website to use this page.</Text>
-            <Button title="Open profile on the website" kind="quiet" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/profile`)} />
+            <Text style={[ui.meta, { color: t.warnText }]}>The ETAP form uses your profile. Complete and verify it to use this page.</Text>
+            <Button title="Complete ETAP profile" kind="quiet" onPress={() => router.push('/(tabs)/(more)/etap-profile')} />
           </Card>
         ) : null}
         <MonthSwitcher month={month} onChange={setMonth} />
