@@ -124,7 +124,7 @@ The category and SDG go on the GAMMA upload form.
   - **versioning such as `/api/v1/*`, with backward compatibility**;
   - **API documentation** (endpoints, request formats, responses, data dictionary; template in Appendix 8).
 - **Third-party libraries (Table 16):** check compatibility, popularity and support, documentation, **licence**, size, maintenance, known vulnerabilities and long-term sustainability.
-- **Cloud services and MBaaS** (5.2.7): push, auth and storage services must follow **PKPA Bil. 1/2021 (Dasar Perkhidmatan Pengkomputeran Awan Sektor Awam)**, summarised in section 8, and the cloud security guideline **SPA Bil. 2/2021**. This covers Expo (EAS, push), Firebase (FCM) and Cloudflare (Pages, R2).
+- **Cloud services and MBaaS** (5.2.7): push, auth and storage services must follow **PKPA Bil. 1/2021 (Dasar Perkhidmatan Pengkomputeran Awan Sektor Awam)**, summarised in section 8, and the cloud security guideline **SPA Bil. 2/2021**. This covers Expo (EAS builds), Firebase (FCM) and Cloudflare (Pages, R2).
 - **Errors and logging (5.3.3):**
   - friendly error messages that never expose sensitive data;
   - minimal logging in release builds;
@@ -184,7 +184,7 @@ The category and SDG go on the GAMMA upload form.
 
    **Chosen path:** move to MyGovCloud@PDSA first, then publish through GAMMA. See [mygovcloud-pdsa.md](mygovcloud-pdsa.md).
 
-   Expo push and Firebase aren't covered by the circular at all. Ask whether they're acceptable; if not, send push directly through FCM and APNs from the API.
+   Expo's push relay is no longer used: the worker sends push directly to FCM and APNs. Firebase (FCM) and Apple (APNs) stay, because Android and iPhone require them; the circular doesn't cover them, so ask whether they're acceptable.
 
 **Gaps in the app**
 
@@ -270,11 +270,11 @@ The category and SDG go on the GAMMA upload form.
 
 **What it means for Rota-OC**
 - **Hosting:** run the API, database and backups on **MyGovCloud@PDSA** (the plain choice, and the circular's priority), or get **JTISA approval** and buy through the CFA.
-- **Today's services:** the self-run server, Cloudflare Pages and R2, Expo (EAS builds, push) and Firebase have no JTISA approval and aren't bought through the CFA. Each one kept needs approval, or a replacement:
+- **Today's services:** the self-run server, Cloudflare Pages and R2, Expo (EAS builds) and Firebase have no JTISA approval and aren't bought through the CFA. Each one kept needs approval, or a replacement:
   - **website:** served from the same government VM as the API;
   - **backups:** go to PDSA storage;
-  - **push:** sent directly to FCM and APNs.
-- **EAS builds and Expo push:** these are developer tools and a messaging relay, and the circular doesn't mention either. Ask JDN whether they count as a cloud subscription.
+  - **push:** sent directly to FCM and APNs by the worker (done). Huawei phones need Huawei Push Kit, which isn't built yet.
+- **EAS builds:** a developer tool, and the circular doesn't mention it. Ask JDN whether they count as a cloud subscription.
 - **Data classification:** the case log holds **patient data**. The agency has to classify it, with CGSO's guideline, before choosing where it lives.
 
 ## 9. Related government documents

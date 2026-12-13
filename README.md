@@ -52,7 +52,11 @@ The app is at <http://localhost:8080> and the admin page at `/admin`. Database m
 | `ADMIN_PASSWORD_HASH` | first master's password hash | required |
 | `APP_BASE_URL` | public address, used in email links | the request's address |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | email for invites and password resets; without it invites show the temporary password to the admin | off |
-| `PUSH_ENABLED`, `EXPO_ACCESS_TOKEN` | phone push through Expo, checked every 5 s (`Push__IntervalSeconds` changes that); the access token is optional | on, none |
+| `PUSH_ENABLED` | phone push, sent by the worker straight to Google and Apple; a new notice wakes it at once through PostgreSQL NOTIFY (`Push__FallbackSeconds` is the safety timer) | on |
+| `FCM_SERVICE_ACCOUNT_JSON` | Android push: the whole Firebase service-account JSON on one line (a secret). Empty = no Android push | none |
+| `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_KEY`, `APNS_SANDBOX` | iPhone push: Apple APNs key id, team id, app bundle id, the `.p8` text (a secret) and `true` for development builds. Empty until there is an Apple account | none |
+
+The worker needs outbound HTTPS to `oauth2.googleapis.com`, `fcm.googleapis.com` and `api.push.apple.com`.
 | `SMTP_ENABLED` | whether email starts switched on; masters can change it in the app (All hospitals → Settings) and that choice is kept | `true` |
 | `APP_PORT` | published port | `8080` |
 | `APP_TAG` | image tag to run | `latest` |

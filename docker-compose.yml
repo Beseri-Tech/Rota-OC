@@ -40,7 +40,12 @@ services:
       Smtp__Password: ${SMTP_PASSWORD:-}
       Smtp__From: ${SMTP_FROM:-}
       Push__Enabled: ${PUSH_ENABLED:-true}
-      Push__ExpoAccessToken: ${EXPO_ACCESS_TOKEN:-}
+      Push__Fcm__ServiceAccountJson: ${FCM_SERVICE_ACCOUNT_JSON:-}
+      Push__Apns__KeyId: ${APNS_KEY_ID:-}
+      Push__Apns__TeamId: ${APNS_TEAM_ID:-}
+      Push__Apns__BundleId: ${APNS_BUNDLE_ID:-}
+      Push__Apns__Key: ${APNS_KEY:-}
+      Push__Apns__Sandbox: ${APNS_SANDBOX:-false}
       R2__AccountId: ${R2_ACCOUNT_ID:-}
       R2__BucketName: ${R2_BUCKET_NAME:-}
       R2__AccessKeyId: ${R2_ACCESS_KEY_ID:-}

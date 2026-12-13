@@ -196,11 +196,11 @@ Already mostly there:
 The `Notifications` table is already per account with one `Id` and one `ReadAt`, so **read on the web = read on the phone** for free. Push just announces the same row.
 
 - Add `PushedAt` to `Notifications` (null = not pushed yet). The migration sets it to now on **every existing row**, so the first run doesn't push old alerts. `Notifier` keeps writing rows inside the same transaction as the change, as today (an outbox, like the email one).
-- Worker job (item 9) every few seconds: notifications with `PushedAt == null` and kind in the **existing** names `swap-request, swap-accepted, published, shift-changed, period-open, confirmed-leave` → one Expo call for all of that account's devices → set `PushedAt`.
-- Sending: **Expo Push API** (it delivers through FCM and APNs; FCM key and APNs key are uploaded to EAS once). The whole call failing (network, 5xx) → leave `PushedAt` null and retry next run. Per-device ticket errors: `DeviceNotRegistered` deletes that push token; others are logged. Per-device delivery tracking: skipped, add it only if receipts show real gaps.
+- Worker job (item 9), woken by PostgreSQL NOTIFY (a trigger on insert; a 30 s timer is the safety net): notifications with `PushedAt == null` and kind in the **existing** names `swap-request, swap-accepted, published, shift-changed, period-open, confirmed-leave` → devices and unread counts for the whole batch in one query each → one message per device, many in parallel → set `PushedAt`.
+- Sending: **direct to FCM (Android, HTTP v1 with a service account) and APNs (iPhone, token auth with a `.p8` key)**, no Expo relay and no extra packages. The worker needs outbound HTTPS to `oauth2.googleapis.com`, `fcm.googleapis.com` and `api.push.apple.com`. A notice whose every send failed for a temporary reason (network, 429, 5xx) stays unpushed and is retried; a dead token (`UNREGISTERED`, APNs 410) is cleared; others are logged. A platform without credentials is skipped with one warning. Per-device delivery tracking: skipped, add it only if real gaps show. Huawei phones have no Google services, so they need Huawei Push Kit later (open item, see [gamma-publishing.md](gamma-publishing.md)).
 - **Push text is generic, never the notification body**: "Your leave request has an update", "New swap request", "The December rota is out". Rejection reasons and other free text appear only after the app opens and the session is checked.
 - Payload: `{ title, body (generic), data: { notificationId, link } }`. Tapping opens the link and calls the existing `POST /api/notifications/{id}/read`. Badge count = unread from the API.
-- Register the push token with `PUT /api/devices/me/push-token` after sign-in and whenever Expo rotates it.
+- Register the push token with `PUT /api/devices/me/push-token` after sign-in (the phone's own FCM or APNs token, checked against its platform) and whenever the system rotates it.
 - Leave decisions keep the existing kind `confirmed-leave` (staging uses it for both approve and reject); no new kind.
 
 ### E. Real client IP behind Cloudflare (item 8)
@@ -262,6 +262,6 @@ Config only: keep `Maximum Pool Size` and `Timeout=60` in the connection string 
 ## 6. Open questions
 
 - Store accounts: not needed for release; GAMMA publishes under JDN's Government of Malaysia accounts, iPhones through JDN's Apple Enterprise account.
-- Push via Expo's service (simplest) or direct FCM/APNs from .NET (no third party in the path, more setup)? This plan assumes Expo.
+- Push: decided for the pilot, direct FCM/APNs from the worker (no third party in the path). Huawei Push Kit is a possible later addition.
 - Should admins/supervisors get approvals in the app in v1, or web only?
 - Bundle id / Android package: GAMMA requires `my.gov.onegovappstore.<name>` (see [gamma-publishing.md](gamma-publishing.md)). Change it once, before the first GAMMA build; the pilot keeps `uk.zogami.rotaoc`.
