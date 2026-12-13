@@ -143,10 +143,10 @@ public static class AdminRotaEndpoints
                 (slotA.PersonId, slotB.PersonId) = (officerB, officerA);
                 slotA.IsManual = slotB.IsManual = true;
                 await notify.ToPeopleAsync([officerA], Notifier.ShiftChanged, $"On-call date changed ({period})",
-                    $"Now {dayB} (previously {day}).", $"/my-oncall?period={run.PeriodId}", email: true, ct,
+                    $"New on-call date: {dayB} (was {day}).", $"/my-oncall?period={run.PeriodId}", email: true, ct,
                     emailBody: $"The admin changed the published {period} rota. You're now on call on {dayB} instead of {day}.");
                 await notify.ToPeopleAsync([officerB], Notifier.ShiftChanged, $"On-call date changed ({period})",
-                    $"Now {day} (previously {dayB}).", $"/my-oncall?period={run.PeriodId}", email: true, ct,
+                    $"New on-call date: {day} (was {dayB}).", $"/my-oncall?period={run.PeriodId}", email: true, ct,
                     emailBody: $"The admin changed the published {period} rota. You're now on call on {day} instead of {dayB}.");
                 Mapping.Log(db, http, "run.swap-published", null,
                     new { period, dateA = slotA.Date, dateB, officerA = personA!.Name, officerB = personB!.Name }, id,
@@ -200,7 +200,7 @@ public static class AdminRotaEndpoints
                          .Where(r => r.PeriodId == run.PeriodId && r.IsInReview && r.Id != id).ToListAsync(ct))
             {
                 other.IsInReview = false;
-                await SwapEndpoints.ExpireStaleAsync(db, other, notify, ct, "A different version of the rota is now in review.");
+                await SwapEndpoints.ExpireStaleAsync(db, other, notify, ct, "a new version of the rota is under review");
             }
             await db.SaveChangesAsync(ct);
 
@@ -225,7 +225,7 @@ public static class AdminRotaEndpoints
 
             run.IsInReview = false;
             run.Period.Status = PeriodStatus.Locked;
-            await SwapEndpoints.ExpireStaleAsync(db, run, notify, ct, "The admin took the rota back to draft.");
+            await SwapEndpoints.ExpireStaleAsync(db, run, notify, ct, "the rota has been returned to draft");
             await notify.ToOnCallOfficersAsync(Notifier.Review, $"{run.Period.Name} draft rota withdrawn",
                 "The admin is revising it. You'll be told when it's ready.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
             Mapping.Log(db, http, "run.withdraw-review", null, new { period = run.Period.Name }, id);
@@ -252,7 +252,7 @@ public static class AdminRotaEndpoints
             run.IsInReview = false;
             run.PublishedAt = DateTimeOffset.UtcNow;
             run.Period.Status = PeriodStatus.Published;
-            await SwapEndpoints.ExpireStaleAsync(db, run, notify, ct, "The rota was published, so swap requests are closed.");
+            await SwapEndpoints.ExpireStaleAsync(db, run, notify, ct, "the rota has been published");
             await notify.ToOnCallOfficersAsync(Notifier.Published, $"{run.Period.Name} rota published",
                 "The final rota is out. Check your on-call dates.", $"/my-oncall?period={run.PeriodId}", email: true, ct);
             Mapping.Log(db, http, "run.publish", null, new { period = run.Period.Name }, id);

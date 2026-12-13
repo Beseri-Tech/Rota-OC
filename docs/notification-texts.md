@@ -88,7 +88,7 @@ Every text the system sends: Inbox notices, phone pushes and emails. The code is
 ### Admin swapped two officers in the published rota
 - **To:** both officers · **Email:** yes · **Link:** My on-call
 - **Title:** `On-call date changed ({period})`
-- **Body:** `Now {new day} (previously {old day}).`
+- **Body:** `New on-call date: {new day} (was {old day}).`
 - **Email body:** `The admin changed the published {period} rota. You're now on call on {new day} instead of {old day}.`
 
 ### Admin replaced an officer in the published rota
@@ -102,39 +102,41 @@ Every text the system sends: Inbox notices, phone pushes and emails. The code is
 
 ## Swaps
 
+The officer who asks gives `{from}` and takes `{to}`.
+
 ### Swap requested
 - **To:** the officer asked · **Email:** yes · **Link:** My on-call
 - **Title:** `Swap request from {name}`
-- **Body:** `Takes your {to}, gives you {from} ({period}).` plus, if a note was added, a new line `Note: {note}`
+- **Body:** `Proposed exchange ({period}). New on-call date: {from} (currently {to}).` plus, if a note was added, a new line `Note from {name}: {note}`
 
 ### Swap accepted
 - **To:** the officer who asked · **Email:** no · **Link:** My on-call
-- **Title:** `{name} accepted your swap`
-- **Body:** `Now on call {to} instead of {from} ({period}).`
+- **Title:** `Swap accepted by {name}`
+- **Body:** `Swap confirmed ({period}). New on-call date: {to} (was {from}).`
 
 ### Swap accepted (admin notice)
 - **To:** admins · **Email:** no · **Link:** admin rota
-- **Title:** `Duty swap: {period}`
-- **Body:** `{officer A} ({day A}) ↔ {officer B} ({day B}).`
+- **Title:** `Swap confirmed: {period}`
+- **Body:** `{officer A}: {to} (was {from}). {officer B}: {from} (was {to}).`
 
 ### Swap declined
 - **To:** the officer who asked · **Email:** no · **Link:** My on-call
-- **Title:** `{name} declined your swap`
-- **Body:** `No change: you keep {from}.`
+- **Title:** `Swap declined by {name}`
+- **Body:** `On-call date unchanged: {from}.`
 
 ### Swap request withdrawn
 - **To:** the officer asked · **Email:** no · **Link:** My on-call
-- **Title:** `Swap withdrawn by {name}`
-- **Body:** `The request for your {to} ↔ {from} was cancelled.`
+- **Title:** `Swap request withdrawn by {name}`
+- **Body:** `The proposed exchange of {to} for {from} was withdrawn. On-call date unchanged: {to}.`
 
 ### Swap request closed by a rota change
 - **To:** both officers · **Email:** no · **Link:** My on-call
-- **Title:** `Swap cancelled ({from} ↔ {to})`
-- **Body, one of:**
-  - `The rota changed, so this swap is no longer possible.`
-  - `A different version of the rota is now in review.`
-  - `The admin took the rota back to draft.`
-  - `The rota was published, so swap requests are closed.`
+- **Title:** `Swap request closed ({from} ↔ {to})`
+- **Body:** `Closed because {cause}. On-call dates unchanged.`, where `{cause}` is one of:
+  - `the rota has changed`
+  - `a new version of the rota is under review`
+  - `the rota has been returned to draft`
+  - `the rota has been published`
 
 ---
 
