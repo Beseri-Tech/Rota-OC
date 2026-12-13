@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from 'react-native'
 
 import { lockState, unlock } from '@/lock'
-import { signOut } from '@/api/client'
+import { confirmSignOut } from '@/confirm-sign-out'
 import { space, useTheme } from '@/theme'
 
 import { Button, Logo, styles as ui } from './ui'
@@ -19,7 +19,7 @@ export function LockOverlay() {
           <Text style={[ui.h2, { color: t.ink }]}>Rota-OC is locked</Text>
           <View style={styles.buttons}>
             <Button title="Unlock" onPress={() => void unlock()} />
-            <Button title="Sign out" kind="quiet" onPress={() => void signOut()} />
+            <Button title="Sign out" kind="quiet" onPress={confirmSignOut} />
           </View>
         </>
       ) : null}

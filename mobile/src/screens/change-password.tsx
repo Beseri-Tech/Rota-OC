@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { Alert } from 'react-native'
 
-import { changePassword, signOut } from '@/api/client'
+import { changePassword } from '@/api/client'
 import { useMe } from '@/api/queries'
 import { Field, FormError, FormPage } from '@/components/form'
+import { confirmSignOut } from '@/confirm-sign-out'
 import { Button } from '@/components/ui'
 
 /** Used both for a temporary password (forced, from the root guard) and from More. `onDone` closes it when pushed. */
@@ -31,8 +33,8 @@ export function ChangePassword({ onDone }: { onDone?: () => void }) {
       <Field label="Current password" value={current} onChangeText={setCurrent} secureTextEntry autoComplete="current-password" />
       <Field label="New password" value={next} onChangeText={setNext} secureTextEntry autoComplete="new-password" />
       <FormError message={error} />
-      <Button title="Change password" onPress={submit} busy={busy} disabled={!current || !next} />
-      {onDone ? null : <Button title="Sign out" kind="quiet" onPress={() => void signOut()} />}
+      <Button title="Change password" onPress={() => Alert.alert('Change your password?', 'You will use the new password the next time you sign in.', [{ text: 'Cancel', style: 'cancel' }, { text: 'Change password', onPress: () => void submit() }])} busy={busy} disabled={!current || !next} />
+      {onDone ? null : <Button title="Sign out" kind="quiet" onPress={confirmSignOut} />}
     </FormPage>
   )
 }

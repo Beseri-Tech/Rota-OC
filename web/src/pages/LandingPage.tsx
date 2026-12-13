@@ -492,6 +492,7 @@ export function LandingPage() {
               <div>
                 <b>Account</b>
                 <Link to="/forgot-password">Reset your password</Link>
+                <Link to="/privacy">Privacy policy</Link>
               </div>
               <div>
                 <b>On this page</b>

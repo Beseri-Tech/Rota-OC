@@ -28,7 +28,7 @@ function AuthCard({ title, subtitle, notice, children }: { title: string; subtit
             {subtitle && <Text c="dimmed" mt={10}>{subtitle}</Text>}
           </div>
           {children}
-          <Text size="xs" c="dimmed" ta="center" className="auth-form-credit">Developed by Beseri-Tech</Text>
+          <Text size="xs" c="dimmed" ta="center" className="auth-form-credit">Developed by Beseri-Tech · <Anchor component={Link} to="/privacy" inherit>Privacy policy</Anchor></Text>
         </Stack>
       </main>
     </div>
