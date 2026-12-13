@@ -256,12 +256,12 @@ Config only: keep `Maximum Pool Size` and `Timeout=60` in the connection string 
 3. **App shell and read-only pilot**: Expo project in `mobile/`, Rota-OC name, icon and splash from the current logo, sign in, app lock, tabs, Home, Rota, Inbox. Internal builds via EAS to a few officers on staging. Pilot tasks on their own phones: find the next shift when it falls next month; say who is on call on a chosen date; open the rota offline and tell when it was last checked.
 4. **API B + C** (ETags, entries `revision` and 409, `day-full` code) → **My Leave** in the app, only once two-device saves are safe.
 5. **API D** (devices push token, worker push sender) → push in the app.
-6. Swaps, leave requests, polish, store listings (screenshots, privacy labels), release.
+6. Swaps, leave requests, polish, store listings (screenshots, privacy labels), release. The app is to be published through **GAMMA** under the Government of Malaysia account: requirements and gaps in [gamma-publishing.md](gamma-publishing.md).
 7. v1.1: Case log, ETAP.
 
 ## 6. Open questions
 
-- Store accounts: Beseri-Tech Apple Developer and Google Play accounts exist?
+- Store accounts: not needed for release; GAMMA publishes under JDN's Government of Malaysia accounts, iPhones through JDN's Apple Enterprise account.
 - Push via Expo's service (simplest) or direct FCM/APNs from .NET (no third party in the path, more setup)? This plan assumes Expo.
 - Should admins/supervisors get approvals in the app in v1, or web only?
-- Bundle id / Android package: `uk.zogami.rotaoc`, or a Beseri-Tech domain? It can't be changed after the first store upload.
+- Bundle id / Android package: GAMMA requires `my.gov.onegovappstore.<name>` (see [gamma-publishing.md](gamma-publishing.md)). Change it once, before the first GAMMA build; the pilot keeps `uk.zogami.rotaoc`.
