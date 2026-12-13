@@ -98,8 +98,8 @@ export function Rota() {
             <Text style={[ui.body, { color: t.warnText, fontWeight: '600' }]}>{review.name} rota is in review</Text>
             <Text style={[ui.meta, { color: t.warnText }]}>
               {reviewMine.length
-                ? `Your ${reviewMine.length === 1 ? 'date' : 'dates'}: ${reviewMine.map(d => format(parseISO(d), 'EEE d MMM')).join(', ')}`
-                : 'Check it and ask for a swap if you need one.'}
+                ? `${reviewMine.length} ${reviewMine.length === 1 ? 'shift' : 'shifts'} for you · first ${format(parseISO(reviewMine[0]), 'EEE d MMM')}`
+                : 'No shifts for you · ask for a swap if you need one.'}
             </Text>
           </View>
           <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.warnText} size={18} />
@@ -121,11 +121,6 @@ export function Rota() {
                 {nextMine ? format(parseISO(nextMine), 'EEE, d MMM') : myCount ? 'Done' : 'None'}
               </Text>
             </View>
-            {rota.data.inReview ? (
-              <View style={[styles.reviewPill, { backgroundColor: t.warnBg }]}>
-                <Text style={[styles.reviewText, { color: t.warnText }]}>In review</Text>
-              </View>
-            ) : null}
           </View>
 
           <Legend t={t} />
@@ -238,8 +233,6 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 20, fontWeight: '700', fontVariant: ['tabular-nums'] },
   statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
   review: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, borderRadius: radius.card, paddingVertical: space.sm + 4, paddingHorizontal: space.md },
-  reviewPill: { position: 'absolute', top: space.sm, right: space.sm, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
-  reviewText: { fontSize: 11, fontWeight: '700' },
   monthHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   minePill: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3 },
   minePillText: { fontSize: 12, fontWeight: '600' },

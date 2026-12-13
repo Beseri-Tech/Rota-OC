@@ -12,7 +12,7 @@ export interface Period {
 export interface RotaDay {
   date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null
   personId: string | null; personName: string | null; isManual: boolean
-  /** Only for yesterday, today and tomorrow: the officer to call now and next. */
+  /** The assigned officer's phone, when they have one: for Call and WhatsApp. */
   personPhone?: string | null
 }
 export interface PublishedRota { period: Period; runId: string; days: RotaDay[]; inReview: boolean }

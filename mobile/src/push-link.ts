@@ -23,10 +23,14 @@ export function noticeRoute(kind: string | null | undefined, link: string | null
 
 /**
  * An incoming web link (`https://rota-oc.zogami.uk/my-leave?period=…` or just `/my-leave?…`) as an app path.
- * Same mapping as push taps; unknown paths go to the Inbox.
+ * Same mapping as push taps. Paths that are not web pages are returned unchanged.
  */
 export function appPathFromLink(link: string): string {
   const rest = link.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '')
+  // Only the website's own pages are remapped. Anything else (the plain launch, the dev client's URL) passes through,
+  // or every launch would land on the Inbox.
+  const path = rest.split(/[?#]/)[0].replace(/\/+$/, '').toLowerCase()
+  if (!/^\/(my-leave|my-oncall|rota|schedule|swaps|leave-requests|notifications)(\/|$)/.test(path)) return link
   const r = noticeRoute(null, rest)
   const period = r.params?.period
   return period ? `${r.pathname}?period=${encodeURIComponent(period)}` : r.pathname

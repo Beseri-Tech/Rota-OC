@@ -1,11 +1,12 @@
 import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
-import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
+import { ContactButtons } from '@/components/contact'
 import { Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
 import { SwapCard } from '@/screens/swaps/home-card'
@@ -52,6 +53,7 @@ export function Home() {
   const coverPeriod = periodOf(cover.date)
   const after = nextOnCall(cover, today, tomorrow, dayOf)
   const myId = me.data?.personId
+  const nextPhone = after?.day?.personId !== myId ? after?.day?.personPhone : null
 
   const all = [...(shifts.data ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const next = all.find(s => s.date >= today)
@@ -163,16 +165,8 @@ export function Home() {
                       {cover.day ? <Text style={[styles.metaText, { color: t.text2 }]}>{cover.hours}</Text> : null}
                     </View>
                     <View style={styles.hoursRow}>
-                      {cover.day?.personPhone && !coverMe ? (
-                        <Pressable
-                          onPress={() => void Linking.openURL(`tel:${cover.day!.personPhone!.replace(/[^\d+]/g, '')}`)}
-                          accessibilityRole="button"
-                          accessibilityLabel={`Call ${cover.day.personName}`}
-                          hitSlop={8}
-                          style={({ pressed }) => [styles.callPill, { backgroundColor: t.okBg, borderColor: t.okText + '40', opacity: pressed ? 0.7 : 1 }]}>
-                          <Icon name={{ ios: 'phone', md: 'call' }} color={t.okText} size={14} />
-                          <Text style={[styles.callText, { color: t.okText }]}>Call</Text>
-                        </Pressable>
+                      {cover.day?.personPhone && cover.day.personName && !coverMe ? (
+                        <ContactButtons compact name={cover.day.personName} phone={cover.day.personPhone} />
                       ) : null}
                       <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={16} />
                     </View>
@@ -197,11 +191,16 @@ export function Home() {
                       </View>
                       <View style={styles.hoursRow}>
                         <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
-                        <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={14} />
+                        {nextPhone ? null : <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={14} />}
                       </View>
                     </View>
                     <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{nameOf(after.day)}</Text>
                   </View>
+                  {nextPhone && after.day.personName ? (
+                    <View style={{ alignSelf: 'center' }}>
+                      <ContactButtons compact name={after.day.personName} phone={nextPhone} />
+                    </View>
+                  ) : null}
                 </Pressable>
               ) : null}
             </View>
@@ -474,8 +473,6 @@ const styles = StyleSheet.create({
   coverStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
   metaText: { fontSize: 12.5, fontWeight: '500' },
   metaSmall: { fontSize: 11.5, fontWeight: '500' },
-  callPill: { flexDirection: 'row', alignItems: 'center', gap: 4, height: 28, paddingHorizontal: 10, borderRadius: 999, borderWidth: 1 },
-  callText: { fontSize: 11.5, fontWeight: '600' },
   nextRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
   nextMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
   nextBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
