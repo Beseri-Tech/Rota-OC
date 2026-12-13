@@ -1,4 +1,4 @@
-import { QueryClient, onlineManager } from '@tanstack/react-query'
+import { type Query, QueryClient, onlineManager } from '@tanstack/react-query'
 import type { Persister } from '@tanstack/react-query-persist-client'
 import NetInfo from '@react-native-community/netinfo'
 import * as Crypto from 'expo-crypto'
@@ -69,3 +69,10 @@ onWipe(async () => {
   await SQLite.deleteDatabaseAsync(DB_NAME).catch(() => {})
   await SecureStore.deleteItemAsync(KEY_NAME, keyOpts).catch(() => {})
 })
+
+/** Patient data (case log, ETAP): kept in memory only and dropped quickly; never written to the encrypted database. */
+export const PATIENT_GC = 5 * 60 * 1000
+export const shouldDehydrateQuery = (query: Query) => {
+  const root = String(query.queryKey[0])
+  return query.state.status === 'success' && !root.startsWith('case') && !root.startsWith('etap')
+}

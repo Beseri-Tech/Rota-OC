@@ -6,7 +6,7 @@ import { useEffect } from 'react'
 import { useColorScheme } from 'react-native'
 
 import { appVersion, updateRequired } from '@/api/client'
-import { CACHE_MAX_AGE, persister, queryClient } from '@/api/cache'
+import { CACHE_MAX_AGE, persister, queryClient, shouldDehydrateQuery } from '@/api/cache'
 import { loadSession, session } from '@/api/session'
 import { LockOverlay, UpdateRequired } from '@/components/overlays'
 import { sheetOptions } from '@/components/tab-stack'
@@ -34,7 +34,7 @@ export default function RootLayout() {
   return (
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister, maxAge: CACHE_MAX_AGE, buster: appVersion }}>
+      persistOptions={{ persister, maxAge: CACHE_MAX_AGE, buster: appVersion, dehydrateOptions: { shouldDehydrateQuery } }}>
       <ThemeProvider value={dark ? DarkTheme : DefaultTheme}>
         <StatusBar style="auto" />
         <Stack screenOptions={{ headerShown: false }}>

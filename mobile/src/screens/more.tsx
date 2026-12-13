@@ -103,6 +103,13 @@ export function More() {
         <ListRow icon={{ ios: 'doc.text', md: 'description' }} label="Leave requests" onPress={() => router.push('/(tabs)/(more)/leave-requests')} />
       </ListGroup>
 
+      {me.data?.personId ? (
+        <ListGroup title="Clinical">
+          <ListRow icon={{ ios: 'cross.case', md: 'medical_services' }} label="Case log" onPress={() => router.push('/(tabs)/(more)/cases')} />
+          <ListRow icon={{ ios: 'doc.plaintext', md: 'receipt_long' }} label="ETAP claim" onPress={() => router.push('/(tabs)/(more)/etap')} />
+        </ListGroup>
+      ) : null}
+
       <ListGroup title="Support">
         <ListRow icon={{ ios: 'questionmark.circle', md: 'help' }} label="Help" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/help`)} />
       </ListGroup>
