@@ -1,6 +1,6 @@
 namespace Rota.Api.Storage;
 
-/// <summary>Cloudflare R2 settings (config section "R2"). Storage is switched off until all four required values are set.</summary>
+/// <summary>Document storage settings (config section "R2"): Cloudflare R2, or any S3-compatible service through ServiceUrl. Storage is switched off until all four required values are set.</summary>
 public sealed class R2Options
 {
     public const string Section = "R2";
@@ -26,8 +26,15 @@ public sealed class R2Options
     /// <summary>Documents of rejected leave requests are deleted this many days after the decision (withdrawn ones go at once).</summary>
     public int RejectedRetentionDays { get; set; } = 30;
 
-    public bool IsConfigured =>
-        AccountId.Length > 0 && BucketName.Length > 0 && AccessKeyId.Length > 0 && SecretAccessKey.Length > 0;
+    /// <summary>Another S3-compatible service instead of R2 (for example MinIO: "https://files.example.gov.my").
+    /// When set, AccountId is not needed. Browsers upload and download through it, so it must be reachable from them.</summary>
+    public string ServiceUrl { get; set; } = "";
 
-    public string Endpoint => $"https://{AccountId}.r2.cloudflarestorage.com";
+    /// <summary>Signing region: R2 takes "auto"; MinIO defaults to "us-east-1".</summary>
+    public string Region { get; set; } = "auto";
+
+    public bool IsConfigured =>
+        (AccountId.Length > 0 || ServiceUrl.Length > 0) && BucketName.Length > 0 && AccessKeyId.Length > 0 && SecretAccessKey.Length > 0;
+
+    public string Endpoint => ServiceUrl.Length > 0 ? ServiceUrl.TrimEnd('/') : $"https://{AccountId}.r2.cloudflarestorage.com";
 }

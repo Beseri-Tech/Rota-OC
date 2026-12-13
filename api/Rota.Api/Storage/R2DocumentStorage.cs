@@ -25,7 +25,7 @@ public sealed class R2DocumentStorage : IDocumentStorage, IDisposable
         new(new BasicAWSCredentials(o.AccessKeyId, o.SecretAccessKey), new AmazonS3Config
         {
             ServiceURL = o.Endpoint,
-            AuthenticationRegion = "auto",
+            AuthenticationRegion = o.Region,
             ForcePathStyle = true,
             // R2 does not support the SDK's newer default checksum headers.
             RequestChecksumCalculation = RequestChecksumCalculation.WHEN_REQUIRED,

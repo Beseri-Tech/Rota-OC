@@ -57,6 +57,7 @@ The app is at <http://localhost:8080> and the admin page at `/admin`. Database m
 | `APP_PORT` | published port | `8080` |
 | `APP_TAG` | image tag to run | `latest` |
 | `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 bucket for the manual and uploaded documents (see below) | off |
+| `R2_SERVICE_URL`, `R2_REGION` (and `BACKUP_R2_SERVICE_URL`, `BACKUP_R2_REGION`) | Another S3-compatible store instead of R2, such as MinIO: its public HTTPS address (then `R2_ACCOUNT_ID` isn't needed) and signing region (`us-east-1` for MinIO) | R2, `auto` |
 | `TIME_ZONE` | used for "today" and deadlines | `Asia/Kuala_Lumpur` |
 | `WEB_ORIGIN` | address of a separately hosted web app allowed to call the API (see below) | off |
 
