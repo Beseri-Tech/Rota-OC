@@ -52,7 +52,6 @@ export function Home() {
   const coverPeriod = periodOf(cover.date)
   const after = nextOnCall(cover, today, tomorrow, dayOf)
   const myId = me.data?.personId
-  const nextPhone = after?.day?.personId !== myId ? after?.day?.personPhone : null
 
   const all = [...(shifts.data ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const next = all.find(s => s.date >= today)
@@ -158,16 +157,14 @@ export function Home() {
                 )}
                 <View style={{ flex: 1, minWidth: 0 }}>
                   <Text style={[styles.coverName, { color: t.ink }]} numberOfLines={2}>{coverName}</Text>
-                  <View style={styles.coverStatus}>
-                    <View style={styles.hoursRow}>
-                      {cover.day && cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
-                      {cover.day ? <Text style={[styles.metaText, { color: t.text2 }]}>{cover.hours}</Text> : null}
+                  {cover.day ? (
+                    <View style={[styles.hoursRow, styles.coverStatus]}>
+                      {cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
+                      <Text style={[styles.metaText, { color: t.text2 }]}>{cover.hours}</Text>
                     </View>
-                    <View style={styles.hoursRow}>
-                      {cover.day?.personPhone && !coverMe ? <ContactCue t={t} /> : <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={16} />}
-                    </View>
-                  </View>
+                  ) : null}
                 </View>
+                <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
               </Pressable>
 
               {/* Zone 2: who takes over, quieter, on a tinted strip. */}
@@ -178,22 +175,17 @@ export function Home() {
                   accessibilityLabel={`Next on call: ${nameOf(after.day)}, ${after.hours}`}
                   accessibilityHint="Shows the officer, with call and WhatsApp"
                   style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
-                  <View style={{ marginTop: 2 }}>
-                    {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
-                  </View>
+                  {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.nextMeta}>
                       <View style={[styles.nextBadge, { backgroundColor: t.line }]}>
                         <Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text>
                       </View>
-                      <View style={styles.hoursRow}>
-                        <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
-                        {nextPhone ? null : <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={14} />}
-                      </View>
+                      <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
                     </View>
                     <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{nameOf(after.day)}</Text>
                   </View>
-                  {nextPhone ? <View style={{ alignSelf: 'center' }}><ContactCue t={t} /></View> : null}
+                  <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
                 </Pressable>
               ) : null}
             </View>
@@ -453,17 +445,6 @@ const CAL_LEFT = 10
 const CAL_BOTTOM = 4
 const TAB_W = 6
 
-/** Says the row opens the officer's details, with Call and WhatsApp there. */
-function ContactCue({ t }: { t: Theme }) {
-  return (
-    <View style={styles.cue}>
-      <Icon name={{ ios: 'phone.fill', md: 'call' }} color={t.brand} size={13} />
-      <Text style={[styles.cueText, { color: t.brand }]}>Contact</Text>
-      <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.brand} size={14} />
-    </View>
-  )
-}
-
 const styles = StyleSheet.create({
   // Every card under the main one: same radius, border and padding, so the page reads as one system.
   secondary: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 76, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 6, paddingHorizontal: space.md },
@@ -472,15 +453,13 @@ const styles = StyleSheet.create({
   logoFrame: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)' },
   sectionTitle: { fontSize: 14, fontWeight: '600' },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
-  coverRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, padding: 16 },
+  coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
-  coverStatus: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 8 },
+  coverStatus: { marginTop: 6 },
   metaText: { fontSize: 12.5, fontWeight: '500' },
   metaSmall: { fontSize: 11.5, fontWeight: '500' },
-  cue: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  cueText: { fontSize: 13, fontWeight: '600' },
-  nextRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
-  nextMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 3 },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
+  nextMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
   nextBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   nextBadgeText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.6 },
   nextName: { fontSize: 13.5, fontWeight: '600', lineHeight: 18 },

@@ -21,15 +21,16 @@ export function DaySheet({ date, periodId }: { date: string; periodId: string })
 
   return (
     <View style={[styles.sheet, { backgroundColor: t.card }]}>
+      <View style={[styles.handle, { backgroundColor: t.line }]} />
       <View style={styles.head}>
         <Text style={[ui.h2, { color: t.ink, flex: 1 }]} accessibilityRole="header">{format(parseISO(date), 'EEEE, d MMMM')}</Text>
         {day ? (
-          <View style={[styles.chip, { backgroundColor: day.holidayName ? t.okBg : t.surface }]}>
+          <View style={[styles.chip, { backgroundColor: day.holidayName ? t.okBg : t.surface, borderColor: t.line }]}>
             <Text style={[ui.meta, { color: day.holidayName ? t.okText : t.text2 }]}>{chip}</Text>
           </View>
         ) : null}
-        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" hitSlop={10} style={styles.close}>
-          <Icon name={{ ios: 'xmark', md: 'close' }} color={t.text2} size={20} />
+        <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={[styles.close, { backgroundColor: t.surface }]}>
+          <Icon name={{ ios: 'xmark', md: 'close' }} color={t.text2} size={18} />
         </Pressable>
       </View>
 
@@ -56,9 +57,10 @@ export function DaySheet({ date, periodId }: { date: string; periodId: string })
 }
 
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: space.page, paddingTop: space.lg, paddingBottom: space.xl, gap: space.md },
+  sheet: { paddingHorizontal: space.page, paddingTop: space.sm, paddingBottom: space.xl, gap: space.md + 4 },
+  handle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, marginBottom: space.xs },
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  chip: { borderRadius: radius.pill, paddingHorizontal: space.sm + 4, paddingVertical: space.xs },
-  close: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  chip: { borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: space.sm + 4, paddingVertical: space.xs },
+  close: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   person: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 52 },
 })
