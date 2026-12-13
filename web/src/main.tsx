@@ -43,6 +43,7 @@ const ProfilePage = lazy(() => import('./pages/ProfilePage').then(m => ({ defaul
 const EtapPage = lazy(() => import('./pages/EtapPage').then(m => ({ default: m.EtapPage })))
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const CaseLogPage = lazy(() => import('./pages/CasesPage').then(m => ({ default: m.CaseLogPage })))
+// oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const NewCasePage = lazy(() => import('./pages/CasesPage').then(m => ({ default: m.NewCasePage })))
 
 // Clinical teal. Shade 7 is the default so white button text keeps 4.5:1 contrast.
