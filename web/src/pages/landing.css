@@ -550,7 +550,7 @@
 .wordmark, .lp-home { white-space: nowrap; }
 
 /* coming soon: phone apps, its own band under the 1 January functions */
-.lp-new { flex-direction: column; justify-content: center; gap: 48px; }
+.lp-new { display: flex; flex-direction: column; justify-content: center; gap: 48px; }   /* flex on phones too, or the gap below the video is lost */
 .lp-new-soon { display: flex; align-items: center; gap: 20px; padding: 24px 28px; border: 1px dashed #3b5b66; border-radius: 16px; }
 .lp-new .lp-new-soon .lp-new-icon { flex: none; width: 48px; height: 48px; border-radius: 14px; }
 .lp-new-soon h3 { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 6px; font-size: 20px; }
