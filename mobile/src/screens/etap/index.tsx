@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
   day: { padding: space.md, gap: space.sm + 4 },
   dayTop: { flexDirection: 'row', alignItems: 'center' },
   dayTag: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 2 },
-  remove: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  remove: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   times: { flexDirection: 'row', gap: space.sm + 4 },
   result: { gap: space.sm, borderTopWidth: StyleSheet.hairlineWidth, paddingTop: space.sm + 4 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },

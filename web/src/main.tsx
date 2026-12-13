@@ -33,6 +33,7 @@ const RotaPage = lazy(() => import('./pages/RotaPage').then(m => ({ default: m.R
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const LeaveRequestsPage = lazy(() => import('./pages/LeaveRequestsPage').then(m => ({ default: m.LeaveRequestsPage })))
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then(m => ({ default: m.PrivacyPage })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then(m => ({ default: m.HelpPage })))
 // Admin screens are only needed by the admin, so they load on demand.
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
@@ -99,6 +100,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="login" element={<LoginPage />} />
               <Route path="forgot-password" element={<ForgotPasswordPage />} />
               <Route path="reset-password" element={<ResetPasswordPage />} />
+              <Route path="privacy" element={<Suspense fallback={<Loading />}><PrivacyPage /></Suspense>} />
               <Route element={<RequireLogin />}>
                 <Route path="account/password" element={<ChangePasswordPage />} />
                 <Route element={<Suspense fallback={<Loading />}><Layout /></Suspense>}>

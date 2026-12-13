@@ -1,9 +1,11 @@
 import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
-import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native'
 
-import { appVersion, signOut, WEB_URL } from '@/api/client'
+import { appVersion, WEB_URL } from '@/api/client'
 import { useMe } from '@/api/queries'
+import { AGENCY } from '@/agency'
+import { confirmSignOut } from '@/confirm-sign-out'
 import { useProfile } from '@/api/profile'
 import { Icon, type IconName, ListGroup, ListRow, Logo, styles as ui } from '@/components/ui'
 import { lockState, setLockEnabled } from '@/lock'
@@ -29,10 +31,11 @@ export function More() {
   const profile = useProfile(!!me.data?.personId).data
   const name = me.data?.personName ?? me.data?.email ?? ''
 
-  const confirmSignOut = () =>
-    Alert.alert('Sign out of Rota-OC?', 'Saved data on this phone will be removed.', [
+  const contact = () =>
+    Alert.alert('Contact us', AGENCY.name, [
+      { text: `Email ${AGENCY.email}`, onPress: () => void Linking.openURL(`mailto:${AGENCY.email}`) },
+      { text: `Call ${AGENCY.phone}`, onPress: () => void Linking.openURL(`tel:${AGENCY.phone.replace(/\s+/g, '')}`) },
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => void signOut() },
     ])
 
   return (
@@ -116,6 +119,12 @@ export function More() {
 
       <ListGroup title="Support">
         <ListRow icon={{ ios: 'questionmark.circle', md: 'help' }} label="Help" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/help`)} />
+      </ListGroup>
+
+      <ListGroup title="About">
+        <ListRow icon={{ ios: 'building.2', md: 'apartment' }} label={AGENCY.name} detail="Owner of this app" />
+        <ListRow icon={{ ios: 'hand.raised', md: 'privacy_tip' }} label="Privacy policy" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/privacy`)} />
+        <ListRow icon={{ ios: 'envelope', md: 'mail' }} label="Contact us" onPress={contact} />
       </ListGroup>
 
       <ListGroup>

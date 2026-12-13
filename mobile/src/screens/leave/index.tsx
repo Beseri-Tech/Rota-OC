@@ -504,7 +504,7 @@ const styles = StyleSheet.create({
   statValue: { fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'] },
   statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch' },
   legendRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  selectChip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 34, borderRadius: radius.pill, paddingHorizontal: space.sm + 4 },
+  selectChip: { flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: 40, borderRadius: radius.pill, paddingHorizontal: space.sm + 4 },
   tick: { position: 'absolute', top: -4, right: -4, width: 16, height: 16, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md, paddingHorizontal: space.xs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: space.xs + 2 },
