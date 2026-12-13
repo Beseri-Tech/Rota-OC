@@ -42,11 +42,24 @@ export const toInput = (c: OnCallCase): CaseInput => ({
 export const seenDateFor = (shift: string, start: string) => (start && start < '08:00' ? addIsoDays(shift, 1) : shift)
 
 /** The web's `ready`: every required field is filled in. */
-export function caseReady(v: CaseInput) {
-  const fromEd = v.referralSource === 'ED'
-  return !!(v.department && v.caseType && (!fromEd || v.edZone) && v.date && minutesBetween(v.timeStart, v.timeFinish)
-    && v.patientName.trim() && v.patientIdNo.trim() && v.gender && v.dsaName?.trim() && v.dsaStatus)
+export type CaseSection = 'shift' | 'dsa' | 'patient' | 'clinical'
+
+/** Every required field with whether it's filled, in form order: drives the progress header and each section's tick. */
+export function requiredFields(v: CaseInput): { section: CaseSection; label: string; ok: boolean }[] {
+  return [
+    { section: 'shift', label: 'Times', ok: !!(v.date && minutesBetween(v.timeStart, v.timeFinish)) },
+    { section: 'dsa', label: 'DSA name', ok: !!v.dsaName?.trim() },
+    { section: 'dsa', label: 'DSA status', ok: !!v.dsaStatus },
+    { section: 'patient', label: 'Department', ok: !!v.department },
+    { section: 'patient', label: 'Patient name', ok: !!v.patientName.trim() },
+    { section: 'patient', label: 'ID number', ok: !!v.patientIdNo.trim() },
+    { section: 'patient', label: 'Gender', ok: !!v.gender },
+    ...(v.referralSource === 'ED' ? [{ section: 'patient' as const, label: 'ED zone', ok: !!v.edZone }] : []),
+    { section: 'clinical', label: 'Case type', ok: !!v.caseType },
+  ]
 }
+
+export const caseReady = (v: CaseInput) => requiredFields(v).every(f => f.ok)
 
 /** The request body: times get seconds, the shift is the on-call date. */
 export const toBody = (v: CaseInput): CaseInput =>

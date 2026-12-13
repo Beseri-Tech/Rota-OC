@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 
 import type { OnCallCase } from '../../api/cases.ts'
-import { blank, carryOver, caseReady, currentShift, duration, groupByShift, minutesBetween, seenDateFor, shiftMonth } from './logic.ts'
+import { blank, carryOver, caseReady, requiredFields, currentShift, duration, groupByShift, minutesBetween, seenDateFor, shiftMonth } from './logic.ts'
 
 // Before 08:00 the shift is still yesterday's.
 assert.equal(currentShift(new Date(2026, 11, 13, 7, 59)), '2026-12-12')
@@ -27,6 +27,8 @@ const filled = {
 }
 assert.equal(caseReady(filled), true)
 assert.equal(caseReady({ ...filled, edZone: null }), false)
+assert.deepEqual(requiredFields({ ...filled, edZone: null }).filter(f => !f.ok).map(f => f.label), ['ED zone'])
+assert.equal(requiredFields(filled).every(f => f.ok), true)
 assert.deepEqual(carryOver(filled, '2026-12-12'), { ...blank('2026-12-12'), taggers: 'DR A', dsaName: 'DSA B', dsaStatus: 'CALLED AND ATTENDED' })
 assert.equal(caseReady(carryOver(filled, '2026-12-12')), false)
 
