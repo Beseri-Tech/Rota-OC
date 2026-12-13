@@ -6,7 +6,7 @@ import { hapticError, hapticSuccess } from '@/utils/haptics'
 
 import { PATIENT_GC } from './cache'
 import { API, appVersion, get, put } from './client'
-import { getAccessToken } from './session'
+import { getAccessToken, onWipe } from './session'
 import type { IsoDate } from './types'
 
 // api/Rota.Api/Contracts.cs: Etap* (mirrors web/src/api.ts). Times are "HH:mm:ss".
@@ -48,9 +48,15 @@ export async function downloadEtapPdf(month: string): Promise<string> {
     try { const p = await res.json(); message = p.detail ?? p.title ?? message } catch { /* keep default */ }
     throw new Error(message)
   }
+  deleteEtapPdfs()
   const file = new File(Paths.cache, `ETAP ${month}.pdf`)
-  if (file.exists) file.delete()
   file.create()
   file.write(new Uint8Array(await res.arrayBuffer()))
   return file.uri
 }
+
+/** The PDF lists patients: keep at most the last one shared, and none after sign-out. */
+export function deleteEtapPdfs() {
+  for (const f of Paths.cache.list()) if (f instanceof File && /^ETAP .*\.pdf$/.test(f.name)) f.delete()
+}
+onWipe(deleteEtapPdfs)

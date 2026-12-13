@@ -76,3 +76,6 @@ export const shouldDehydrateQuery = (query: Query) => {
   const root = String(query.queryKey[0])
   return query.state.status === 'success' && !root.startsWith('case') && !root.startsWith('etap')
 }
+
+/** Nothing resumes saved mutations, and a paused one (a case saved offline) would carry patient data to disk: never persist them. */
+export const shouldDehydrateMutation = () => false

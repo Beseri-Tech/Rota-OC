@@ -313,7 +313,7 @@ function RecordCase({ t, live, onPress }: { t: Theme; live: boolean; onPress: ()
       accessibilityLabel="Record a case"
       style={({ pressed }) => [styles.record, { backgroundColor: live ? t.brand : 'transparent', borderColor: t.brand, opacity: pressed ? 0.8 : 1 }]}>
       <Icon name={{ ios: 'plus', md: 'add' }} color={live ? t.onBrand : t.brand} size={20} />
-      <Text style={[ui.body, { color: live ? t.onBrand : t.brand, fontWeight: '600' }]}>{live ? 'Record a case · on call now' : 'Record a case'}</Text>
+      <Text style={[ui.body, { color: live ? t.onBrand : t.brand, fontWeight: '600' }]}>{live ? 'Record a case Â· on call now' : 'Record a case'}</Text>
     </Pressable>
   )
 }
