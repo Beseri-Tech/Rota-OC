@@ -799,6 +799,9 @@ namespace Rota.Api.Data.Migrations
                     b.Property<TimeOnly>("TimeStart")
                         .HasColumnType("time without time zone");
 
+                    b.Property<string>("UnderlyingCondition")
+                        .HasColumnType("text");
+
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 

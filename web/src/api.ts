@@ -152,7 +152,9 @@ export interface Account {
 /** One patient seen on call. Times are "HH:mm:ss"; a finish at or before the start is the next day. */
 export interface CaseInput {
   date: IsoDate; timeStart: string; timeFinish: string; onCallDate: IsoDate | null
-  patientName: string; patientIdNo: string; gender: string; age: string | null; race: string | null
+  patientName: string; patientIdNo: string
+  /** U/L: underlying medical condition (new cases start with NKMI, NKDFA). */
+  underlyingCondition: string | null; gender: string; age: string | null; race: string | null
   referralSource: string | null; department: string | null; diagnosis: string | null; management: string | null; plan: string | null
   /** The on-call officer in charge; null = whoever the rota has on call that date. */
   officerId: string | null; taggers: string | null; dsaName: string | null; dsaStatus: string | null; confidential: boolean

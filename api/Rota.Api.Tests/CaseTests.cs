@@ -55,7 +55,7 @@ public class CaseTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         {
             Age = "16", EdZone = "Yellow", SpokenTo = "Dr Ridwan", SeenBy = "Dr Khong", CaseType = "trauma",
             Presentation = "Alleged MB skidded", Investigations = "opg , PA skull,", Diagnosis = "OFSTI", Management = "T&S done\nGIC 21 22",
-            Plan = "TCA 23/11/2026", Prescription = "T. PCM, 0.2% CHX M/W",
+            Plan = "TCA 23/11/2026", Prescription = "T. PCM, 0.2% CHX M/W", UnderlyingCondition = " nkmi,  nkdfa ",
         }, ApiFixture.Json));
         Assert.Equal(HttpStatusCode.BadRequest, (await one.PostAsJsonAsync("/api/cases", Case("2026-10-05", "22:00", "23:00") with { CaseType = "minor" },
             ApiFixture.Json)).StatusCode);
@@ -80,6 +80,7 @@ public class CaseTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             16Y/M/M
             MUHAMMAD HAZRIL
             100711-03-0571
+            U/L: NKMI, NKDFA
 
             P/W: ALLEGED MB SKIDDED
 
@@ -99,6 +100,11 @@ public class CaseTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 
             Rx: T. PCM, 0.2% CHX M/W
             """.ReplaceLineEndings("\n"), wa.Text);
+        Assert.Equal("NKMI, NKDFA", (await Read<List<CaseDto>>(await one.GetAsync("/api/cases?month=2026-10"))).Single(c => c.Id == trauma.Id).UnderlyingCondition);
+        // No U/L (old cases): the line is left out.
+        Assert.DoesNotContain("U/L", (await Read<CaseTextDto>(await one.GetAsync($"/api/cases/{night.Id}/whatsapp"))).Text);
+        Assert.Equal(HttpStatusCode.BadRequest, (await one.PostAsJsonAsync("/api/cases",
+            Case("2026-10-05", "22:00", "23:00") with { UnderlyingCondition = new string('X', 301) }, ApiFixture.Json)).StatusCode);
         (await one.DeleteAsync($"/api/cases/{trauma.Id}")).EnsureSuccessStatusCode();
 
         // Someone else's case: read-only for another officer, editable by an admin.

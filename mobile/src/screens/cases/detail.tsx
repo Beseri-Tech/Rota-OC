@@ -52,6 +52,7 @@ function Detail({ id, month }: { id: string; month: string }) {
     ['Spoken to (S/T)', c.spokenTo], ['Seen by (S/B)', c.seenBy],
     ['Patient', c.patientName],
     ['ID number', c.patientIdNo],
+    ['U/L (underlying condition)', c.underlyingCondition],
     ['Gender, age, race', [c.gender, c.age, c.race].filter(Boolean).join(', ') || null],
     ['Case type', c.caseType],
     [c.caseType === 'TRAUMA' ? 'Presented with (P/W)' : 'Complaint of (C/O)', c.presentation],

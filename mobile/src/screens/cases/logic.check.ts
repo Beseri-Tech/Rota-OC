@@ -31,6 +31,9 @@ assert.deepEqual(requiredFields({ ...filled, edZone: null }).filter(f => !f.ok).
 assert.equal(requiredFields(filled).every(f => f.ok), true)
 assert.deepEqual(carryOver(filled, '2026-12-12'), { ...blank('2026-12-12'), taggers: 'DR A', dsaName: 'DSA B', dsaStatus: 'CALLED AND ATTENDED' })
 assert.equal(caseReady(carryOver(filled, '2026-12-12')), false)
+// U/L: new cases start with the default, and the next patient resets to it (not carried over).
+assert.equal(blank('2026-12-12').underlyingCondition, 'NKMI, NKDFA')
+assert.equal(carryOver({ ...filled, underlyingCondition: 'HTN, DM' }, '2026-12-12').underlyingCondition, 'NKMI, NKDFA')
 
 // Grouping: newest on-call date first.
 const c = (id: string, onCallDate: string, timeStart: string) => ({ id, onCallDate, date: onCallDate, timeStart } as OnCallCase)

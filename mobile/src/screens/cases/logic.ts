@@ -19,8 +19,11 @@ export function minutesBetween(start: string, finish: string): number | null {
   return m === 0 ? 1440 : m
 }
 
+/** U/L every new case starts with; the officer edits it. */
+export const DEFAULT_UNDERLYING = 'NKMI, NKDFA'
+
 export const blank = (onCallDate: string): CaseInput => ({
-  date: onCallDate, timeStart: '', timeFinish: '', onCallDate, patientName: '', patientIdNo: '', gender: '', age: null, race: null,
+  date: onCallDate, timeStart: '', timeFinish: '', onCallDate, patientName: '', patientIdNo: '', underlyingCondition: DEFAULT_UNDERLYING, gender: '', age: null, race: null,
   referralSource: null, department: null, diagnosis: null, management: null, plan: null, officerId: null, taggers: null,
   dsaName: null, dsaStatus: null, confidential: false, spokenTo: null, seenBy: null, caseType: null, presentation: null,
   investigations: null, prescription: null, edZone: null,
@@ -32,7 +35,7 @@ export const carryOver = (v: CaseInput, shift: string): CaseInput =>
 
 export const toInput = (c: OnCallCase): CaseInput => ({
   date: c.date, timeStart: hm(c.timeStart), timeFinish: hm(c.timeFinish), onCallDate: c.onCallDate, patientName: c.patientName,
-  patientIdNo: c.patientIdNo, gender: c.gender, age: c.age, race: c.race, referralSource: c.referralSource, department: c.department,
+  patientIdNo: c.patientIdNo, underlyingCondition: c.underlyingCondition, gender: c.gender, age: c.age, race: c.race, referralSource: c.referralSource, department: c.department,
   diagnosis: c.diagnosis, management: c.management, plan: c.plan, officerId: c.personId, taggers: c.taggers, dsaName: c.dsaName,
   dsaStatus: c.dsaStatus, confidential: c.confidential, spokenTo: c.spokenTo, seenBy: c.seenBy, caseType: c.caseType,
   presentation: c.presentation, investigations: c.investigations, prescription: c.prescription, edZone: c.edZone,

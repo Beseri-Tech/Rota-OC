@@ -193,13 +193,13 @@ public static partial class CaseEndpoints
             .Select(c => new CaseDto(c.Id, c.PersonId, names.GetValueOrDefault(c.PersonId, "?"), names.GetValueOrDefault(c.RecordedById, "?"),
                 c.OnCallDate, c.Date, c.TimeStart, c.TimeFinish, c.Minutes, c.PatientName, c.PatientIdNo, c.Gender, c.Age, c.Race,
                 c.ReferralSource, c.Department, c.Diagnosis, c.Management, c.Plan, c.Taggers, c.DsaName, c.DsaStatus, c.Confidential,
-                CanEdit(http, c), IsOwn(http, c), c.UpdatedAt, c.SpokenTo, c.SeenBy, c.CaseType, c.Presentation, c.Investigations, c.Prescription, c.EdZone))
+                CanEdit(http, c), IsOwn(http, c), c.UpdatedAt, c.SpokenTo, c.SeenBy, c.CaseType, c.Presentation, c.Investigations, c.Prescription, c.EdZone, c.UnderlyingCondition))
             .ToList();
     }
 
     private static readonly string[] ExportHeaders =
     [
-        "On-call date", "Date", "Time start", "Time finish", "Duration (h:mm)", "Patient name", "MyKad/KID/Passport/Reg no",
+        "On-call date", "Date", "Time start", "Time finish", "Duration (h:mm)", "Patient name", "MyKad/KID/Passport/Reg no", "U/L",
         "Gender", "Age", "Race", "Source of referral", "ED zone", "Department", "Diagnosis", "Management", "Plan",
         "S/T", "S/B", "Case type", "P/W or C/O", "Ix", "Rx", "Officer incharge", "Taggers", "DSA oncall", "DSA status", "Recorded by", "Confidential",
     ];
@@ -208,7 +208,7 @@ public static partial class CaseEndpoints
     [
         c.OnCallDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture), c.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture),
         c.TimeStart.ToString("HH:mm", CultureInfo.InvariantCulture), c.TimeFinish.ToString("HH:mm", CultureInfo.InvariantCulture),
-        $"{c.Minutes / 60}:{c.Minutes % 60:00}", c.PatientName, c.PatientIdNo, c.Gender, c.Age, c.Race, c.ReferralSource, c.EdZone,
+        $"{c.Minutes / 60}:{c.Minutes % 60:00}", c.PatientName, c.PatientIdNo, c.UnderlyingCondition, c.Gender, c.Age, c.Race, c.ReferralSource, c.EdZone,
         c.Department, c.Diagnosis, c.Management, c.Plan, c.SpokenTo, c.SeenBy, c.CaseType, c.Presentation, c.Investigations,
         c.Prescription, c.Officer, c.Taggers, c.DsaName, c.DsaStatus, c.RecordedBy,
         c.Confidential ? "Yes" : "",
@@ -252,7 +252,7 @@ public static partial class CaseEndpoints
                      ("age", i.Age, 20), ("race", i.Race, 60), ("referralSource", i.ReferralSource, 60), ("diagnosis", i.Diagnosis, 500),
                      ("management", i.Management, 1000), ("plan", i.Plan, 1000), ("taggers", i.Taggers, 200),
                      ("dsaName", i.DsaName, 200), ("spokenTo", i.SpokenTo, 200), ("seenBy", i.SeenBy, 200),
-                     ("presentation", i.Presentation, 500), ("investigations", i.Investigations, 300), ("prescription", i.Prescription, 500),
+                     ("presentation", i.Presentation, 500), ("investigations", i.Investigations, 300), ("prescription", i.Prescription, 500), ("underlyingCondition", i.UnderlyingCondition, 300),
                  })
             if (value?.Trim().Length > max) errors[key] = [$"Too long (max {max} characters)."];
         if (errors.Count > 0) return errors;
@@ -264,6 +264,7 @@ public static partial class CaseEndpoints
         c.OnCallDate = onCall;
         c.PatientName = name;
         c.PatientIdNo = idNo;
+        c.UnderlyingCondition = Upper(i.UnderlyingCondition);
         c.Gender = gender;
         c.Age = Upper(i.Age);
         c.Race = Upper(i.Race);
