@@ -29,12 +29,12 @@ export const REFERRALS = ['ED', 'WARD', 'OT', 'OSCC', 'FORENSIC/MORTUARY']
 export const DSA_STATUSES = ['CALLED AND ATTENDED', 'CALLED BUT FTA', 'CALLED BUT NO ANSWER', 'NOT BEEN CALLED']
 export const INVESTIGATIONS = ['X-RAY', 'OPG', 'PA SKULL', 'CT', 'FBC', 'RBS', 'RP', 'COAGULATION PROFILE']
 
-/** All of one officer's cases for a month (yyyy-MM, by on-call date). */
-export const useCases = (month: string, personId: string | null | undefined) =>
+/** The hospital's cases for a month (yyyy-MM, by on-call date), like the website's log. canShare marks the officer's own. */
+export const useCases = (month: string, enabled = true) =>
   useQuery({
-    queryKey: ['cases', month, personId],
-    queryFn: () => get<OnCallCase[]>(`/api/cases?month=${month}&personId=${personId}`),
-    enabled: !!personId,
+    queryKey: ['cases', month],
+    queryFn: () => get<OnCallCase[]>(`/api/cases?month=${month}`),
+    enabled,
     gcTime: PATIENT_GC,
     staleTime: 0,
   })

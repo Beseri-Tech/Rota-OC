@@ -14,7 +14,7 @@ import { sharePassover } from './passover'
 /** The case as found in its month's list (there is no single-case endpoint). */
 export function useCaseById(id: string, month: string) {
   const me = useMe().data
-  const list = useCases(month, me?.personId)
+  const list = useCases(month, !!me?.personId)
   return { list, c: list.data?.find(x => x.id === id) }
 }
 
@@ -30,6 +30,8 @@ function Detail({ id, month }: { id: string; month: string }) {
 
   if (!c) return list.error ? <ErrorState message={list.error.message} onRetry={() => void list.refetch()} /> : <Empty title={list.isLoading ? 'Loading...' : 'Case not found'} />
 
+  // Passover, edit and remove: only on the officer's own cases (they recorded it or are its officer in charge).
+  const mine = c.canShare
   const share = () => sharePassover(c.id, c).catch(e => Alert.alert('Could not share', e instanceof Error ? e.message : 'Try again.'))
   const remove = () =>
     Alert.alert('Remove this case?', 'It disappears from the log and the ETAP form.', [
@@ -57,8 +59,8 @@ function Detail({ id, month }: { id: string; month: string }) {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-      {c.canShare ? <Button title="WhatsApp passover" onPress={() => void share()} /> : null}
-      {c.canEdit ? <Button title="Edit" kind="quiet" onPress={() => router.push({ pathname: '/(tabs)/(more)/cases/[id]/edit', params: { id: c.id, month } })} /> : null}
+      {mine ? <Button title="WhatsApp passover" onPress={() => void share()} /> : null}
+      {mine && c.canEdit ? <Button title="Edit" kind="quiet" onPress={() => router.push({ pathname: '/(tabs)/(more)/cases/[id]/edit', params: { id: c.id, month } })} /> : null}
       <ListGroup title={`On call ${format(parseISO(c.onCallDate), 'EEE d MMM yyyy')}${c.confidential ? ' · Confidential' : ''}`}>
         {rows.filter(([, v]) => v).map(([k, v]) => (
           <View key={k} style={styles.row} accessible accessibilityLabel={`${k}: ${v}`}>
@@ -67,7 +69,7 @@ function Detail({ id, month }: { id: string; month: string }) {
           </View>
         ))}
       </ListGroup>
-      {c.canEdit ? <ListGroup><ListRow label="Remove case" onPress={remove} danger center /></ListGroup> : null}
+      {mine && c.canEdit ? <ListGroup><ListRow label="Remove case" onPress={remove} danger center /></ListGroup> : null}
     </ScrollView>
   )
 }
