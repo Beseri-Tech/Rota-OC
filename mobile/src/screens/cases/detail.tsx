@@ -1,6 +1,7 @@
 import { format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
-import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
+import FontAwesome from '@expo/vector-icons/FontAwesome'
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { useCases, useDeleteCase } from '@/api/cases'
 import { useMe } from '@/api/queries'
@@ -59,7 +60,7 @@ function Detail({ id, month }: { id: string; month: string }) {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-      {mine ? <Button title="WhatsApp passover" onPress={() => void share()} /> : null}
+      {mine ? <WhatsAppButton onPress={() => void share()} /> : null}
       {mine && c.canEdit ? <Button title="Edit" kind="quiet" onPress={() => router.push({ pathname: '/(tabs)/(more)/cases/[id]/edit', params: { id: c.id, month } })} /> : null}
       <ListGroup title={`On call ${format(parseISO(c.onCallDate), 'EEE d MMM yyyy')}${c.confidential ? ' · Confidential' : ''}`}>
         {rows.filter(([, v]) => v).map(([k, v]) => (
@@ -74,7 +75,22 @@ function Detail({ id, month }: { id: string; month: string }) {
   )
 }
 
+// WhatsApp's own app-bar green (white text about 5:1; the bright #25D366 is about 2:1), darker when pressed.
+const WA_GREEN = '#008069', WA_PRESSED = '#006b58'
+
+function WhatsAppButton({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel="WhatsApp passover" onPress={onPress}
+      style={({ pressed }) => [styles.wa, { backgroundColor: pressed ? WA_PRESSED : WA_GREEN }]}>
+      <FontAwesome name="whatsapp" size={22} color="#ffffff" />
+      <Text style={styles.waText}>WhatsApp passover</Text>
+    </Pressable>
+  )
+}
+
 const styles = StyleSheet.create({
+  wa: { minHeight: 50, borderRadius: 999, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingHorizontal: space.lg },
+  waText: { color: '#ffffff', fontSize: 17, fontWeight: '600' },
   page: { padding: space.page, gap: space.md, paddingBottom: space.xl },
   row: { padding: space.md, gap: 2 },
 })
