@@ -5,6 +5,7 @@ Every text the system sends: Inbox notices, phone pushes and emails. The code is
 ## Channel rules
 
 - **Inbox and push:** both show the server's **Title** and **Body** as they are. All kinds are pushed except **feedback**. At most 5 pushes per person per batch; the rest stay in the Inbox only. Android lists them under the notification category **"Rota-OC"**. The app's Inbox groups leave-opening notices for the same period under the newest.
+- **Read by acting:** a notice that asks for something is marked read when it's done, wherever it's done (Home card, website or Inbox). A **swap request** is marked read when it is accepted, declined, withdrawn or closed; it links to `/my-oncall?swap={id}` so it can be found. A period's **leave-open** notices are marked read when the officer saves their leave for that period.
 - **Email:** only when **Email: yes**. Subject and heading are the **Title**; the paragraphs are the **Email body** (or the **Body** when there is none), one per line; the button **"Open On-Call Rota"** opens **Link**.
 
 **Placeholders**

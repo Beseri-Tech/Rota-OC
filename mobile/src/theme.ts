@@ -16,6 +16,8 @@ const light = {
   holidayText: '#047857', warnBg: '#fef3c7', warnText: '#92400e', error: '#b91c1c',
   /** Cards and groups waiting for the user's reply (amber: urgent, not an error). */
   urgent: '#d97706',
+  /** Action card header bands and their hairline borders: swaps amber, settings indigo. */
+  swapBand: '#fffbeb', swapLine: '#fde68a', settingBand: '#eef2ff', settingLine: '#c7d2fe',
   unreadBg: '#f5fdff', heroBg: '#0b5868', heroTo: '#10798a', onHero: '#ffffff',
   /** Design review: spacing and fine dividers instead of shadows. Kept as a token so one card can opt back in. */
   shadow: undefined as string | undefined,
@@ -34,6 +36,7 @@ const dark: Theme = {
   okBg: '#064e3b', okText: '#a7f3d0',
   holidayText: '#34d399', warnBg: '#3a2a10', warnText: '#fcd34d', error: '#f87171',
   urgent: '#f59e0b',
+  swapBand: '#2a1f0c', swapLine: '#5c4313', settingBand: '#1e1b4b', settingLine: '#3730a3',
   unreadBg: '#15303a', heroBg: '#0a3f4b', heroTo: '#0f5c6b', onHero: '#ecfeff',
   shadow: undefined,
   heroShadow: undefined,

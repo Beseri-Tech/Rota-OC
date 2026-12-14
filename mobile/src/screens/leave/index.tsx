@@ -14,6 +14,8 @@ import { todayIso } from '@/utils/dates'
 import { hapticSelect, hapticSuccess } from '@/utils/haptics'
 import { usePullRefresh } from '@/utils/pull-refresh'
 
+import { LeaveRequestsCard } from '@/screens/leave-requests/card'
+
 import { DaySheet } from './day-sheet'
 import { applyMany, dayCap, dayCost, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft, stateOf, type DayKind, type DayState } from './rules'
 
@@ -48,7 +50,14 @@ export function MyLeave() {
   if (!periods.data && periods.error) return <ErrorState message={periods.error.message} onRetry={() => void periods.refetch()} />
   if (!periods.data || !me.data) return <Text style={[ui.meta, styles.loading]}>Loading...</Text>
   if (!personId) return <Empty title="No officer profile" hint="Leave is entered by officers." />
-  if (!period) return <Empty title="No period is open for leave" hint="You can enter leave here once the admin opens the next period." />
+  // No period to enter leave for: leave requests (trip, CR, relief) can still be made any time.
+  if (!period) return (
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}
+      refreshControl={<RefreshControl refreshing={false} onRefresh={() => void periods.refetch()} />}>
+      <Empty title="No period is open for leave" hint="You can enter leave here once the admin opens the next period." />
+      <LeaveRequestsCard />
+    </ScrollView>
+  )
 
   return (
     <Editor
@@ -309,15 +318,6 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
           <Stat label="Weekdays left" value={num(left?.weekdays)} bad={!!left && left.weekdays < 0} />
         </View>
 
-        <Pressable
-          onPress={() => router.push('/(tabs)/(more)/leave-requests')}
-          accessibilityRole="link"
-          style={[styles.banner, { backgroundColor: t.card, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line }]}>
-          <Icon name={{ ios: 'doc.text', md: 'description' }} color={t.brand} size={18} />
-          <Text style={[ui.body, { color: t.ink, flex: 1 }]}>Leave requests (trip, CR, relief)</Text>
-          <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
-        </Pressable>
-
         <View style={styles.legendRow}>
           <View style={{ flex: 1 }}><Legend t={t} /></View>
           {!readOnly ? (
@@ -403,6 +403,14 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
             {selecting ? 'Tap days to select them, then choose an action below.' : 'Tap a day, or press and hold to select several.'}
           </Text>
         ) : null}
+
+        {/* Separate from the calendar: leave requests go to the admin, not into this period's leave. */}
+        <View style={styles.otherHead}>
+          <View style={[styles.otherLine, { backgroundColor: t.line }]} />
+          <Text style={[ui.label, { color: t.text2 }]}>Leave requests</Text>
+          <View style={[styles.otherLine, { backgroundColor: t.line }]} />
+        </View>
+        <LeaveRequestsCard />
       </ScrollView>
 
       {showBar ? (
@@ -497,6 +505,8 @@ function Legend({ t }: { t: Theme }) {
 }
 
 const styles = StyleSheet.create({
+  otherHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.lg },
+  otherLine: { flex: 1, height: StyleSheet.hairlineWidth },
   page: { paddingHorizontal: space.page, paddingTop: space.md, gap: space.md, paddingBottom: space.xl },
   loading: { padding: space.page },
   state: { borderRadius: radius.card, padding: space.md, gap: space.sm + 4 },
@@ -506,7 +516,6 @@ const styles = StyleSheet.create({
   statePill: { borderRadius: 12, paddingHorizontal: space.sm + 2, paddingVertical: space.xs, alignItems: 'center', minWidth: 56 },
   stateNum: { fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: 22 },
   stateUnit: { fontSize: 10, fontWeight: '600' },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.card, padding: space.md },
   summary: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.md, paddingHorizontal: space.md, gap: space.md },
   stat: { flex: 1, gap: 2 },
   statValue: { fontSize: 34, fontWeight: '700', fontVariant: ['tabular-nums'] },

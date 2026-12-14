@@ -59,7 +59,7 @@ public static class SwapEndpoints
             string fromName = await NameAsync(db, me, ct);
             await notify.ToPeopleAsync([other.Value], Notifier.SwapRequest, $"Swap request from {fromName}",
                 $"Proposed exchange ({run.Period!.Name}). New on-call date: {Day(req.FromDate)} (currently {Day(req.ToDate)})." +
-                (swap.Note is null ? "" : $"\nNote from {fromName}: {swap.Note}"), "/my-oncall", email: true, ct);
+                (swap.Note is null ? "" : $"\nNote from {fromName}: {swap.Note}"), Notifier.SwapLink(swap.Id), email: true, ct);
             Mapping.Log(db, http, "swap.request", me, new
             {
                 period = run.Period.Name, req.FromDate, req.ToDate, with = await NameAsync(db, other.Value, ct), swap.Note,
@@ -98,6 +98,7 @@ public static class SwapEndpoints
             await notify.ToAdminsAsync(Notifier.SwapAccepted, $"Swap confirmed: {run.Period.Name}",
                 $"{fromName}: {Day(swap.ToDate)} (was {Day(swap.FromDate)}). {toName}: {Day(swap.FromDate)} (was {Day(swap.ToDate)}).", "/admin/rota", ct);
             await ExpireStaleAsync(db, run, notify, ct);
+            await Notifier.MarkReadAsync(db, swap.ToPersonId, Notifier.SwapLink(id), Notifier.SwapRequest, ct);
             Mapping.Log(db, http, "swap.accept", swap.ToPersonId, new { period = run.Period.Name }, id,
                 new Dictionary<string, string> { [Day(swap.FromDate)] = fromName, [Day(swap.ToDate)] = toName },
                 new Dictionary<string, string> { [Day(swap.FromDate)] = toName, [Day(swap.ToDate)] = fromName });
@@ -118,6 +119,7 @@ public static class SwapEndpoints
             string toName = await NameAsync(db, swap.ToPersonId, ct);
             await notify.ToPeopleAsync([swap.FromPersonId], Notifier.SwapDeclined, $"Swap declined by {toName}",
                 $"On-call date unchanged: {Day(swap.FromDate)}.", "/my-oncall", email: false, ct);
+            await Notifier.MarkReadAsync(db, swap.ToPersonId, Notifier.SwapLink(id), Notifier.SwapRequest, ct);
             Mapping.Log(db, http, "swap.decline", swap.ToPersonId, new { swap.FromDate, swap.ToDate, with = await NameAsync(db, swap.FromPersonId, ct) }, id);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -135,6 +137,7 @@ public static class SwapEndpoints
             string fromName = await NameAsync(db, swap.FromPersonId, ct);
             await notify.ToPeopleAsync([swap.ToPersonId], Notifier.SwapCancelled, $"Swap request withdrawn by {fromName}",
                 $"The proposed exchange of {Day(swap.ToDate)} for {Day(swap.FromDate)} was withdrawn. On-call date unchanged: {Day(swap.ToDate)}.", "/my-oncall", email: false, ct);
+            await Notifier.MarkReadAsync(db, swap.ToPersonId, Notifier.SwapLink(id), Notifier.SwapRequest, ct);
             Mapping.Log(db, http, "swap.cancel", swap.FromPersonId, new { swap.FromDate, swap.ToDate, with = await NameAsync(db, swap.ToPersonId, ct) }, id);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
@@ -156,6 +159,7 @@ public static class SwapEndpoints
         {
             s.Status = SwapStatus.Expired;
             s.RespondedAt = DateTimeOffset.UtcNow;
+            await Notifier.MarkReadAsync(db, s.ToPersonId, Notifier.SwapLink(s.Id), Notifier.SwapRequest, ct);
             await notify.ToPeopleAsync([s.FromPersonId, s.ToPersonId], Notifier.SwapCancelled,
                 $"Swap request closed ({Day(s.FromDate)} ↔ {Day(s.ToDate)})", $"Closed because {cause}. On-call dates unchanged.", "/my-oncall", email: false, ct);
         }

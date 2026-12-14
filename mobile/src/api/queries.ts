@@ -58,7 +58,8 @@ export function useSaveEntries(personId: string | null | undefined, periodId: st
   return useMutation({
     mutationFn: (body: Entries) => put<Entries>(`/api/people/${personId}/entries?periodId=${periodId}`, body),
     onSuccess: data => qc.setQueryData(['entries', personId, periodId], data),
-    onSettled: () => { void qc.invalidateQueries({ queryKey: ['leaveRules', periodId] }) },
+    // The server marks this period's "leave open" notices read on a save.
+    onSettled: () => { for (const key of [['leaveRules', periodId], ['notifications']]) void qc.invalidateQueries({ queryKey: key }) },
   })
 }
 

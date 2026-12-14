@@ -26,31 +26,37 @@ export function SwapRequestCard({ swap, onAction, onOpen }: { swap: Swap; onActi
     <View style={styles.head}>
       <Avatar name={swap.fromName} size={40} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.title, { color: t.ink }]}>Swap request from {swap.fromName}</Text>
-        <Text style={[ui.meta, { color: t.text2 }]}>{swap.periodName}</Text>
+        <Text style={[styles.title, { color: t.ink }]} numberOfLines={2}>{swap.fromName}</Text>
+        <Text style={[ui.meta, { color: t.text2 }]}>{swap.periodName} rota</Text>
       </View>
     </View>
   )
   return (
-    <ActionCard label="Swap request · reply needed" icon={SWAP_ICON}>
+    <ActionCard label="Swap request · Reply needed" icon={SWAP_ICON}>
       {onOpen ? <Pressable onPress={onOpen} accessibilityRole="button" accessibilityHint="Opens swap requests">{head}</Pressable> : head}
       {/* The exchange: the date I give up, and my new on-call date. */}
-      <View style={[styles.dates, { backgroundColor: t.appBg }]} accessible accessibilityLabel={`New on-call date ${dayText(swap.fromDate)}, currently ${dayText(swap.toDate)}`}>
+      <View style={[styles.dates, { backgroundColor: t.appBg, borderColor: t.line }]} accessible accessibilityLabel={`New on-call date ${dayText(swap.fromDate)}, current shift ${dayText(swap.toDate)}`}>
         <View style={styles.date}>
-          <Text style={[styles.dateLabel, { color: t.text2 }]}>Currently</Text>
-          <Text style={[styles.dateValue, { color: t.text2, textDecorationLine: 'line-through' }]}>{dayText(swap.toDate)}</Text>
+          <Text style={[styles.dateLabel, { color: t.text3 }]}>CURRENT SHIFT</Text>
+          <Text style={[styles.dateValue, { color: t.text2, fontWeight: '600', textDecorationLine: 'line-through' }]}>{dayText(swap.toDate)}</Text>
         </View>
-        <Icon name={{ ios: 'arrow.right', md: 'arrow_forward' }} color={t.brand} size={18} />
-        <View style={styles.date}>
-          <Text style={[styles.dateLabel, { color: t.brand }]}>New on-call date</Text>
+        <View style={[styles.arrow, { backgroundColor: t.card, borderColor: t.line }]}>
+          <Icon name={{ ios: 'arrow.right', md: 'arrow_forward' }} color={t.brand} size={14} />
+        </View>
+        <View style={[styles.date, { alignItems: 'flex-end' }]}>
+          <Text style={[styles.dateLabel, { color: t.brand }]}>NEW ON-CALL</Text>
           <Text style={[styles.dateValue, { color: t.ink }]}>{dayText(swap.fromDate)}</Text>
         </View>
       </View>
-      {swap.note ? <Text style={[ui.meta, { color: t.text2 }]}>{`Note from ${swap.fromName}: "${swap.note}"`}</Text> : null}
+      {swap.note ? (
+        <View style={[styles.quote, { backgroundColor: t.appBg, borderLeftColor: t.line }]}>
+          <Text style={[ui.meta, { color: t.text2 }]}><Text style={{ color: t.ink, fontWeight: '600' }}>Note</Text> · {swap.note}</Text>
+        </View>
+      ) : null}
       {swap.warnings.map(w => <Text key={w} style={[ui.meta, { color: t.warnText }]}>Heads up: {w}</Text>)}
       <View style={styles.actions}>
-        <View style={{ flex: 1 }}><SmallButton title="Accept" primary onPress={() => onAction('accept')} /></View>
         <View style={{ flex: 1 }}><SmallButton title="Decline" onPress={() => onAction('decline')} /></View>
+        <View style={{ flex: 1 }}><SmallButton title="Accept swap" primary onPress={() => onAction('accept')} /></View>
       </View>
     </ActionCard>
   )
@@ -70,16 +76,16 @@ export function SwapCard() {
   return (
     <>
       {one ? <SwapRequestCard swap={one} onOpen={toList} onAction={action => setPending({ swap: one, action })} /> : (
-        <ActionCard label={`${waiting.length} swap requests · reply needed`} icon={SWAP_ICON}>
+        <ActionCard label={`${waiting.length} swap requests · Reply needed`} icon={SWAP_ICON}>
           <Pressable onPress={toList} accessibilityRole="button" accessibilityHint="Opens swap requests" style={styles.head}>
             <View style={[styles.icon, { backgroundColor: t.warnBg }]}>
               <Icon name={SWAP_ICON} color={t.urgent} size={20} />
             </View>
             <View style={{ flex: 1, gap: 2 }}>
-              <Text style={[styles.title, { color: t.ink }]}>Waiting for your answer</Text>
-              <Text style={[ui.meta, { color: t.text2 }]}>Open the list to reply to each one.</Text>
+              <Text style={[styles.title, { color: t.ink }]}>{waiting.length} colleagues waiting for a reply</Text>
+              <Text style={[ui.meta, { color: t.text2 }]}>Tap to review the dates and reply to each one.</Text>
             </View>
-            <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+            <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={20} />
           </Pressable>
         </ActionCard>
       )}
@@ -90,11 +96,13 @@ export function SwapCard() {
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
-  icon: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  title: { fontSize: 16, fontWeight: '600' },
-  dates: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.card - 4, padding: space.sm + 4 },
+  icon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 15, fontWeight: '700' },
+  dates: { flexDirection: 'row', alignItems: 'center', gap: space.sm, borderRadius: radius.card, borderWidth: 1, padding: space.sm + 4 },
+  arrow: { width: 28, height: 28, borderRadius: 14, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  quote: { borderLeftWidth: 3, borderTopRightRadius: 8, borderBottomRightRadius: 8, paddingVertical: space.sm, paddingHorizontal: 10 },
   date: { flex: 1, gap: 2 },
-  dateLabel: { fontSize: 12, fontWeight: '600' },
-  dateValue: { fontSize: 16, fontWeight: '700' },
+  dateLabel: { fontSize: 11, fontWeight: '700', letterSpacing: 0.5 },
+  dateValue: { fontSize: 15, fontWeight: '700' },
   actions: { flexDirection: 'row', gap: space.sm },
 })

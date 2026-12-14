@@ -8,6 +8,7 @@ import { kindLabel, type LeaveRequestRange, type LeaveRequestStatus, useCancelLe
 import { Button, Empty, ErrorState, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 
+import { useRequestRoutes } from './card'
 import { groupRequests, rangeWords } from './logic'
 import { usePullRefresh } from '@/utils/pull-refresh'
 
@@ -24,6 +25,7 @@ function chip(t: Theme, s: LeaveRequestStatus) {
 export function LeaveRequests() {
   const t = useTheme()
   const router = useRouter()
+  const routes = useRequestRoutes()
   const list = useMyLeaveRequests()
   const pull = usePullRefresh(() => list.refetch())
   const [withdraw, setWithdraw] = useState<LeaveRequestRange | null>(null)
@@ -32,7 +34,7 @@ export function LeaveRequests() {
   if (!list.data) return <Text style={[ui.meta, styles.loading, { color: t.text2 }]}>Loading...</Text>
 
   const groups = groupRequests(list.data)
-  const add = <Button title="New leave request" onPress={() => router.push('/(tabs)/(more)/leave-requests-new')} />
+  const add = <Button title="New leave request" onPress={() => router.push(routes.add)} />
 
   return (
     <>

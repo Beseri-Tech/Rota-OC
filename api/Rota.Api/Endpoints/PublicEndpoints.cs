@@ -236,6 +236,8 @@ public static class PublicEndpoints
 
             db.LeaveDays.AddRange(leave);
             db.PreferredDates.AddRange(preferred);
+            // The officer entered their leave: the "leave open" notices for this period have done their job.
+            if (!byAdmin) await Notifier.MarkReadAsync(db, id, $"/my-leave?period={period.Id}", Notifier.PeriodOpen, ct);
             Mapping.Log(db, http, "entries.update", id, new { period = period.Name, byAdmin, overLimits = warnings.Count > 0 }, id,
                 new { Leave = LeaveText.Compact(before.Leave.Select(l => l.Date)), Preferred = LeaveText.Compact(before.Preferred) },
                 new { Leave = LeaveText.Compact(leave.Select(l => l.Date)), Preferred = LeaveText.Compact(preferred.Select(p => p.Date)) });
