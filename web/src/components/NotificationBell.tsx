@@ -24,7 +24,8 @@ export function NotificationBell() {
   const [opened, setOpened] = useState(false)
   const [onlyUnread, setOnlyUnread] = useState(false)
   const [expanded, setExpanded] = useState<Set<number>>(new Set())
-  const data = useQuery({ queryKey: ['notifications'], queryFn: api.notifications, refetchInterval: 60_000 })
+  // Every 20 s while the tab is visible (paused when hidden), and at once when the tab is focused again.
+  const data = useQuery({ queryKey: ['notifications'], queryFn: api.notifications, refetchInterval: 20_000, refetchOnWindowFocus: true })
 
   const refresh = () => qc.invalidateQueries({ queryKey: ['notifications'] })
   const readAll = useMutation({ mutationFn: api.readAllNotifications, onSuccess: refresh })
