@@ -318,8 +318,6 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
           <Stat label="Weekdays left" value={num(left?.weekdays)} bad={!!left && left.weekdays < 0} />
         </View>
 
-        <LeaveRequestsCard />
-
         <View style={styles.legendRow}>
           <View style={{ flex: 1 }}><Legend t={t} /></View>
           {!readOnly ? (
@@ -405,6 +403,14 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
             {selecting ? 'Tap days to select them, then choose an action below.' : 'Tap a day, or press and hold to select several.'}
           </Text>
         ) : null}
+
+        {/* Separate from the calendar: leave requests go to the admin, not into this period's leave. */}
+        <View style={styles.otherHead}>
+          <View style={[styles.otherLine, { backgroundColor: t.line }]} />
+          <Text style={[ui.label, { color: t.text2 }]}>Other leave</Text>
+          <View style={[styles.otherLine, { backgroundColor: t.line }]} />
+        </View>
+        <LeaveRequestsCard />
       </ScrollView>
 
       {showBar ? (
@@ -499,6 +505,8 @@ function Legend({ t }: { t: Theme }) {
 }
 
 const styles = StyleSheet.create({
+  otherHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.lg },
+  otherLine: { flex: 1, height: StyleSheet.hairlineWidth },
   page: { paddingHorizontal: space.page, paddingTop: space.md, gap: space.md, paddingBottom: space.xl },
   loading: { padding: space.page },
   state: { borderRadius: radius.card, padding: space.md, gap: space.sm + 4 },
