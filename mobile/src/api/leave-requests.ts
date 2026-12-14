@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert } from 'react-native'
 
 import { del, get, post } from './client'
 import { type PickedFile, uploadLeaveDocument } from './documents'
@@ -46,9 +47,22 @@ export function useSendLeaveRequest() {
 }
 
 export function useCancelLeaveRange() {
-  const refresh = useRefreshAfter()
-  return useMutation({ mutationFn: (id: string) => del<void>(`/api/leave-requests/ranges/${id}`),
-    onSuccess: () => { hapticSuccess(); return refresh() },
-    onError: hapticError,
+  const qc = useQueryClient()
+  const key = ['leaveRequests', 'mine']
+  return useMutation({
+    mutationFn: (id: string) => del<void>(`/api/leave-requests/ranges/${id}`),
+    onMutate: async id => {
+      await qc.cancelQueries({ queryKey: key })
+      const prev = qc.getQueryData<LeaveRequestRange[]>(key)
+      qc.setQueryData<LeaveRequestRange[]>(key, old => old?.filter(r => r.id !== id))
+      return { prev }
+    },
+    onSuccess: hapticSuccess,
+    onError: (e, _id, ctx) => {
+      qc.setQueryData(key, ctx?.prev)
+      hapticError()
+      Alert.alert('Could not withdraw', e.message)
+    },
+    onSettled: () => { for (const k of ['leaveRequests', 'entries', 'leaveRules', 'notifications']) void qc.invalidateQueries({ queryKey: [k] }) },
   })
 }

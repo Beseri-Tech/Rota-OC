@@ -113,18 +113,17 @@ function Row({ r, onWithdraw }: { r: LeaveRequestRange; onWithdraw: () => void }
 function WithdrawSheet({ range, onClose }: { range: LeaveRequestRange | null; onClose: () => void }) {
   const t = useTheme()
   const cancel = useCancelLeaveRange()
-  const close = () => { cancel.reset(); onClose() }
+  const close = () => onClose()
   return (
     <Modal visible={!!range} transparent animationType="fade" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Close">
         <Pressable style={[styles.sheet, { backgroundColor: t.card }]} onPress={() => {}}>
           <Text style={[ui.h2, { color: t.ink }]}>Withdraw this request?</Text>
           {range ? <Text style={[ui.body, { color: t.text2 }]}>{rangeWords(range.startDate, range.endDate)} will no longer be waiting for the admin.</Text> : null}
-          {cancel.error ? <Text style={[ui.body, { color: t.error }]} accessibilityRole="alert">{cancel.error.message}</Text> : null}
           <View style={styles.actions}>
             <View style={{ flex: 1 }}><Button title="Keep" kind="quiet" onPress={close} /></View>
             <View style={{ flex: 1 }}>
-              <Button title="Withdraw" busy={cancel.isPending} onPress={() => range && cancel.mutate(range.id, { onSuccess: close })} />
+              <Button title="Withdraw" onPress={() => { if (range) cancel.mutate(range.id); close() }} />
             </View>
           </View>
         </Pressable>

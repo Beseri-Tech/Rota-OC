@@ -44,7 +44,7 @@ export function CaseForm({ editing }: { editing?: OnCallCase }) {
         if (editing) { router.back(); return }
         const next = () => { setV(carryOver(v, shift)); scroll.current?.scrollTo({ y: 0, animated: false }) }
         Alert.alert('Case recorded', "The shift, taggers and DSA are kept for your next patient.", [
-          { text: 'WhatsApp passover', onPress: () => { next(); sharePassover(id).catch(showError) } },
+          { text: 'WhatsApp passover', onPress: () => { next(); sharePassover(id, v).catch(showError) } },
           { text: 'Next patient', onPress: next },
           { text: 'Done', style: 'cancel', onPress: () => router.back() },
         ], { cancelable: false })

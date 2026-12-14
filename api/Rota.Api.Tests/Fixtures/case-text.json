@@ -1,0 +1,98 @@
+[
+ {
+  "name": "trauma from ED with zone, IC number, Ix list, U/L",
+  "case": {
+   "department": "OMFS",
+   "referralSource": "ED",
+   "edZone": "YELLOW",
+   "spokenTo": "DR AAA",
+   "seenBy": "DR BBB",
+   "age": "16",
+   "race": "MALAY",
+   "gender": "MALE",
+   "patientName": "FAKE PATIENT ONE",
+   "patientIdNo": "100711030571",
+   "underlyingCondition": "NKMI, NKDFA",
+   "caseType": "TRAUMA",
+   "presentation": "ALLEGED FALL FROM BIKE",
+   "investigations": "OPG, PA SKULL",
+   "diagnosis": "OFSTI",
+   "management": "T&S DONE\nGIC 21 22",
+   "plan": "REVIEW IN CLINIC 1/52",
+   "prescription": "T. PCM, 0.2% CHX M/W"
+  },
+  "expected": "Dear OMFS Officer\nN/C from ED YELLOW ZONE\n\nS/T DR AAA\nS/B DR BBB\n\n16Y/M/M\nFAKE PATIENT ONE\n100711-03-0571\nU/L: NKMI, NKDFA\n\nP/W: ALLEGED FALL FROM BIKE\n\nIx:\nOPG ✅\nPA SKULL ✅\n\nDx:\nOFSTI\n\nMx:\nT&S DONE\nGIC 21 22\n\nPlan:\nREVIEW IN CLINIC 1/52\n\nRx: T. PCM, 0.2% CHX M/W"
+ },
+ {
+  "name": "non-trauma from ward, no department, text age, passport number, other race",
+  "case": {
+   "department": null,
+   "referralSource": "WARD",
+   "edZone": null,
+   "spokenTo": null,
+   "seenBy": null,
+   "age": "6 MTHS",
+   "race": "SIAMESE",
+   "gender": "FEMALE",
+   "patientName": "FAKE PATIENT TWO",
+   "patientIdNo": "A1234567",
+   "underlyingCondition": null,
+   "caseType": "NON-TRAUMA",
+   "presentation": "SWELLING LEFT CHEEK",
+   "investigations": null,
+   "diagnosis": "ODONTOGENIC INFECTION",
+   "management": null,
+   "plan": null,
+   "prescription": null
+  },
+  "expected": "Dear Officer\nN/C from WARD\n\n6 MTHS/S/F\nFAKE PATIENT TWO\nA1234567\n\nC/O: SWELLING LEFT CHEEK\n\nDx:\nODONTOGENIC INFECTION"
+ },
+ {
+  "name": "only the required fields; unusual race and gender stay as typed",
+  "case": {
+   "department": null,
+   "referralSource": null,
+   "edZone": null,
+   "spokenTo": null,
+   "seenBy": null,
+   "age": null,
+   "race": "KADAZAN",
+   "gender": "OTHER",
+   "patientName": "FAKE PATIENT THREE",
+   "patientIdNo": "12345678901",
+   "underlyingCondition": null,
+   "caseType": null,
+   "presentation": null,
+   "investigations": null,
+   "diagnosis": null,
+   "management": null,
+   "plan": null,
+   "prescription": null
+  },
+  "expected": "Dear Officer\n\nKADAZAN/OTHER\nFAKE PATIENT THREE\n12345678901"
+ },
+ {
+  "name": "ED without zone, blank text parts left out, Chinese and Indian, single Ix",
+  "case": {
+   "department": "PAEDS",
+   "referralSource": "ED",
+   "edZone": null,
+   "spokenTo": null,
+   "seenBy": null,
+   "age": "9",
+   "race": "CHINESE",
+   "gender": "FEMALE",
+   "patientName": "FAKE PATIENT FOUR",
+   "patientIdNo": "990101011234",
+   "underlyingCondition": null,
+   "caseType": "TRAUMA",
+   "presentation": null,
+   "investigations": "X-RAY",
+   "diagnosis": "   ",
+   "management": null,
+   "plan": "WARD REVIEW",
+   "prescription": "T. AMOX"
+  },
+  "expected": "Dear PAEDS Officer\nN/C from ED\n\n9Y/C/F\nFAKE PATIENT FOUR\n990101-01-1234\n\nIx:\nX-RAY ✅\n\nPlan:\nWARD REVIEW\n\nRx: T. AMOX"
+ }
+]

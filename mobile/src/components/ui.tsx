@@ -69,6 +69,21 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
   )
 }
 
+/** A card that waits for the user's reply (a swap request, leave entry, a permission): an amber edge and a labelled band, so it
+ *  stands apart from the plain information cards. */
+export function ActionCard({ label, icon, children }: { label: string; icon: IconName; children: ReactNode }) {
+  const t = useTheme()
+  return (
+    <View style={[styles.action, { backgroundColor: t.card, borderColor: t.urgent, boxShadow: t.shadow }]}>
+      <View style={[styles.actionBand, { backgroundColor: t.warnBg }]}>
+        <Icon name={icon} color={t.urgent} size={16} />
+        <Text style={[styles.meta, { color: t.warnText, fontWeight: '700' }]}>{label}</Text>
+      </View>
+      <View style={styles.actionBody}>{children}</View>
+    </View>
+  )
+}
+
 export function Button({ title, onPress, kind = 'primary', busy, disabled }: {
   title: string; onPress: () => void; kind?: 'primary' | 'quiet'; busy?: boolean; disabled?: boolean
 }) {
@@ -130,6 +145,9 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 }
 
 export const styles = StyleSheet.create({
+  action: { borderRadius: radius.card, borderWidth: 1.5, overflow: 'hidden' },
+  actionBand: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: space.sm },
+  actionBody: { padding: space.md, gap: space.md },
   card: { borderRadius: radius.card, padding: space.md, gap: space.sm },
   group: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   rowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

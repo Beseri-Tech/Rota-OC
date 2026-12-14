@@ -1,6 +1,5 @@
 import { format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
-import { useState } from 'react'
 import { Alert, ScrollView, StyleSheet, Text, View } from 'react-native'
 
 import { useCases, useDeleteCase } from '@/api/cases'
@@ -28,18 +27,14 @@ function Detail({ id, month }: { id: string; month: string }) {
   const router = useRouter()
   const { list, c } = useCaseById(id, month)
   const del = useDeleteCase()
-  const [sharing, setSharing] = useState(false)
 
   if (!c) return list.error ? <ErrorState message={list.error.message} onRetry={() => void list.refetch()} /> : <Empty title={list.isLoading ? 'Loading...' : 'Case not found'} />
 
-  const share = async () => {
-    setSharing(true)
-    try { await sharePassover(c.id) } catch (e) { Alert.alert('Could not share', e instanceof Error ? e.message : 'Try again.') } finally { setSharing(false) }
-  }
+  const share = () => sharePassover(c.id, c).catch(e => Alert.alert('Could not share', e instanceof Error ? e.message : 'Try again.'))
   const remove = () =>
     Alert.alert('Remove this case?', 'It disappears from the log and the ETAP form.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => del.mutate(c.id, { onSuccess: () => router.back() }) },
+      { text: 'Remove', style: 'destructive', onPress: () => { del.mutate(c.id); router.back() } },
     ])
 
   const rows: [string, string | null][] = [
@@ -62,7 +57,7 @@ function Detail({ id, month }: { id: string; month: string }) {
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}>
-      {c.canShare ? <Button title="WhatsApp passover" busy={sharing} onPress={() => void share()} /> : null}
+      {c.canShare ? <Button title="WhatsApp passover" onPress={() => void share()} /> : null}
       {c.canEdit ? <Button title="Edit" kind="quiet" onPress={() => router.push({ pathname: '/(tabs)/(more)/cases/[id]/edit', params: { id: c.id, month } })} /> : null}
       <ListGroup title={`On call ${format(parseISO(c.onCallDate), 'EEE d MMM yyyy')}${c.confidential ? ' · Confidential' : ''}`}>
         {rows.filter(([, v]) => v).map(([k, v]) => (
@@ -72,8 +67,7 @@ function Detail({ id, month }: { id: string; month: string }) {
           </View>
         ))}
       </ListGroup>
-      {del.error ? <Text style={[ui.body, { color: t.error }]} accessibilityRole="alert">{del.error.message}</Text> : null}
-      {c.canEdit ? <ListGroup><ListRow label={del.isPending ? 'Removing...' : 'Remove case'} onPress={del.isPending ? undefined : remove} danger center /></ListGroup> : null}
+      {c.canEdit ? <ListGroup><ListRow label="Remove case" onPress={remove} danger center /></ListGroup> : null}
     </ScrollView>
   )
 }
