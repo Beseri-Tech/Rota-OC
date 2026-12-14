@@ -124,7 +124,9 @@ const shortName = (name: string) => name.split(/\s+/).filter(w => !/^dr\.?$/i.te
 function Row({ c, onPress, officer }: { c: OnCallCase; onPress: () => void; officer: boolean }) {
   const t = useTheme()
   const tone = c.caseType ? typeTone(t)[c.caseType] : undefined
-  const chips = [c.department, c.referralSource].filter(Boolean) as string[]
+  // ED referrals in their zone's colour (the form's colours): green, yellow or red.
+  const zone = c.referralSource === 'ED' && c.edZone ? ({ GREEN: [t.okBg, t.okText], YELLOW: [t.warnBg, t.warnText], RED: [t.leaveBg, t.leaveText] } as const)[c.edZone] : null
+  const zoneName = c.edZone ? c.edZone[0] + c.edZone.slice(1).toLowerCase() : ''
   const line = [c.patientName, c.gender === 'MALE' ? 'M' : c.gender === 'FEMALE' ? 'F' : null, c.age].filter(Boolean).join(' · ')
   const pill = (label: string, bg: string, fg: string) => (
     <View key={label} style={[styles.chip, { backgroundColor: bg }]}><Text style={[styles.chipText, { color: fg }]}>{label}</Text></View>
@@ -139,7 +141,8 @@ function Row({ c, onPress, officer }: { c: OnCallCase; onPress: () => void; offi
         <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]} numberOfLines={1}>{line}</Text>
         <View style={styles.chips}>
           {tone && c.caseType ? pill(c.caseType === 'TRAUMA' ? 'Trauma' : 'Non-trauma', tone.bg, tone.fg) : null}
-          {chips.map(x => pill(x, t.brandSoft, t.brandDark))}
+          {c.department ? pill(c.department, t.brandSoft, t.brandDark) : null}
+          {zone ? pill(`ED · ${zoneName}`, zone[0], zone[1]) : c.referralSource ? pill(c.referralSource, t.brandSoft, t.brandDark) : null}
           {c.confidential ? pill('Confidential', t.warnBg, t.warnText) : null}
         </View>
         {/* Whose case: its own last line, the whole width, so most of the name fits. */}
