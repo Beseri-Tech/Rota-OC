@@ -562,3 +562,11 @@
 .lp-new > .lp-wrap { height: auto; }
 .lp-new > .lp-wrap.lp-new-soon { flex-direction: row; align-items: center; justify-content: flex-start; }
 @media (max-width: 639px) { .lp-new > .lp-wrap.lp-new-soon { flex-direction: column; align-items: flex-start; } }
+
+/* ---------- public pages (privacy, help when signed out): landing header and footer around Mantine content ---------- */
+.lp-doc { padding: calc(var(--nav) + 40px) 0 80px; min-height: calc(100svh - 160px); }
+.lp .lp-doc :is(h1, h2, h3, h4) { font-size: var(--title-fz); line-height: var(--title-lh); font-weight: var(--title-fw, 600); letter-spacing: normal; max-width: none; }
+.lp .lp-doc a.mantine-Anchor-root { color: var(--p-accent); }
+.lp-sitefoot { background: var(--p-inv-bg); color: var(--p-inv-ink); padding: 40px 0 32px; }
+.lp-sitefoot .lp-footer { border-top: 0; padding-top: 0; }
+.lp-sitefoot :focus-visible { outline-color: white; }

@@ -24,6 +24,68 @@ const LEAVE = new Set([8, 9, 17])
 const PREFERRED = new Set([4, 12, 22])
 const HOLIDAY = 25
 
+const NAV = [['#new', "What's new"], ['#plan', 'How it works'], ['#features', 'Features'], ['#faq', 'Questions']] as const
+
+function useAction() {
+  return useMe().data ? { to: '/home', label: 'Open Rota-OC' } : { to: '/login', label: 'Sign in to your rota' }
+}
+
+/** The public site's top bar. On other pages the section links go back to the landing page. */
+export function SiteHeader({ home = false }: { home?: boolean }) {
+  const action = useAction()
+  return (
+    <header className="nav lp-nav">
+      <div className="wrap lp-wrap lp-nav-row">
+        <Link to="/" className="lp-home" aria-label="Rota-OC home"><Wordmark /></Link>
+        <nav aria-label="Page">
+          {NAV.map(([hash, label]) => <a key={hash} href={home ? hash : `/${hash}`}>{label}</a>)}
+        </nav>
+        <Link to={action.to} className="lp-btn lp-btn-sm">{action.label}</Link>
+      </div>
+    </header>
+  )
+}
+
+/** The public site's footer links and credit. */
+export function SiteFooter({ home = false }: { home?: boolean }) {
+  return (
+    <div className="lp-footer">
+      <div className="lp-footer-cols">
+        <div><Wordmark size={26} /></div>
+        <div>
+          <b>Account</b>
+          <Link to="/forgot-password">Reset your password</Link>
+          <Link to="/help">Help and guidelines</Link>
+          <Link to="/privacy">Privacy policy</Link>
+        </div>
+        <div>
+          <b>Rota-OC</b>
+          <a href={home ? '#plan' : '/#plan'}>How it works</a>
+          <a href={home ? '#faq' : '/#faq'}>Questions</a>
+        </div>
+      </div>
+      <div className="lp-legal">
+        <span>Developed by Beseri-Tech</span>
+        <span>Version {APP_VERSION}</span>
+      </div>
+    </div>
+  )
+}
+
+/** A public page (privacy, help when signed out) in the landing page's header and footer. */
+export function PublicPage({ children }: { children: ReactNode }) {
+  return (
+    <div className="lp">
+      <a className="lp-skip" href="#main">Skip to content</a>
+      <SiteHeader />
+      <main id="main" className="lp-wrap lp-doc">{children}</main>
+      <footer className="lp-sitefoot">
+        <div className="wrap lp-wrap"><SiteFooter /></div>
+      </footer>
+    </div>
+  )
+}
+
 /** A rota month drawn the way the app draws it. Decorative: the real rota lives in the app. */
 export function RotaPreview({ days = 31, lead = 1, leaveOnly = false, animate = false }: { days?: number; lead?: number; leaveOnly?: boolean; animate?: boolean }) {
   return (
@@ -361,8 +423,7 @@ const FAQ = [
 ]
 
 export function LandingPage() {
-  const signedIn = !!useMe().data
-  const action = signedIn ? { to: '/home', label: 'Open Rota-OC' } : { to: '/login', label: 'Sign in to your rota' }
+  const action = useAction()
   const closeRef = useMoment<HTMLHeadingElement>()
   const [rotaRef, rotaSeen] = useInView<HTMLDivElement>()
   // Arriving with a hash (the sign-in page's "New" bubble links to /#new): glide to it once the page has rendered.
@@ -373,18 +434,7 @@ export function LandingPage() {
   return (
     <div className="lp">
       <a className="lp-skip" href="#main">Skip to content</a>
-      <header className="nav lp-nav">
-        <div className="wrap lp-wrap lp-nav-row">
-          <Link to="/" className="lp-home" aria-label="Rota-OC home"><Wordmark /></Link>
-          <nav aria-label="Page">
-            <a href="#new">What's new</a>
-            <a href="#plan">How it works</a>
-            <a href="#features">Features</a>
-            <a href="#faq">Questions</a>
-          </nav>
-          <Link to={action.to} className="lp-btn lp-btn-sm">{action.label}</Link>
-        </div>
-      </header>
+      <SiteHeader home />
 
       <main id="main">
         <section className="hero lp-hero" data-enter aria-labelledby="hero-h">
@@ -486,25 +536,7 @@ export function LandingPage() {
             <p>One admin plans the month in minutes, and every officer sees it the moment it is published.</p>
             <Link to={action.to} className="lp-btn lp-btn-lg lp-btn-inv">{action.label}</Link>
           </div>
-          <div className="lp-footer">
-            <div className="lp-footer-cols">
-              <div><Wordmark size={26} /></div>
-              <div>
-                <b>Account</b>
-                <Link to="/forgot-password">Reset your password</Link>
-                <Link to="/privacy">Privacy policy</Link>
-              </div>
-              <div>
-                <b>On this page</b>
-                <a href="#plan">How it works</a>
-                <a href="#faq">Questions</a>
-              </div>
-            </div>
-            <div className="lp-legal">
-              <span>Developed by Beseri-Tech</span>
-              <span>Version {APP_VERSION}</span>
-            </div>
-          </div>
+          <SiteFooter home />
         </div>
       </footer>
     </div>

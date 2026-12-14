@@ -30,7 +30,8 @@ const POINTS = [
 
 /** The manual from private storage, once a master has uploaded one. Nothing is shown until then. */
 function ManualButton() {
-  const manual = useQuery({ queryKey: ['manual'], queryFn: () => api.documents.manual(), retry: false })
+  const signedIn = !!useMe().data
+  const manual = useQuery({ queryKey: ['manual'], queryFn: () => api.documents.manual(), retry: false, enabled: signedIn })
   if (!manual.data) return null
   return (
     <Button variant="light" leftSection={<IconDownload size={16} />} onClick={() => openDocument(manual.data!.id).catch(notifyError)}>

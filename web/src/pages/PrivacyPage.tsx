@@ -1,7 +1,7 @@
-import { Anchor, Container, List, Stack, Text, Title } from '@mantine/core'
+import { Container, List, Stack, Text, Title } from '@mantine/core'
 import type { ReactNode } from 'react'
-import { Link } from 'react-router'
 import { AGENCY } from '../agency'
+import { PublicPage } from './LandingPage'
 
 // Public (no sign-in). Written from what the app does: keep in step with the account, ETAP profile, case log, push and
 // session code when those change. Agency facts come from ../agency.ts.
@@ -17,11 +17,11 @@ const Items = ({ children }: { children: ReactNode }) => <List spacing={4}>{chil
 
 export function PrivacyPage() {
   return (
-    <Container size="sm" py="xl">
+    <PublicPage>
+    <Container size="sm" px={0}>
       <Stack gap="lg">
         <div>
-          <Anchor component={Link} to="/" size="sm">Rota-OC</Anchor>
-          <Title order={1} mt={4}>Privacy policy</Title>
+          <Title order={1}>Privacy policy</Title>
           <Text c="dimmed" size="sm">Rota-OC, the on-call rota for dental officers. Owned by {AGENCY.name}. Last updated: {AGENCY.effectiveDate}.</Text>
         </div>
 
@@ -50,7 +50,7 @@ export function PrivacyPage() {
             <List.Item><b>Administrators</b> of your hospital see rota, leave, requests and accounts for that hospital, and approve or reject leave requests.</List.Item>
             <List.Item><b>Your ETAP profile and case log</b> are not part of the rota that colleagues browse. They are visible to you, to administrators, and, for a case, to the officers involved in it or that you share it with.</List.Item>
           </Items>
-          <P>Where it is kept: on the agency's servers and database, with uploaded documents in private storage. Backups are kept for recovery. Push notifications go through the Expo and Google or Apple notification services, which receive the notification text and your device token.</P>
+          <P>Where it is kept: on the agency's servers and database, with uploaded documents in private storage. Backups are kept for recovery. Push notifications are sent straight from our server to Google's (Firebase Cloud Messaging) or Apple's notification service, which receive the notification title and your device token, and deliver it to your phone.</P>
           <P>How long: we keep your records while you are an officer, so the rota and leave history stay correct. When an officer leaves, an administrator marks the account as left and it can no longer sign in; history may be kept for the rota's records. Documents that are no longer attached to anything are removed automatically. Ask the contact below if you want your data corrected or removed.</P>
           <P>Cookies: the website sets one session cookie ("rota_session") so you stay signed in. It is needed for sign-in, is not used for tracking, and ends when you sign out or the session expires (12 hours, or up to 30 days for officers who tick "Stay signed in"). There are no advertising or analytics cookies.</P>
           <P>Notifications: the phone app asks permission before sending notifications. You can refuse, or turn them off in the phone's settings; Rota-OC still works.</P>
@@ -86,9 +86,8 @@ export function PrivacyPage() {
             <List.Item>Phone: {AGENCY.phone}</List.Item>
           </Items>
         </Section>
-
-        <Text size="xs" c="dimmed" ta="center">Developed by Beseri-Tech</Text>
       </Stack>
     </Container>
+    </PublicPage>
   )
 }
