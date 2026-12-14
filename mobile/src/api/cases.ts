@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Alert } from 'react-native'
 
 import { hapticError, hapticSuccess } from '@/utils/haptics'
 
@@ -38,8 +39,8 @@ export const useCases = (month: string, personId: string | null | undefined) =>
     staleTime: 0,
   })
 
-/** The WhatsApp passover text; fetched on demand (it is audited server side), never cached. */
-export const fetchPassover = (id: string) => get<{ text: string }>(`/api/cases/${id}/whatsapp`).then(r => r.text)
+/** The passover text is built on the phone; this records that it was shared (audit log). Fire and forget: a failure is not shown. */
+export const auditPassover = (id: string) => { void post<void>(`/api/cases/${id}/whatsapp/shared`).catch(() => {}) }
 
 export function useSaveCase(editingId?: string) {
   const qc = useQueryClient()
@@ -58,8 +59,18 @@ export function useDeleteCase() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => del<void>(`/api/cases/${id}`),
+    onMutate: async id => {
+      await qc.cancelQueries({ queryKey: ['cases'] })
+      const prev = qc.getQueriesData<OnCallCase[]>({ queryKey: ['cases'] })
+      qc.setQueriesData<OnCallCase[]>({ queryKey: ['cases'] }, old => old?.filter(c => c.id !== id))
+      return { prev }
+    },
     onSuccess: hapticSuccess,
-    onError: hapticError,
+    onError: (e, _id, ctx) => {
+      ctx?.prev.forEach(([key, data]) => qc.setQueryData(key, data))
+      hapticError()
+      Alert.alert('Could not remove', e.message)
+    },
     onSettled: () => { void qc.invalidateQueries({ queryKey: ['cases'] }) },
   })
 }

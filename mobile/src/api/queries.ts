@@ -62,11 +62,31 @@ export function useSaveEntries(personId: string | null | undefined, periodId: st
   })
 }
 
+/** Marks read in the cache first (tab and icon badges follow it), then tells the server; rolls back on error. */
 export function useReadNotifications() {
   const qc = useQueryClient()
-  const done = { onSettled: () => { void qc.invalidateQueries({ queryKey: ['notifications'] }) } }
+  const key = ['notifications']
+  const optimistic = (change: (n: Notifications, id?: number) => Notifications) => ({
+    onMutate: async (id?: number) => {
+      await qc.cancelQueries({ queryKey: key })
+      const prev = qc.getQueryData<Notifications>(key)
+      qc.setQueryData<Notifications>(key, old => old && change(old, id))
+      return { prev }
+    },
+    onError: (_e: Error, _id: number | undefined, ctx?: { prev?: Notifications }) => qc.setQueryData(key, ctx?.prev),
+    onSettled: () => { void qc.invalidateQueries({ queryKey: key }) },
+  })
   return {
-    readOne: useMutation({ mutationFn: (id: number) => post<void>(`/api/notifications/${id}/read`), ...done }),
-    readAll: useMutation({ mutationFn: () => post<void>('/api/notifications/read-all'), ...done }),
+    readOne: useMutation({
+      mutationFn: (id: number) => post<void>(`/api/notifications/${id}/read`),
+      ...optimistic((n, id) => ({
+        items: n.items.map(x => (x.id === id ? { ...x, read: true } : x)),
+        unread: n.items.some(x => x.id === id && !x.read) ? Math.max(0, n.unread - 1) : n.unread,
+      })),
+    }),
+    readAll: useMutation({
+      mutationFn: () => post<void>('/api/notifications/read-all'),
+      ...optimistic(n => ({ items: n.items.map(x => ({ ...x, read: true })), unread: 0 })),
+    }),
   }
 }

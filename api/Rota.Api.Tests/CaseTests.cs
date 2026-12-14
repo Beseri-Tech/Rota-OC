@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using ClosedXML.Excel;
+using Microsoft.Extensions.DependencyInjection;
 using Rota.Api.Data;
 
 namespace Rota.Api.Tests;
@@ -19,6 +20,30 @@ public class CaseTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Guid? officer = null, string? dsa = "Kak Ros") =>
         new(DateOnly.Parse(date), TimeOnly.Parse(start), TimeOnly.Parse(finish), null, name, idNo, "male", "34", "MALAY", "ED", "OMFS",
             "Fractured mandible", "IMF", "Review in clinic", officer, "Dr HO Tagger", dsa, "called and attended", false, CaseType: "trauma", EdZone: "green");
+
+    [Fact]
+    public async Task Sharing_the_passover_from_the_phone_is_audited_like_the_text_endpoint()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        await ApiFixture.AddPeopleAsync(admin, "Dr One\nDr Two");
+        var people = await Read<List<AdminPersonDto>>(await admin.GetAsync("/api/admin/people"));
+        var one = await ApiFixture.OfficerClientAsync(app, admin, people[0].Id);
+        var two = await ApiFixture.OfficerClientAsync(app, admin, people[1].Id);
+        var made = await Read<IdDto>(await one.PostAsJsonAsync("/api/cases", Case("2026-10-05", "22:00", "23:00"), ApiFixture.Json));
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await two.PostAsync($"/api/cases/{made.Id}/whatsapp/shared", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await one.PostAsync($"/api/cases/{Guid.NewGuid()}/whatsapp/shared", null)).StatusCode);
+        Assert.Equal(0, WhatsAppAudits(app, made.Id));
+        Assert.Equal(HttpStatusCode.NoContent, (await one.PostAsync($"/api/cases/{made.Id}/whatsapp/shared", null)).StatusCode);
+        Assert.Equal(1, WhatsAppAudits(app, made.Id));
+    }
+
+    private static int WhatsAppAudits(Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program> app, Guid caseId)
+    {
+        using var scope = app.Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<RotaDbContext>().ChangeLog.Count(l => l.Action == "case.whatsapp" && l.EntityId == caseId.ToString());
+    }
 
     [Fact]
     public async Task Officers_record_cases_everyone_in_the_hospital_reads_them_and_only_the_recorder_or_admins_change_them()

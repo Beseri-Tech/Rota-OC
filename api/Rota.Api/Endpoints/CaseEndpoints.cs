@@ -75,6 +75,17 @@ public static partial class CaseEndpoints
             return Results.Ok(new CaseTextDto(CaseText.WhatsApp(c)));
         });
 
+        // The phone builds the passover text itself; it only tells the server that it was shared (same audit entry as the GET).
+        g.MapPost("/{id:guid}/whatsapp/shared", async (Guid id, RotaDbContext db, HttpContext http, CancellationToken ct) =>
+        {
+            var c = await db.Cases.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+            if (c is null) return Results.NotFound();
+            if (!IsOwn(http, c)) return Results.Forbid();
+            Mapping.Log(db, http, "case.whatsapp", c.PersonId, new { c.OnCallDate }, c.Id);
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
         g.MapPost("/", async (CaseInput input, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
             if (http.User.AccountId() is not { } me || http.User.FacilityId() is null) return Results.Forbid();
