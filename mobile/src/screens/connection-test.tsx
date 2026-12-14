@@ -11,7 +11,7 @@ import { Button, Card, styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
 
 /** Preview/dev builds only (the More screen hides the row otherwise). */
-const TIMEOUT_MS = 30_000
+const TIMEOUT_MS = 10_000   // shorter than the app's 30 s so a failing name can't stall the test for minutes
 const RUNS = 3
 
 type Row = { label: string; ms: (number | string)[]; unit?: string }
@@ -34,9 +34,9 @@ async function timed(url: string, f: typeof fetch, token?: string | null): Promi
 
 const lag = () => new Promise<number>(r => { const s = Date.now(); setTimeout(() => r(Date.now() - s), 0) })
 
-async function repeat(n: number, f: () => Promise<number | string>) {
+async function repeat(n: number, f: () => Promise<number | string>, each?: (v: number | string) => void) {
   const out: (number | string)[] = []
-  for (let i = 0; i < n; i++) out.push(await f())
+  for (let i = 0; i < n; i++) { const v = await f(); out.push(v); each?.(v) }
   return out
 }
 
@@ -61,6 +61,8 @@ export function ConnectionTest() {
     setRows([])
     const acc: Row[] = []
     const add = (r: Row) => { acc.push(r); setRows([...acc]) }
+    // A row that fills in as each result arrives.
+    const live = (label: string) => { const r: Row = { label, ms: [] }; add(r); return (v: number | string) => { r.ms = [...r.ms, v]; setRows([...acc]) } }
     try {
       const n = await NetInfo.fetch()
       setNet(`${n.type}${n.isConnected ? '' : ' (offline)'}`)
@@ -71,17 +73,17 @@ export function ConnectionTest() {
     const stalls: { at: number; ms: number }[] = []
     const tick = setInterval(() => { const now = Date.now(); const late = now - last - 250; if (late > 500) stalls.push({ at: Math.round((now - t0) / 1000), ms: late }); last = now }, 250)
     const gap = () => new Promise(r => setTimeout(r, 1000))
-    const spaced = (n: number, f: () => Promise<number | string>) => repeat(n, async () => { const r = await f(); await gap(); return r })
+    const spaced = (n: number, f: () => Promise<number | string>, each: (v: number | string) => void) => repeat(n, async () => { const r = await f(); await gap(); return r }, each)
     const NEW = 'https://rota-api-staging.zogami.uk'
     try {
-      // The API names first, 10 times each with a 1 s gap: does the old name fail from the start, and does the new one work?
-      add({ label: `Old API name ${API.replace('https://', '')}`, ms: await spaced(10, () => timed(`${API}/api/health`, rn)) })
-      add({ label: 'New API name rota-api-staging.zogami.uk', ms: await spaced(10, () => timed(`${NEW}/api/health`, rn)) })
-      add({ label: 'New API name, signed in (/api/auth/me)', ms: await repeat(RUNS, () => timed(`${NEW}/api/auth/me`, rn, getAccessToken())) })
-      add({ label: 'Old API name, expo fetch', ms: await repeat(RUNS, () => timed(`${API}/api/health`, ex)) })
-      add({ label: 'google.com', ms: await repeat(RUNS, () => timed('https://www.google.com/generate_204', rn)) })
-      add({ label: '1.1.1.1 by IP (no DNS)', ms: await repeat(RUNS, () => timed('https://1.1.1.1/cdn-cgi/trace', rn)) })
-      add({ label: 'JS thread lag (setTimeout 0)', ms: await repeat(5, lag) })
+      // The API names first, 5 times each with a 1 s gap: does the old name fail from the start, and does the new one work?
+      await spaced(5, () => timed(`${API}/api/health`, rn), live(`Old API name ${API.replace('https://', '')}`))
+      await spaced(5, () => timed(`${NEW}/api/health`, rn), live('New API name rota-api-staging.zogami.uk'))
+      await repeat(RUNS, () => timed(`${NEW}/api/auth/me`, rn, getAccessToken()), live('New API name, signed in (/api/auth/me)'))
+      await repeat(RUNS, () => timed(`${API}/api/health`, ex), live('Old API name, expo fetch'))
+      await repeat(RUNS, () => timed('https://www.google.com/generate_204', rn), live('google.com'))
+      await repeat(RUNS, () => timed('https://1.1.1.1/cdn-cgi/trace', rn), live('1.1.1.1 by IP (no DNS)'))
+      await repeat(5, lag, live('JS thread lag (setTimeout 0)'))
     } finally {
       clearInterval(tick)
     }
