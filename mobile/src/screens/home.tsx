@@ -6,9 +6,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
-import { Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
+import { ActionCard, Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
-import { SwapCard } from '@/screens/swaps/home-card'
+import { SwapCard, useWaitingSwaps } from '@/screens/swaps/home-card'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { leavePhase } from '@/utils/leave-phase'
@@ -65,6 +65,9 @@ export function Home() {
   const review = (periods.data ?? []).filter(p => p.status === 'Review').sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
   const reviewMine = all.filter(s => s.periodId === review?.id && s.date >= today)
   const [showAllReview, setShowAllReview] = useState(false)
+  // Cards waiting for my reply go first, under the main card, in one labelled group.
+  const swapsWaiting = useWaitingSwaps().length > 0
+  const leaveOpen = !!leavePeriod && leavePhase(leavePeriod, now, today) === 'open'
   const firstName = (me.data?.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
   const { refreshing, onRefresh: refresh } = usePullRefresh(() =>
@@ -98,12 +101,12 @@ export function Home() {
       </View>
 
       {push.status === 'undetermined' && !push.declined ? (
-        <Card style={{ gap: space.sm }}>
+        <ActionCard label="Notifications · choose" icon={{ ios: 'bell', md: 'notifications' }}>
           <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>Turn on notifications?</Text>
           <Text style={[ui.meta, { color: t.text2 }]}>Get told when the rota is published, a swap needs you, or your leave changes.</Text>
           <Button title="Allow" onPress={() => void askForPush()} />
           <Button title="Not now" kind="quiet" onPress={declinePush} />
-        </Card>
+        </ActionCard>
       ) : null}
 
       {failed ? (
@@ -139,6 +142,13 @@ export function Home() {
               </>
             )}
           </HeroCard>
+
+          {swapsWaiting || leaveOpen ? (
+            <Section title="Needs your action" accent>
+              <SwapCard />
+              {leaveOpen ? <LeaveCard period={leavePeriod} /> : null}
+            </Section>
+          ) : null}
 
           {/* Quick entry for a patient seen on call: solid teal while you are the one on call. */}
           {myId ? <RecordCase t={t} live={coverMe && cover.status === 'now'} onPress={() => router.push('/(tabs)/(more)/cases/new')} /> : null}
@@ -195,8 +205,6 @@ export function Home() {
             </View>
           </Section>
 
-          <SwapCard />
-
           {review ? (
             <Section title="Rota in review">
             <Pressable
@@ -246,7 +254,7 @@ export function Home() {
             </Section>
           ) : null}
 
-          {leavePeriod ? <Section title="Leave entry"><LeaveCard period={leavePeriod} /></Section> : null}
+          {leavePeriod && !leaveOpen ? <Section title="Leave entry"><LeaveCard period={leavePeriod} /></Section> : null}
 
           {thisMonth.length > 0 ? (
             <Section title={`My shifts in ${format(now, 'MMMM')}`}>
@@ -362,11 +370,14 @@ function CalendarArt({ t, date }: { t: Theme; date: string }) {
 }
 
 /** A labelled group under the main card: the label carries the hierarchy, the cards keep one shape. */
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, accent = false, children }: { title: string; accent?: boolean; children: ReactNode }) {
   const t = useTheme()
   return (
     <View style={{ gap: space.sm }}>
-      <Text style={[styles.sectionTitle, { color: t.text2 }]} accessibilityRole="header">{title}</Text>
+      <View style={styles.sectionHead}>
+        {accent ? <View style={[styles.sectionDot, { backgroundColor: t.brand }]} /> : null}
+        <Text style={[styles.sectionTitle, { color: accent ? t.brand : t.text2 }]} accessibilityRole="header">{title}</Text>
+      </View>
       {children}
     </View>
   )
@@ -469,6 +480,8 @@ const styles = StyleSheet.create({
   greeting: { fontSize: 24, fontWeight: '700', letterSpacing: -0.5, lineHeight: 30 },
   logoFrame: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)' },
   sectionTitle: { fontSize: 14, fontWeight: '600' },
+  sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  sectionDot: { width: 8, height: 8, borderRadius: 4 },
   record: { minHeight: 48, borderRadius: radius.pill, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
