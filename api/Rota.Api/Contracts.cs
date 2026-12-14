@@ -139,6 +139,11 @@ public sealed record UpsertPersonRequest(
 /// <summary>Invite is set when the person was invited by this save.</summary>
 public sealed record SavePersonResult(Guid Id, InviteResult? Invite);
 
+/// <summary>A hospital an officer can be transferred to.</summary>
+public sealed record TransferTargetDto(Guid Id, string Name, string Code, string District, string State);
+public sealed record TransferPersonRequest(Guid FacilityId);
+public sealed record TransferPersonResult(Guid NewId, string Hospital);
+
 /// <summary>Shifts done so far. Published* = from published rotas; the rest is the admin's adjustment.</summary>
 public sealed record TallyRowDto(
     Guid PersonId, string Code, string Name, OfficerStatus Status, string? ClinicName, string? District,
