@@ -71,16 +71,16 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
 
 /** A card that waits for the user's reply (a swap request, leave entry, a permission): an amber edge and a labelled band, so it
  *  stands apart from the plain information cards. */
-/** One colour per kind of action, so each reads at a glance: swap amber, leave entry green, settings indigo. */
-export type ActionTone = 'swap' | 'leave' | 'setting'
+/** One colour per kind of action, in the header band and a hairline border only: swaps amber, settings indigo. */
+export type ActionTone = 'swap' | 'setting'
 
 export function ActionCard({ label, icon, tone = 'swap', children }: { label: string; icon: IconName; tone?: ActionTone; children: ReactNode }) {
   const t = useTheme()
-  const c = { swap: { edge: t.urgent, bg: t.warnBg, fg: t.warnText }, leave: { edge: t.okText, bg: t.okBg, fg: t.okText }, setting: { edge: t.prefBorder, bg: t.prefBg, fg: t.prefText } }[tone]
+  const c = { swap: { band: t.swapBand, line: t.swapLine, fg: t.warnText }, setting: { band: t.settingBand, line: t.settingLine, fg: t.prefText } }[tone]
   return (
-    <View style={[styles.action, { backgroundColor: t.card, borderColor: c.edge, boxShadow: t.shadow }]}>
-      <View style={[styles.actionBand, { backgroundColor: c.bg }]}>
-        <Icon name={icon} color={c.edge} size={16} />
+    <View style={[styles.action, { backgroundColor: t.card, borderColor: c.line, boxShadow: t.shadow }]}>
+      <View style={[styles.actionBand, { backgroundColor: c.band, borderBottomColor: c.line }]}>
+        <Icon name={icon} color={c.fg} size={14} />
         <Text style={[styles.meta, { color: c.fg, fontWeight: '700' }]}>{label}</Text>
       </View>
       <View style={styles.actionBody}>{children}</View>
@@ -149,9 +149,9 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry: () 
 }
 
 export const styles = StyleSheet.create({
-  action: { borderRadius: radius.card, borderWidth: 1.5, overflow: 'hidden' },
-  actionBand: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space.md, paddingVertical: space.sm },
-  actionBody: { padding: space.md, gap: space.md },
+  action: { borderRadius: radius.card + 4, borderWidth: 1, overflow: 'hidden' },
+  actionBand: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 14, paddingVertical: space.sm, borderBottomWidth: 1 },
+  actionBody: { padding: 14, gap: 12 },
   card: { borderRadius: radius.card, padding: space.md, gap: space.sm },
   group: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   rowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },

@@ -58,14 +58,14 @@ export function SmallButton({ title, onPress, primary = false }: { title: string
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={({ pressed }) => [styles.small, primary ? { backgroundColor: t.brand, borderColor: t.brand } : { borderColor: t.line }, pressed && { opacity: 0.7 }]}>
-      <Text style={[ui.meta, { color: primary ? t.onBrand : t.brand, fontWeight: '600' }]}>{title}</Text>
+      style={({ pressed }) => [styles.small, primary ? { backgroundColor: t.brand, borderColor: t.brand } : { backgroundColor: t.card, borderColor: t.line }, pressed && { opacity: 0.7 }]}>
+      <Text style={[ui.meta, { color: primary ? t.onBrand : t.text2, fontWeight: primary ? '700' : '600' }]}>{title}</Text>
     </Pressable>
   )
 }
 
 const styles = StyleSheet.create({
-  small: { minHeight: 40, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md + 2 },
+  small: { minHeight: 44, borderRadius: radius.pill, borderWidth: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md + 2 },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },
   sheet: { borderTopLeftRadius: radius.card + 4, borderTopRightRadius: radius.card + 4, padding: space.page, paddingBottom: space.xl + space.md, gap: space.sm },
 })

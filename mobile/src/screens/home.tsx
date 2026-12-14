@@ -7,9 +7,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { queryClient } from '@/api/cache'
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
-import { ActionCard, Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
+import { ActionCard, Avatar, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
 import { SwapCard, useWaitingSwaps } from '@/screens/swaps/home-card'
+import { SmallButton } from '@/screens/swaps/confirm-sheet'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { leavePhase } from '@/utils/leave-phase'
@@ -102,11 +103,15 @@ export function Home() {
       </View>
 
       {push.status === 'undetermined' && !push.declined ? (
-        <ActionCard label="Notifications · choose" icon={{ ios: 'bell', md: 'notifications' }} tone="setting">
-          <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>Turn on notifications?</Text>
-          <Text style={[ui.meta, { color: t.text2 }]}>Get told when the rota is published, a swap needs you, or your leave changes.</Text>
-          <Button title="Allow" onPress={() => void askForPush()} />
-          <Button title="Not now" kind="quiet" onPress={declinePush} />
+        <ActionCard label="Notifications" icon={{ ios: 'bell', md: 'notifications' }} tone="setting">
+          <View style={{ gap: 2 }}>
+            <Text style={[ui.body, { color: t.ink, fontWeight: '700' }]}>Turn on notifications?</Text>
+            <Text style={[ui.meta, { color: t.text2 }]}>Get alerts for published rotas, swap requests and leave updates.</Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}><SmallButton title="Not now" onPress={declinePush} /></View>
+            <View style={{ flex: 1 }}><SmallButton title="Allow" primary onPress={() => void askForPush()} /></View>
+          </View>
         </ActionCard>
       ) : null}
 
@@ -384,7 +389,7 @@ function Section({ title, accent = false, children }: { title: string; accent?: 
   )
 }
 
-/** Leave entry for the coming period, in one of three colours: yellow opening soon, green open, red closed. */
+/** Leave entry for the coming period: yellow opening soon, green open (red in the last days), rose closed. */
 function LeaveCard({ period }: { period: Period }) {
   const t = useTheme()
   const router = useRouter()
@@ -417,32 +422,37 @@ function LeaveCard({ period }: { period: Period }) {
     : phase === 'open'
       ? deadline ? <>Closes <Text style={{ fontWeight: '600', color: t.ink }}>{format(deadline, 'EEE, d MMM')}</Text></> : 'No closing date set'
       : 'The rota is being prepared.'
-  const button = phase === 'soon' ? 'Preview' : phase === 'open' ? 'Enter leave' : 'View my leave'
+  const button = phase === 'soon' ? 'Preview dates' : phase === 'open' ? 'Enter leave' : 'View submitted leave'
 
-  // Calm like the swap card: a white body, colour only in the icon tile, the label and the counter.
-  const accent = urgent ? t.error : tone.fg
-  const body = (
-    <>
+  // A plain card for every phase: the colour sits in the icon tile, the status pill and the counter's number.
+  // Last days before the deadline: all of those, the bar and the button turn red.
+  const c = urgent ? { bg: t.leaveBg, fg: t.error } : { bg: tone.bg, fg: tone.fg }
+  const status = urgent ? 'Closing soon' : tone.label
+  return (
+    <View style={[styles.leave, { backgroundColor: t.card, borderColor: t.line }]}>
       <View style={styles.leaveHead}>
-        <View style={[styles.leaveIcon, { backgroundColor: tone.bg }]}>
-          <Icon name={tone.icon} color={tone.fg} size={20} />
+        <View style={[styles.leaveIcon, { backgroundColor: c.bg }]}>
+          <Icon name={tone.icon} color={c.fg} size={22} />
         </View>
-        <View style={{ flex: 1, gap: 1 }}>
-          {phase === 'open' ? null : <Text style={[ui.meta, { color: tone.fg, fontWeight: '600' }]}>{tone.label}</Text>}
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={[styles.status, { backgroundColor: c.bg }]}>
+            <View style={[styles.statusDot, { backgroundColor: c.fg }]} />
+            <Text style={[styles.statusText, { color: c.fg }]}>{status.toUpperCase()}</Text>
+          </View>
           <Text style={[styles.leaveTitle, { color: t.ink }]}>{period.name}</Text>
           <Text style={[ui.meta, { color: t.text2 }]}>{line}</Text>
         </View>
-        {phase === 'closed' ? null : count === null ? null : (
-          <View style={[styles.leftPill, { backgroundColor: t.appBg }]}>
-            <Text style={[styles.leftNum, { color: accent }]}>{count <= 0 ? 'Today' : count}</Text>
-            {count <= 0 ? null : <Text style={[styles.leftUnit, { color: accent }]}>{unit}</Text>}
+        {phase === 'closed' || count === null ? null : (
+          <View style={[styles.leftPill, { backgroundColor: t.appBg, borderColor: t.line }]}>
+            <Text style={[styles.leftNum, { color: c.fg }]}>{count <= 0 ? 'Today' : count}</Text>
+            {count <= 0 ? null : <Text style={[styles.leftUnit, { color: c.fg }]}>{unit}</Text>}
           </View>
         )}
       </View>
 
       {used !== null ? (
-        <View style={[styles.track, { backgroundColor: t.appBg }]} accessibilityElementsHidden importantForAccessibility="no">
-          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: accent }]} />
+        <View style={[styles.track, { backgroundColor: t.appBg, borderColor: t.line }]} accessibilityElementsHidden importantForAccessibility="no">
+          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: c.fg }]} />
         </View>
       ) : null}
 
@@ -451,18 +461,16 @@ function LeaveCard({ period }: { period: Period }) {
         accessibilityRole="button"
         accessibilityLabel={button}
         style={({ pressed }) => [
-          styles.leaveButton, (stacked || phase === 'open') && { alignSelf: 'stretch' },
-          phase === 'open' ? { backgroundColor: t.okText } : { backgroundColor: t.card, borderWidth: 1, borderColor: t.line, alignSelf: 'flex-start' },
+          styles.leaveButton,
+          phase === 'open'
+            ? { alignSelf: 'stretch', backgroundColor: urgent ? t.error : t.brand }
+            : { alignSelf: stacked ? 'stretch' : 'flex-start', backgroundColor: t.card, borderWidth: 1, borderColor: t.line },
           { opacity: pressed ? 0.8 : 1 },
         ]}>
-        <Text style={[ui.meta, { color: phase === 'open' ? t.card : t.brand, fontWeight: '600' }]}>{button}</Text>
+        <Text style={[ui.meta, { color: phase === 'open' ? t.onBrand : t.brand, fontWeight: phase === 'open' ? '700' : '600' }]}>{button}</Text>
       </Pressable>
-    </>
+    </View>
   )
-
-  return phase === 'open'
-    ? <ActionCard label="Leave entry · open now" icon={tone.icon} tone="leave">{body}</ActionCard>
-    : <View style={[styles.leave, { backgroundColor: t.card, borderColor: t.line }]}>{body}</View>
 }
 
 // Desk calendar geometry.
@@ -533,17 +541,20 @@ const styles = StyleSheet.create({
   pageDay: { fontSize: 26, fontWeight: '700', marginTop: 1, fontVariant: ['tabular-nums'] },
   noAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   todayName: { fontSize: 17, fontWeight: '600', lineHeight: 22 },
-  leave: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, padding: space.md, gap: space.md },
+  leave: { borderRadius: radius.card + 4, borderWidth: 1, padding: space.md, gap: 14 },
+  status: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 5, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
+  statusDot: { width: 6, height: 6, borderRadius: 3 },
+  statusText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
   leaveHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
-  leaveIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  leaveIcon: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   leaveTitle: { fontSize: 17, fontWeight: '700', lineHeight: 22 },
-  leftPill: { borderRadius: 12, paddingHorizontal: space.sm + 2, paddingVertical: space.xs, alignItems: 'center', minWidth: 56 },
+  leftPill: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', minWidth: 66 },
   leftNum: { fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: 22 },
   leftUnit: { fontSize: 10, fontWeight: '600' },
-  track: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  track: { height: 6, borderRadius: 3, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   fill: { height: 6, borderRadius: 3 },
   leaveLine: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  leaveButton: { flexDirection: 'row', gap: space.xs, minHeight: 38, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md + 2 },
+  leaveButton: { flexDirection: 'row', gap: space.xs, minHeight: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md + 2 },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm },
   dateTile: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
 })
