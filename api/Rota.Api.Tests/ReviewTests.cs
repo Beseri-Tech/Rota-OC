@@ -26,6 +26,15 @@ public class ReviewTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var officerA = await ApiFixture.OfficerClientAsync(app, admin, a);
         var officerB = await ApiFixture.OfficerClientAsync(app, admin, b);
 
+        // Saving leave marks that period's "leave open" notice read (B, who saved nothing, keeps it unread).
+        async Task<NotificationDto> Notice(HttpClient who, string kind) =>
+            (await Read<NotificationsDto>(await who.GetAsync("/api/notifications"))).Items.First(n => n.Kind == kind);
+        Assert.False((await Notice(officerA, "period-open")).Read);
+        (await officerA.PutAsJsonAsync($"/api/people/{a}/entries?periodId={period.Id}", new EntriesDto([], []), ApiFixture.Json))
+            .EnsureSuccessStatusCode();
+        Assert.True((await Notice(officerA, "period-open")).Read);
+        Assert.False((await Notice(officerB, "period-open")).Read);
+
         (await admin.PostAsync($"/api/admin/periods/{period.Id}/lock", null)).EnsureSuccessStatusCode();
         var run = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{period.Id}/generate", new GenerateRequest(1)));
         (await admin.PostAsJsonAsync($"/api/admin/runs/{run.Run.Id}/review", new ReviewRequest(null))).EnsureSuccessStatusCode();
@@ -48,8 +57,10 @@ public class ReviewTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var swap = await Read<SwapDto>(await Ask(officerA, x, y));
         Assert.Equal((b, SwapStatus.Pending), (swap.ToPersonId, swap.Status));
         Assert.Equal(HttpStatusCode.Forbidden, (await officerA.PostAsync($"/api/swaps/{swap.Id}/accept", null)).StatusCode);
-        Assert.Contains((await Read<NotificationsDto>(await officerB.GetAsync("/api/notifications"))).Items, n => n.Kind == "swap-request");
+        var request = await Notice(officerB, "swap-request");
+        Assert.Equal(($"/my-oncall?swap={swap.Id}", false), (request.Link, request.Read));
         (await officerB.PostAsync($"/api/swaps/{swap.Id}/accept", null)).EnsureSuccessStatusCode();
+        Assert.True((await Notice(officerB, "swap-request")).Read);   // answered, wherever from: no longer unread
 
         rota = await Read<PublishedRotaDto>(await officerA.GetAsync($"/api/periods/{period.Id}/rota"));
         Assert.Equal(b, rota.Days.Single(z => z.Date == x).PersonId);

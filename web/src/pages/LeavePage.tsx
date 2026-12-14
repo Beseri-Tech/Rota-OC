@@ -227,6 +227,7 @@ function LeaveEditor({ personId, period, initial, byAdmin }: { personId: string;
       qc.setQueryData(['entries', personId, period.id], data)
       qc.invalidateQueries({ queryKey: ['overview', period.id] })
       qc.invalidateQueries({ queryKey: ['leaveRules', period.id] })
+      qc.invalidateQueries({ queryKey: ['notifications'] })   // the server marks this period's "leave open" notices read
       notifyOk(`${data.leave.length} leave day(s) and ${data.preferred.length} preferred day(s) saved.`)
       // An admin's save went past the leave limits: saved anyway, but say which.
       if (data.warnings?.length) notifyWarning(data.warnings.join(' '), 'Saved over the leave limits')

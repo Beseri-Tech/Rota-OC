@@ -54,6 +54,15 @@ public sealed class Notifier
         Add(accounts, kind, title, body, link, email: false);
     }
 
+    /// <summary>Someone acted on what these notices asked (replied to the swap, entered their leave): mark them read,
+    /// wherever the action was taken (Home card, website, Inbox). Matched by the link that names the item.</summary>
+    public static Task MarkReadAsync(RotaDbContext db, Guid accountId, string link, string kind, CancellationToken ct) =>
+        db.Notifications.Where(n => n.AccountId == accountId && n.Link == link && n.Kind == kind && n.ReadAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, DateTimeOffset.UtcNow), ct);
+
+    /// <summary>The link of a swap request notice: the page plus the swap, so the notice can be found again.</summary>
+    public static string SwapLink(Guid swapId) => $"/my-oncall?swap={swapId}";
+
     private static IQueryable<Person> CanSignIn(IQueryable<Person> q) =>
         q.Where(a => a.Enabled && a.Email != null && a.PasswordHash != null && a.Status != OfficerStatus.Left);
 
