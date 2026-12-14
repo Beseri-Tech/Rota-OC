@@ -57,8 +57,16 @@ function Log() {
       {loaded.length ? (
         <View style={{ gap: space.sm }}>
           <Input value={q} onChangeText={setQ} placeholder="Patient, registration no. or officer" upper={false} />
-          <Chips options={['TRAUMA', 'NON-TRAUMA']} labels={{ TRAUMA: 'Trauma', 'NON-TRAUMA': 'Non-trauma' }} value={type} onChange={setType} tones={typeTone(t)} />
-          {depts.length > 1 ? <Chips options={depts} value={dept} onChange={setDept} tones={Object.fromEntries(depts.map(d => [d, deptTone(t, d)]))} /> : null}
+          {/* One row (scrolls sideways on narrow phones): case type | department, same pills, so the filters read as one strip. */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+            <Chips options={['TRAUMA', 'NON-TRAUMA']} labels={{ TRAUMA: 'Trauma', 'NON-TRAUMA': 'Non-trauma' }} value={type} onChange={setType} tones={typeTone(t)} />
+            {depts.length > 1 ? (
+              <>
+                <View style={[styles.divider, { backgroundColor: t.line }]} />
+                <Chips options={depts} value={dept} onChange={setDept} tones={Object.fromEntries(depts.map(d => [d, deptTone(t, d)]))} />
+              </>
+            ) : null}
+          </ScrollView>
         </View>
       ) : null}
       {!list.data ? <Text style={[ui.meta, { color: t.text2, textAlign: 'center' }]}>Loading...</Text> : all.length === 0 ? (
@@ -183,6 +191,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 3 },
   dot: { width: 6, height: 6, borderRadius: 3 },
+  filters: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  divider: { width: 1, height: 24 },
   dept: { borderRadius: 6, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1 },
   deptText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
   chipText: { fontSize: 12, fontWeight: '600' },
