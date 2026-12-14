@@ -371,6 +371,7 @@ public static class AdminEndpoints
             else day.Name = name;
             Mapping.Log(db, http, "period-day.upsert", null, new { period = period.Name }, id, before, new { req.Kind, req.Date, Name = name });
             await db.SaveChangesAsync(ct);
+            if (req.Kind == PeriodDayKind.Holiday) await PeriodDays.SyncShiftFlagsAsync(db, period, ct);
             return Results.NoContent();
         });
 
@@ -383,6 +384,7 @@ public static class AdminEndpoints
             string? period = await db.Periods.Where(p => p.Id == id).Select(p => p.Name).FirstOrDefaultAsync(ct);
             Mapping.Log(db, http, "period-day.delete", null, new { period }, id, before: new { day.Kind, day.Date, day.Name });
             await db.SaveChangesAsync(ct);
+            if (kind == PeriodDayKind.Holiday && await db.Periods.FindAsync([id], ct) is { } p) await PeriodDays.SyncShiftFlagsAsync(db, p, ct);
             return Results.NoContent();
         });
 
@@ -394,6 +396,7 @@ public static class AdminEndpoints
             int added = await PeriodDays.CopyFromMasterAsync(db, period, period.StartDate, period.EndDate, ct);
             Mapping.Log(db, http, "period-day.copy-master", null, new { period = period.Name, added }, id);
             await db.SaveChangesAsync(ct);
+            if (added > 0) await PeriodDays.SyncShiftFlagsAsync(db, period, ct);
             return Results.Ok(new { added });
         });
 

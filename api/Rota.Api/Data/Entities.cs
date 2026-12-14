@@ -442,7 +442,7 @@ public sealed class ShiftAssignment
     public Guid? PersonId { get; set; }
     public Person? Person { get; set; }
 
-    /// <summary>Fixed when the run is created so later holiday edits don't rewrite history.</summary>
+    /// <summary>Set when the run is created; kept in step when the period's own holidays change (PeriodDays.SyncShiftFlagsAsync).</summary>
     public bool IsWeekendHoliday { get; set; }
 
     public bool IsManual { get; set; }
