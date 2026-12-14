@@ -25,7 +25,8 @@ async function timed(url: string, f: typeof fetch, token?: string | null): Promi
     await res.text()
     return res.ok ? Date.now() - start : `HTTP ${res.status}`
   } catch (e) {
-    return ctl.signal.aborted ? 'timeout' : e instanceof Error ? e.message : String(e)
+    const m = e instanceof Error ? e.message : String(e)
+    return ctl.signal.aborted ? 'timeout' : /UnknownHost|resolve host/i.test(m) ? 'no DNS' : /ConnectException|connect/i.test(m) ? 'no connect' : m
   } finally {
     clearTimeout(timer)
   }
@@ -64,15 +65,27 @@ export function ConnectionTest() {
       const n = await NetInfo.fetch()
       setNet(`${n.type}${n.isConnected ? '' : ' (offline)'}`)
     } catch { setNet('unknown') }
-    // Which names and addresses can this app reach at all: the website's host, a well-known site, and an IP with no DNS lookup.
-    add({ label: 'Website host /api/health, RN fetch', ms: await repeat(RUNS, () => timed('https://rota-staging.zogami.uk/api/health', rn)) })
-    add({ label: 'google.com, RN fetch', ms: await repeat(RUNS, () => timed('https://www.google.com/generate_204', rn)) })
-    add({ label: '1.1.1.1 by IP (no DNS), RN fetch', ms: await repeat(RUNS, () => timed('https://1.1.1.1/cdn-cgi/trace', rn)) })
-    add({ label: 'Health, RN fetch (no auth)', ms: await repeat(RUNS, () => timed(`${API}/api/health`, rn)) })
-    add({ label: 'Health, expo fetch (no auth)', ms: await repeat(RUNS, () => timed(`${API}/api/health`, ex)) })
-    add({ label: 'Me, RN fetch (signed in)', ms: await repeat(RUNS, () => timed(`${API}/api/auth/me`, rn, getAccessToken())) })
-    add({ label: 'Me, expo fetch (signed in)', ms: await repeat(RUNS, () => timed(`${API}/api/auth/me`, ex, getAccessToken())) })
-    add({ label: 'JS thread lag (setTimeout 0)', ms: await repeat(5, lag) })
+    // JS stalls during the whole run: a 250 ms tick that records how late it fires, and when.
+    const t0 = Date.now()
+    let last = t0
+    const stalls: { at: number; ms: number }[] = []
+    const tick = setInterval(() => { const now = Date.now(); const late = now - last - 250; if (late > 500) stalls.push({ at: Math.round((now - t0) / 1000), ms: late }); last = now }, 250)
+    const gap = () => new Promise(r => setTimeout(r, 1000))
+    const spaced = (n: number, f: () => Promise<number | string>) => repeat(n, async () => { const r = await f(); await gap(); return r })
+    const NEW = 'https://rota-api-staging.zogami.uk'
+    try {
+      // The API names first, 10 times each with a 1 s gap: does the old name fail from the start, and does the new one work?
+      add({ label: `Old API name ${API.replace('https://', '')}`, ms: await spaced(10, () => timed(`${API}/api/health`, rn)) })
+      add({ label: 'New API name rota-api-staging.zogami.uk', ms: await spaced(10, () => timed(`${NEW}/api/health`, rn)) })
+      add({ label: 'New API name, signed in (/api/auth/me)', ms: await repeat(RUNS, () => timed(`${NEW}/api/auth/me`, rn, getAccessToken())) })
+      add({ label: 'Old API name, expo fetch', ms: await repeat(RUNS, () => timed(`${API}/api/health`, ex)) })
+      add({ label: 'google.com', ms: await repeat(RUNS, () => timed('https://www.google.com/generate_204', rn)) })
+      add({ label: '1.1.1.1 by IP (no DNS)', ms: await repeat(RUNS, () => timed('https://1.1.1.1/cdn-cgi/trace', rn)) })
+      add({ label: 'JS thread lag (setTimeout 0)', ms: await repeat(5, lag) })
+    } finally {
+      clearInterval(tick)
+    }
+    add({ label: `JS stalls over 0.5 s during the run (${Math.round((Date.now() - t0) / 1000)} s)`, ms: stalls.length ? stalls.map(x => `${x.ms} ms at ${x.at}s`) : ['none'] })
     const s = Date.now()
     const json = JSON.stringify(dehydrate(queryClient))
     add({ label: 'Cache save: stringify', ms: [Date.now() - s], unit: ` ms, ${(json.length / 1024).toFixed(0)} KB` })
