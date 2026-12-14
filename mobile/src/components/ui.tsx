@@ -71,13 +71,17 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
 
 /** A card that waits for the user's reply (a swap request, leave entry, a permission): an amber edge and a labelled band, so it
  *  stands apart from the plain information cards. */
-export function ActionCard({ label, icon, children }: { label: string; icon: IconName; children: ReactNode }) {
+/** One colour per kind of action, so each reads at a glance: swap amber, leave entry green, settings indigo. */
+export type ActionTone = 'swap' | 'leave' | 'setting'
+
+export function ActionCard({ label, icon, tone = 'swap', children }: { label: string; icon: IconName; tone?: ActionTone; children: ReactNode }) {
   const t = useTheme()
+  const c = { swap: { edge: t.urgent, bg: t.warnBg, fg: t.warnText }, leave: { edge: t.okText, bg: t.okBg, fg: t.okText }, setting: { edge: t.prefBorder, bg: t.prefBg, fg: t.prefText } }[tone]
   return (
-    <View style={[styles.action, { backgroundColor: t.card, borderColor: t.urgent, boxShadow: t.shadow }]}>
-      <View style={[styles.actionBand, { backgroundColor: t.warnBg }]}>
-        <Icon name={icon} color={t.urgent} size={16} />
-        <Text style={[styles.meta, { color: t.warnText, fontWeight: '700' }]}>{label}</Text>
+    <View style={[styles.action, { backgroundColor: t.card, borderColor: c.edge, boxShadow: t.shadow }]}>
+      <View style={[styles.actionBand, { backgroundColor: c.bg }]}>
+        <Icon name={icon} color={c.edge} size={16} />
+        <Text style={[styles.meta, { color: c.fg, fontWeight: '700' }]}>{label}</Text>
       </View>
       <View style={styles.actionBody}>{children}</View>
     </View>

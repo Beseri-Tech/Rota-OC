@@ -102,7 +102,7 @@ export function Home() {
       </View>
 
       {push.status === 'undetermined' && !push.declined ? (
-        <ActionCard label="Notifications · choose" icon={{ ios: 'bell', md: 'notifications' }}>
+        <ActionCard label="Notifications · choose" icon={{ ios: 'bell', md: 'notifications' }} tone="setting">
           <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>Turn on notifications?</Text>
           <Text style={[ui.meta, { color: t.text2 }]}>Get told when the rota is published, a swap needs you, or your leave changes.</Text>
           <Button title="Allow" onPress={() => void askForPush()} />
@@ -420,12 +420,12 @@ function LeaveCard({ period }: { period: Period }) {
   const button = phase === 'soon' ? 'Preview' : phase === 'open' ? 'Enter leave' : 'View my leave'
 
   // Calm like the swap card: a white body, colour only in the icon tile, the label and the counter.
-  const accent = urgent ? t.error : phase === 'open' ? t.brand : tone.fg
+  const accent = urgent ? t.error : tone.fg
   const body = (
     <>
       <View style={styles.leaveHead}>
-        <View style={[styles.leaveIcon, { backgroundColor: phase === 'open' ? t.brandSoft : tone.bg }]}>
-          <Icon name={tone.icon} color={phase === 'open' ? t.brand : tone.fg} size={20} />
+        <View style={[styles.leaveIcon, { backgroundColor: tone.bg }]}>
+          <Icon name={tone.icon} color={tone.fg} size={20} />
         </View>
         <View style={{ flex: 1, gap: 1 }}>
           {phase === 'open' ? null : <Text style={[ui.meta, { color: tone.fg, fontWeight: '600' }]}>{tone.label}</Text>}
@@ -452,16 +452,16 @@ function LeaveCard({ period }: { period: Period }) {
         accessibilityLabel={button}
         style={({ pressed }) => [
           styles.leaveButton, (stacked || phase === 'open') && { alignSelf: 'stretch' },
-          phase === 'open' ? { backgroundColor: t.brand } : { backgroundColor: t.card, borderWidth: 1, borderColor: t.line, alignSelf: 'flex-start' },
+          phase === 'open' ? { backgroundColor: t.okText } : { backgroundColor: t.card, borderWidth: 1, borderColor: t.line, alignSelf: 'flex-start' },
           { opacity: pressed ? 0.8 : 1 },
         ]}>
-        <Text style={[ui.meta, { color: phase === 'open' ? t.onBrand : t.brand, fontWeight: '600' }]}>{button}</Text>
+        <Text style={[ui.meta, { color: phase === 'open' ? t.card : t.brand, fontWeight: '600' }]}>{button}</Text>
       </Pressable>
     </>
   )
 
   return phase === 'open'
-    ? <ActionCard label="Leave entry · open now" icon={tone.icon}>{body}</ActionCard>
+    ? <ActionCard label="Leave entry · open now" icon={tone.icon} tone="leave">{body}</ActionCard>
     : <View style={[styles.leave, { backgroundColor: t.card, borderColor: t.line }]}>{body}</View>
 }
 
