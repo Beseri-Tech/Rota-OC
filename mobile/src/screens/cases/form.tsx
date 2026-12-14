@@ -8,6 +8,7 @@ import { Button, Empty, Icon, styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
 
 import { Chips, Group, Input, Labelled, PickerField, PickOrType } from './fields'
+import { deptTone } from './index'
 import { addIsoDays, blank, carryOver, type CaseSection, currentShift, requiredFields, duration, minutesBetween, seenDateFor, toBody, toInput } from './logic'
 import { sharePassover } from './passover'
 
@@ -105,7 +106,7 @@ export function CaseForm({ editing }: { editing?: OnCallCase }) {
         </Group>
 
         <Group title="Patient" icon={{ ios: 'person.text.rectangle.fill', md: 'badge' }} tint={{ bg: t.leaveBg, fg: t.leaveText }} left={left('patient')}>
-          <Labelled label="Department" required><Chips required options={['OMFS', 'PAEDS']} value={v.department} onChange={x => set('department', x)} /></Labelled>
+          <Labelled label="Department" required><Chips required options={['OMFS', 'PAEDS']} tones={{ OMFS: deptTone(t, 'OMFS'), PAEDS: deptTone(t, 'PAEDS') }} value={v.department} onChange={x => set('department', x)} /></Labelled>
           {!v.department ? <Text style={[ui.meta, { color: t.text2 }]}>Choose the department to fill in the patient.</Text> : (
             <>
               <Labelled label="Source of referral">

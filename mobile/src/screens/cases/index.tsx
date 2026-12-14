@@ -58,7 +58,7 @@ function Log() {
         <View style={{ gap: space.sm }}>
           <Input value={q} onChangeText={setQ} placeholder="Patient, registration no. or officer" upper={false} />
           <Chips options={['TRAUMA', 'NON-TRAUMA']} labels={{ TRAUMA: 'Trauma', 'NON-TRAUMA': 'Non-trauma' }} value={type} onChange={setType} tones={typeTone(t)} />
-          {depts.length > 1 ? <Chips options={depts} value={dept} onChange={setDept} /> : null}
+          {depts.length > 1 ? <Chips options={depts} value={dept} onChange={setDept} tones={Object.fromEntries(depts.map(d => [d, deptTone(t, d)]))} /> : null}
         </View>
       ) : null}
       {!list.data ? <Text style={[ui.meta, { color: t.text2, textAlign: 'center' }]}>Loading...</Text> : all.length === 0 ? (
@@ -121,35 +121,54 @@ function Days({ cases, onOpen, accent, officer = false }: { cases: OnCallCase[];
 /** Without the "Dr" prefix, which every officer has. */
 const shortName = (name: string) => name.split(/\s+/).filter(w => !/^dr\.?$/i.test(w)).join(' ')
 
+/** Department colours: OMFS cyan, PAEDS purple; anything else the brand tint. */
+export const deptTone = (t: Theme, d: string): Tone & { line: string } =>
+  d === 'OMFS' ? { bg: t.shiftBg, fg: t.shiftText, line: t.shiftBorder }
+    : d === 'PAEDS' ? { bg: t.confirmedBg, fg: t.confirmedText, line: t.confirmedBorder }
+      : { bg: t.brandSoft, fg: t.brandDark, line: t.brand }
+
 function Row({ c, onPress, officer }: { c: OnCallCase; onPress: () => void; officer: boolean }) {
   const t = useTheme()
-  const tone = c.caseType ? typeTone(t)[c.caseType] : undefined
+  const type = c.caseType ? typeTone(t)[c.caseType] : undefined
   // ED referrals in their zone's colour (the form's colours): green, yellow or red.
-  const zone = c.referralSource === 'ED' && c.edZone ? ({ GREEN: [t.okBg, t.okText], YELLOW: [t.warnBg, t.warnText], RED: [t.leaveBg, t.leaveText] } as const)[c.edZone] : null
+  const zone = c.referralSource === 'ED' && c.edZone
+    ? ({ GREEN: { bg: t.okBg, fg: t.okText }, YELLOW: { bg: t.warnBg, fg: t.warnText }, RED: { bg: t.leaveBg, fg: t.leaveText } })[c.edZone] : null
   const zoneName = c.edZone ? c.edZone[0] + c.edZone.slice(1).toLowerCase() : ''
+  const dept = c.department ? deptTone(t, c.department) : null
   const line = [c.patientName, c.gender === 'MALE' ? 'M' : c.gender === 'FEMALE' ? 'F' : null, c.age].filter(Boolean).join(' · ')
-  const pill = (label: string, bg: string, fg: string) => (
-    <View key={label} style={[styles.chip, { backgroundColor: bg }]}><Text style={[styles.chipText, { color: fg }]}>{label}</Text></View>
+  /** A tag: soft fill, a dot (or icon) in its colour, short text. */
+  const tag = (label: string, tone: Tone, icon?: IconName) => (
+    <View key={label} style={[styles.chip, { backgroundColor: tone.bg }]}>
+      {icon ? <Icon name={icon} color={tone.fg} size={11} /> : <View style={[styles.dot, { backgroundColor: tone.fg }]} />}
+      <Text style={[styles.chipText, { color: tone.fg }]}>{label}</Text>
+    </View>
   )
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${line}${officer ? `, ${c.officer}` : ''}`}
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${line}${c.department ? `, ${c.department}` : ''}${officer ? `, ${c.officer}` : ''}`}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.surface }]}>
       <View style={{ flex: 1, gap: space.xs }}>
+        {/* Time on the left, the department as a badge on the right: the two things scanned first. */}
         <View style={styles.top}>
           <Text style={[ui.meta, { color: t.text2 }]}>{hm(c.timeStart)}–{hm(c.timeFinish)} · {duration(c.minutes)}</Text>
+          {dept && c.department ? (
+            <View style={[styles.dept, { backgroundColor: dept.bg, borderColor: dept.line }]}>
+              <Text style={[styles.deptText, { color: dept.fg }]}>{c.department}</Text>
+            </View>
+          ) : null}
         </View>
         <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]} numberOfLines={1}>{line}</Text>
-        <View style={styles.chips}>
-          {tone && c.caseType ? pill(c.caseType === 'TRAUMA' ? 'Trauma' : 'Non-trauma', tone.bg, tone.fg) : null}
-          {c.department ? pill(c.department, t.brandSoft, t.brandDark) : null}
-          {zone ? pill(`ED · ${zoneName}`, zone[0], zone[1]) : c.referralSource ? pill(c.referralSource, t.brandSoft, t.brandDark) : null}
-          {c.confidential ? pill('Confidential', t.warnBg, t.warnText) : null}
-        </View>
+        {type || c.referralSource || c.confidential ? (
+          <View style={styles.chips}>
+            {type && c.caseType ? tag(c.caseType === 'TRAUMA' ? 'Trauma' : 'Non-trauma', type) : null}
+            {zone ? tag(`ED · ${zoneName}`, zone) : c.referralSource ? tag(c.referralSource, { bg: t.surface, fg: t.text2 }) : null}
+            {c.confidential ? tag('Confidential', { bg: t.warnBg, fg: t.warnText }, { ios: 'lock.fill', md: 'lock' }) : null}
+          </View>
+        ) : null}
         {/* Whose case: its own last line, the whole width, so most of the name fits. */}
         {officer ? (
-          <View style={[styles.officer, { backgroundColor: t.prefBg }]}>
-            <Icon name={{ ios: 'person.fill', md: 'person' }} color={t.prefText} size={12} />
-            <Text style={[styles.chipText, { color: t.prefText, flexShrink: 1 }]} numberOfLines={1}>{shortName(c.officer)}</Text>
+          <View style={styles.officer}>
+            <Icon name={{ ios: 'person.fill', md: 'person' }} color={t.prefText} size={13} />
+            <Text style={[ui.meta, { color: t.prefText, fontWeight: '600', flexShrink: 1 }]} numberOfLines={1}>{shortName(c.officer)}</Text>
           </View>
         ) : null}
       </View>
@@ -162,10 +181,13 @@ const styles = StyleSheet.create({
   page: { paddingHorizontal: space.page, paddingTop: space.md, gap: space.md, paddingBottom: space.xl },
   row: { minHeight: 64, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 },
-  chip: { borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 3 },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  dept: { borderRadius: 6, borderWidth: 1, paddingHorizontal: 6, paddingVertical: 1 },
+  deptText: { fontSize: 11, fontWeight: '700', letterSpacing: 0.4 },
   chipText: { fontSize: 12, fontWeight: '600' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  officer: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: 4, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 3 },
+  officer: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingTop: 2 },
   card: { borderLeftWidth: 4 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
   tile: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
