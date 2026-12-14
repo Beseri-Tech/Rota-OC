@@ -407,7 +407,7 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
         {/* Separate from the calendar: leave requests go to the admin, not into this period's leave. */}
         <View style={styles.otherHead}>
           <View style={[styles.otherLine, { backgroundColor: t.line }]} />
-          <Text style={[ui.label, { color: t.text2 }]}>Other leave</Text>
+          <Text style={[ui.label, { color: t.text2 }]}>Leave requests</Text>
           <View style={[styles.otherLine, { backgroundColor: t.line }]} />
         </View>
         <LeaveRequestsCard />

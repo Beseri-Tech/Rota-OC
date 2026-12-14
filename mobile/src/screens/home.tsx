@@ -419,52 +419,50 @@ function LeaveCard({ period }: { period: Period }) {
       : 'The rota is being prepared.'
   const button = phase === 'soon' ? 'Preview' : phase === 'open' ? 'Enter leave' : 'View my leave'
 
-  return (
-    <View style={[styles.leave, { backgroundColor: tone.bg }]}>
+  // Calm like the swap card: a white body, colour only in the icon tile, the label and the counter.
+  const accent = urgent ? t.error : phase === 'open' ? t.brand : tone.fg
+  const body = (
+    <>
       <View style={styles.leaveHead}>
-        <View style={[styles.leaveIcon, { backgroundColor: t.card }]}>
-          <Icon name={tone.icon} color={tone.fg} size={20} />
+        <View style={[styles.leaveIcon, { backgroundColor: phase === 'open' ? t.brandSoft : tone.bg }]}>
+          <Icon name={tone.icon} color={phase === 'open' ? t.brand : tone.fg} size={20} />
         </View>
         <View style={{ flex: 1, gap: 1 }}>
-          <Text style={[ui.meta, { color: tone.fg, fontWeight: '600' }]}>{tone.label}</Text>
+          {phase === 'open' ? null : <Text style={[ui.meta, { color: tone.fg, fontWeight: '600' }]}>{tone.label}</Text>}
           <Text style={[styles.leaveTitle, { color: t.ink }]}>{period.name}</Text>
+          <Text style={[ui.meta, { color: t.text2 }]}>{line}</Text>
         </View>
-        <View style={[styles.leftPill, { backgroundColor: t.card }]}>
-          {count === null ? (
-            <Icon name={{ ios: 'lock.fill', md: 'lock' }} color={tone.fg} size={20} />
-          ) : (
-            <>
-              <Text style={[styles.leftNum, { color: urgent ? t.error : tone.fg }]}>{count <= 0 ? 'Today' : count}</Text>
-              {count <= 0 ? null : <Text style={[styles.leftUnit, { color: urgent ? t.error : tone.fg }]}>{unit}</Text>}
-            </>
-          )}
-        </View>
+        {phase === 'closed' ? null : count === null ? null : (
+          <View style={[styles.leftPill, { backgroundColor: t.appBg }]}>
+            <Text style={[styles.leftNum, { color: accent }]}>{count <= 0 ? 'Today' : count}</Text>
+            {count <= 0 ? null : <Text style={[styles.leftUnit, { color: accent }]}>{unit}</Text>}
+          </View>
+        )}
       </View>
 
       {used !== null ? (
-        <View style={[styles.track, { backgroundColor: t.card }]} accessibilityElementsHidden importantForAccessibility="no">
-          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: urgent ? t.error : tone.fg }]} />
+        <View style={[styles.track, { backgroundColor: t.appBg }]} accessibilityElementsHidden importantForAccessibility="no">
+          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: accent }]} />
         </View>
       ) : null}
 
-      <View style={stacked ? { gap: space.sm } : styles.leaveLine}>
-        <Text style={[ui.meta, { flex: stacked ? 0 : 1, color: t.text2 }]}>{line}</Text>
-        {button ? (
-          <Pressable
-            onPress={() => router.navigate({ pathname: '/(tabs)/(leave)', params: { period: period.id } })}
-            accessibilityRole="button"
-            accessibilityLabel={button}
-            style={({ pressed }) => [
-              styles.leaveButton, stacked && { alignSelf: 'stretch' },
-              phase === 'open' ? { backgroundColor: tone.fg } : { backgroundColor: t.card, borderWidth: 1, borderColor: tone.fg },
-              { opacity: pressed ? 0.8 : 1 },
-            ]}>
-            <Text style={[ui.meta, { color: phase === 'open' ? t.card : tone.fg, fontWeight: '600' }]}>{button}</Text>
-          </Pressable>
-        ) : null}
-      </View>
-    </View>
+      <Pressable
+        onPress={() => router.navigate({ pathname: '/(tabs)/(leave)', params: { period: period.id } })}
+        accessibilityRole="button"
+        accessibilityLabel={button}
+        style={({ pressed }) => [
+          styles.leaveButton, (stacked || phase === 'open') && { alignSelf: 'stretch' },
+          phase === 'open' ? { backgroundColor: t.brand } : { backgroundColor: t.card, borderWidth: 1, borderColor: t.line, alignSelf: 'flex-start' },
+          { opacity: pressed ? 0.8 : 1 },
+        ]}>
+        <Text style={[ui.meta, { color: phase === 'open' ? t.onBrand : t.brand, fontWeight: '600' }]}>{button}</Text>
+      </Pressable>
+    </>
   )
+
+  return phase === 'open'
+    ? <ActionCard label="Leave entry · open now" icon={tone.icon}>{body}</ActionCard>
+    : <View style={[styles.leave, { backgroundColor: t.card, borderColor: t.line }]}>{body}</View>
 }
 
 // Desk calendar geometry.
@@ -535,7 +533,7 @@ const styles = StyleSheet.create({
   pageDay: { fontSize: 26, fontWeight: '700', marginTop: 1, fontVariant: ['tabular-nums'] },
   noAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   todayName: { fontSize: 17, fontWeight: '600', lineHeight: 22 },
-  leave: { borderRadius: radius.card, padding: space.md, gap: space.md },
+  leave: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, padding: space.md, gap: space.md },
   leaveHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
   leaveIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   leaveTitle: { fontSize: 17, fontWeight: '700', lineHeight: 22 },
