@@ -118,8 +118,8 @@ function Days({ cases, onOpen, accent, officer = false }: { cases: OnCallCase[];
   ))
 }
 
-/** "Dr Muhamad Nur Farez bin ..." -> "Muhamad Nur": enough to tell officers apart on a small pill. */
-const shortName = (name: string) => name.split(/\s+/).filter(w => !/^dr\.?$/i.test(w)).slice(0, 2).join(' ')
+/** Without the "Dr" prefix, which every officer has. */
+const shortName = (name: string) => name.split(/\s+/).filter(w => !/^dr\.?$/i.test(w)).join(' ')
 
 function Row({ c, onPress, officer }: { c: OnCallCase; onPress: () => void; officer: boolean }) {
   const t = useTheme()
@@ -135,12 +135,6 @@ function Row({ c, onPress, officer }: { c: OnCallCase; onPress: () => void; offi
       <View style={{ flex: 1, gap: space.xs }}>
         <View style={styles.top}>
           <Text style={[ui.meta, { color: t.text2 }]}>{hm(c.timeStart)}–{hm(c.timeFinish)} · {duration(c.minutes)}</Text>
-          {officer ? (
-            <View style={[styles.officer, { backgroundColor: t.prefBg }]}>
-              <Icon name={{ ios: 'person.fill', md: 'person' }} color={t.prefText} size={11} />
-              <Text style={[styles.chipText, { color: t.prefText }]} numberOfLines={1}>{shortName(c.officer)}</Text>
-            </View>
-          ) : null}
         </View>
         <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]} numberOfLines={1}>{line}</Text>
         <View style={styles.chips}>
@@ -148,6 +142,13 @@ function Row({ c, onPress, officer }: { c: OnCallCase; onPress: () => void; offi
           {chips.map(x => pill(x, t.brandSoft, t.brandDark))}
           {c.confidential ? pill('Confidential', t.warnBg, t.warnText) : null}
         </View>
+        {/* Whose case: its own last line, the whole width, so most of the name fits. */}
+        {officer ? (
+          <View style={[styles.officer, { backgroundColor: t.prefBg }]}>
+            <Icon name={{ ios: 'person.fill', md: 'person' }} color={t.prefText} size={12} />
+            <Text style={[styles.chipText, { color: t.prefText, flexShrink: 1 }]} numberOfLines={1}>{shortName(c.officer)}</Text>
+          </View>
+        ) : null}
       </View>
       <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
     </Pressable>
@@ -161,7 +162,7 @@ const styles = StyleSheet.create({
   chip: { borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
   chipText: { fontSize: 12, fontWeight: '600' },
   top: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
-  officer: { flexDirection: 'row', alignItems: 'center', gap: 4, maxWidth: '55%', borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 2 },
+  officer: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', maxWidth: '100%', gap: 4, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 3 },
   card: { borderLeftWidth: 4 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginTop: space.sm },
   tile: { width: 28, height: 28, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
