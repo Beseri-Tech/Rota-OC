@@ -69,15 +69,15 @@ export function Card({ children, style }: { children: ReactNode; style?: ViewSty
   )
 }
 
-/** A card that waits for the user's reply (a swap request, leave entry, a permission): a brand edge and a labelled band, so it
+/** A card that waits for the user's reply (a swap request, leave entry, a permission): an amber edge and a labelled band, so it
  *  stands apart from the plain information cards. */
 export function ActionCard({ label, icon, children }: { label: string; icon: IconName; children: ReactNode }) {
   const t = useTheme()
   return (
-    <View style={[styles.action, { backgroundColor: t.card, borderColor: t.brand, boxShadow: t.shadow }]}>
-      <View style={[styles.actionBand, { backgroundColor: t.brandSoft }]}>
-        <Icon name={icon} color={t.brand} size={16} />
-        <Text style={[styles.meta, { color: t.brand, fontWeight: '700' }]}>{label}</Text>
+    <View style={[styles.action, { backgroundColor: t.card, borderColor: t.urgent, boxShadow: t.shadow }]}>
+      <View style={[styles.actionBand, { backgroundColor: t.warnBg }]}>
+        <Icon name={icon} color={t.urgent} size={16} />
+        <Text style={[styles.meta, { color: t.warnText, fontWeight: '700' }]}>{label}</Text>
       </View>
       <View style={styles.actionBody}>{children}</View>
     </View>

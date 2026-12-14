@@ -7,6 +7,7 @@ import { Avatar, Empty, ErrorState, Freshness, styles as ui } from '@/components
 import { radius, space, type Theme, useTheme } from '@/theme'
 
 import { type Pending, SmallButton, SwapConfirm } from './confirm-sheet'
+import { SwapRequestCard } from './home-card'
 import { groupSwaps, swapText } from './logic'
 import { usePullRefresh } from '@/utils/pull-refresh'
 
@@ -42,7 +43,16 @@ export function Swaps() {
           <Empty title="No swap requests" hint="While a rota is in review you can ask a colleague to swap: open one of your days on the Rota tab." />
         ) : (
           <>
-            {section('Waiting for you', waiting, ['accept', 'decline'])}
+            {waiting.length > 0 ? (
+              <View style={{ gap: space.sm }}>
+                {/* Same group and cards as Home's "Needs your action". */}
+                <View style={styles.actionHead}>
+                  <View style={[styles.actionDot, { backgroundColor: t.urgent }]} />
+                  <Text style={[ui.label, { color: t.warnText, fontWeight: '700' }]} accessibilityRole="header">Needs your action</Text>
+                </View>
+                {waiting.map(s => <SwapRequestCard key={s.id} swap={s} onAction={action => setPending({ swap: s, action })} />)}
+              </View>
+            ) : null}
             {section('Sent', sent, ['cancel'])}
             {section('Earlier', earlier, [])}
           </>
@@ -94,4 +104,6 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: space.sm + 4, padding: space.md },
   chip: { alignSelf: 'flex-start', borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 2 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.xs },
+  actionHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  actionDot: { width: 8, height: 8, borderRadius: 4 },
 })

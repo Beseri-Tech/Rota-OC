@@ -375,8 +375,8 @@ function Section({ title, accent = false, children }: { title: string; accent?: 
   return (
     <View style={{ gap: space.sm }}>
       <View style={styles.sectionHead}>
-        {accent ? <View style={[styles.sectionDot, { backgroundColor: t.brand }]} /> : null}
-        <Text style={[styles.sectionTitle, { color: accent ? t.brand : t.text2 }]} accessibilityRole="header">{title}</Text>
+        {accent ? <View style={[styles.sectionDot, { backgroundColor: t.urgent }]} /> : null}
+        <Text style={[styles.sectionTitle, { color: accent ? t.warnText : t.text2 }, accent && { fontWeight: '700' }]} accessibilityRole="header">{title}</Text>
       </View>
       {children}
     </View>
