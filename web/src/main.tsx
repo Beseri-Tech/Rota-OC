@@ -9,13 +9,14 @@ import { Notifications } from '@mantine/notifications'
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode, Suspense, lazy } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router'
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router'
 import { ApiError } from './api'
 import { EnvironmentBanner } from './components/EnvironmentBanner'
 import { AdminOnly, Home, OfficerOnly, RequireLogin } from './components/RouteGuards'
 import { Loading } from './components/common'
 import { ChangePasswordPage, ForgotPasswordPage, LoginPage, ResetPasswordPage } from './pages/AuthPages'
-import { LandingPage } from './pages/LandingPage'
+import { useMe } from './auth'
+import { LandingPage, PublicPage } from './pages/LandingPage'
 
 // Signed-in screens load after sign-in, so the landing and sign-in pages stay light.
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
@@ -35,6 +36,15 @@ const LeaveRequestsPage = lazy(() => import('./pages/LeaveRequestsPage').then(m 
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then(m => ({ default: m.PrivacyPage })))
 const HelpPage = lazy(() => import('./pages/HelpPage').then(m => ({ default: m.HelpPage })))
+
+/** Help: in the app's layout when signed in, otherwise as a public page (the phone app and the landing page link here). */
+function HelpRoute() {
+  const me = useMe()
+  // Wait for the first answer only: if the API is down, the guide still shows.
+  if (me.isLoading && me.failureCount === 0) return <Loading />
+  if (me.data && !me.data.mustChangePassword) return <Suspense fallback={<Loading />}><Layout /></Suspense>
+  return <PublicPage><Outlet /></PublicPage>
+}
 // Admin screens are only needed by the admin, so they load on demand.
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const AdminPage = lazy(() => import('./pages/admin/AdminPage').then(m => ({ default: m.AdminPage })))
@@ -101,6 +111,10 @@ createRoot(document.getElementById('root')!).render(
               <Route path="forgot-password" element={<ForgotPasswordPage />} />
               <Route path="reset-password" element={<ResetPasswordPage />} />
               <Route path="privacy" element={<Suspense fallback={<Loading />}><PrivacyPage /></Suspense>} />
+              {/* Help is public: signed out it shows in the landing page's header and footer (the phone app links here). */}
+              <Route path="help" element={<HelpRoute />}>
+                <Route index element={<Suspense fallback={<Loading />}><HelpPage /></Suspense>} />
+              </Route>
               <Route element={<RequireLogin />}>
                 <Route path="account/password" element={<ChangePasswordPage />} />
                 <Route element={<Suspense fallback={<Loading />}><Layout /></Suspense>}>
@@ -108,7 +122,6 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="hospitals" element={<Navigate to="/home" replace />} />
                   <Route path="overview" element={<Suspense fallback={<Loading />}><OverviewPage /></Suspense>} />
                   <Route path="rota" element={<Suspense fallback={<Loading />}><RotaPage /></Suspense>} />
-                  <Route path="help" element={<Suspense fallback={<Loading />}><HelpPage /></Suspense>} />
                   <Route path="rules" element={<Navigate to="/help" replace />} />
                   <Route path="changelog" element={<Suspense fallback={<Loading />}><ChangelogPage /></Suspense>} />
                   <Route path="cases" element={<Suspense fallback={<Loading />}><CaseLogPage /></Suspense>} />

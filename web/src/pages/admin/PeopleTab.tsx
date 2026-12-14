@@ -1,12 +1,12 @@
 import {
-  ActionIcon, Anchor, Badge, Button, Checkbox, Chip, Group, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack,
+  ActionIcon, Anchor, Badge, Button, Checkbox, Chip, Group, List, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack,
   Switch, Table, Text, TextInput, Tooltip,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  IconCalendarOff, IconDoorExit, IconEdit, IconFileImport, IconFilterOff, IconMailForward, IconMapPin, IconPlayerPause, IconSearch, IconTrash, IconUserCheck, IconUserPlus,
+  IconBuildingHospital, IconCalendarOff, IconDoorExit, IconEdit, IconFileImport, IconFilterOff, IconMailForward, IconMapPin, IconPlayerPause, IconSearch, IconTrash, IconUserCheck, IconUserPlus,
 } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
@@ -88,6 +88,8 @@ export function PeopleTab() {
   }
   const [editing, setEditing] = useState<{ person: AdminPerson | null; value: UpsertPerson } | null>(null)
   const [changing, setChanging] = useState<{ person: AdminPerson; to: 'Excluded' | 'Left' } | null>(null)
+  const [transferring, setTransferring] = useState<AdminPerson | null>(null)
+  const meId = useMe().data?.accountId
   const [importOpen, setImportOpen] = useState(false)
   const [eventsOpen, setEventsOpen] = useState(false)
   const [issued, setIssued] = useState<IssuedLogin[]>([])
@@ -326,6 +328,13 @@ export function PeopleTab() {
                           </ActionIcon>
                         </Tooltip>
                       )}
+                      {onRota(p.role) && (p.status !== 'Left' || p.email) && p.id !== meId && (
+                        <Tooltip label="Transfer to another hospital">
+                          <ActionIcon variant="subtle" color="gray" aria-label="Transfer to another hospital" onClick={() => setTransferring(p)}>
+                            <IconBuildingHospital size={18} />
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
                       <ActionIcon variant="subtle" aria-label="Edit" onClick={() => setEditing({ person: p, value: toUpsert(p) })}>
                         <IconEdit size={18} />
                       </ActionIcon>
@@ -352,6 +361,7 @@ export function PeopleTab() {
           onInvited={onInvited} />
       )}
       {changing && <StatusModal {...changing} onClose={() => setChanging(null)} onSaved={refresh} />}
+      {transferring && <TransferModal person={transferring} onClose={() => setTransferring(null)} onSaved={refresh} />}
       {importOpen && (
         <ImportModal clinics={clinics.data!} onClose={() => setImportOpen(false)} onSaved={refresh} onIssued={setIssued} />
       )}
@@ -392,6 +402,42 @@ function StatusFields({ status, reason, until, onReason, onUntil }: {
   )
 }
 
+/** Moves an officer to another hospital: their sign-in, phone and ETAP profile go with them; this record stays as Left. */
+function TransferModal({ person, onClose, onSaved }: { person: AdminPerson; onClose: () => void; onSaved: () => void }) {
+  const targets = useQuery({ queryKey: ['admin', 'transfer-targets'], queryFn: api.admin.transferTargets })
+  const [facilityId, setFacilityId] = useState<string | null>(null)
+  const options = useMemo(() => [...new Set((targets.data ?? []).map(t => t.state))].map(group => ({
+    group, items: targets.data!.filter(t => t.state === group).map(t => ({ value: t.id, label: `${t.name} (${t.code}), ${t.district}` })),
+  })), [targets.data])
+  const save = useMutation({
+    mutationFn: () => api.admin.transferPerson(person.id, facilityId!),
+    onSuccess: r => { onSaved(); onClose(); notifyOk(`${person.name} moved to ${r.hospital}.`) },
+  })
+
+  return (
+    <Modal opened onClose={onClose} title={`Transfer ${person.name}`} size="lg">
+      <form onSubmit={e => { e.preventDefault(); save.mutate() }}>
+        <Stack>
+          <Select label="New hospital" placeholder={targets.isLoading ? 'Loading…' : 'Choose the hospital'} data={options}
+            value={facilityId} onChange={setFacilityId} searchable nothingFoundMessage="No other hospital uses Rota-OC yet" />
+          <Text size="sm" c="dimmed">What happens:</Text>
+          <List size="sm" spacing={4}>
+            <List.Item><b>Here:</b> they're marked as left (PINDAH) and can't sign in to this hospital. Their past shifts, leave, cases and claims stay here.</List.Item>
+            <List.Item><b>There:</b> they're added as an officer, with the same sign-in, phone number and ETAP profile. Their tally starts at zero, and that hospital's admin can set it, their clinic and their role.</List.Item>
+            <List.Item>They'll need to sign in again on the website and the app.</List.Item>
+          </List>
+          <Text size="sm">Check any upcoming shifts first: a transfer doesn't change rotas that are already out.</Text>
+          {save.error && <Text c="red" size="sm">{save.error.message}</Text>}
+          <Group justify="flex-end">
+            <Button variant="default" onClick={onClose}>Cancel</Button>
+            <Button type="submit" loading={save.isPending} disabled={!facilityId}>Transfer</Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
 function StatusModal({ person, to, onClose, onSaved }: {
   person: AdminPerson; to: 'Excluded' | 'Left'; onClose: () => void; onSaved: () => void
 }) {
@@ -408,7 +454,7 @@ function StatusModal({ person, to, onClose, onSaved }: {
         <Stack>
           <Text size="sm" c="dimmed">
             {to === 'Left'
-              ? 'They leave the rota and the leave page. Past shifts stay in history and totals.'
+              ? 'They leave the rota and the leave page, and can no longer sign in. Past shifts stay in history and totals. Moving to another hospital that uses Rota-OC? Use "Transfer to another hospital" instead, so they keep their sign-in.'
               : 'They stay in the list but are not put on the rota until you put them back on call.'}
           </Text>
           <StatusFields status={to} reason={reason} until={until} onReason={setReason} onUntil={setUntil} />

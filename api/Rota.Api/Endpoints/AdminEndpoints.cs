@@ -106,6 +106,72 @@ public static class AdminEndpoints
         g.MapPost("/{id:guid}/resend", (Guid id, RotaDbContext db, Mailer mailer, HttpContext http, CancellationToken ct) =>
             AdminAccountEndpoints.ResendAsync(id, db, mailer, http, ct));
 
+        // Hospitals other than this one, for "Transfer to another hospital".
+        g.MapGet("/transfer-targets", async (RotaDbContext db, HttpContext http, CancellationToken ct) =>
+        {
+            var mine = http.User.FacilityId();
+            return await db.Facilities.Where(f => f.Id != mine)
+                .OrderBy(f => f.District!.State!.Name).ThenBy(f => f.Name)
+                .Select(f => new TransferTargetDto(f.Id, f.Name, f.Code, f.District!.Name, f.District.State!.Name))
+                .ToListAsync(ct);
+        });
+
+        // Moves an officer (also one already marked as left) to another hospital, done by their current hospital's admin or supervisor. The old record stays
+        // here as Left (PINDAH) so this hospital's rotas, tally and history keep their name; a new record at the new hospital
+        // takes the sign-in (email, password), phone and ETAP profile, and starts that hospital's tally at zero.
+        g.MapPost("/{id:guid}/transfer", async (Guid id, TransferPersonRequest req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
+        {
+            var old = await db.People.FindAsync([id], ct);
+            if (old is null) return Results.NotFound();
+            if (id == http.User.AccountId())
+                return Results.Problem("You can't transfer yourself. Ask another admin.", statusCode: StatusCodes.Status409Conflict);
+            if (!old.OnRota)
+                return Results.Problem("Only officers and admins on the rota can be transferred. Ask a master to move a supervisor.",
+                    statusCode: StatusCodes.Status409Conflict);
+            // Someone already marked as left (e.g. PINDAH before transfers existed) can still take their sign-in along.
+            if (old.Status == OfficerStatus.Left && old.Email is null)
+                return Results.Problem($"{old.Name} has left and has no sign-in to move. Add them as a new person at the new hospital.",
+                    statusCode: StatusCodes.Status409Conflict);
+            var target = await db.Facilities.FindAsync([req.FacilityId], ct);
+            if (target is null || target.Id == old.FacilityId)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["facilityId"] = ["Choose another hospital."] });
+            var there = db.People.IgnoreQueryFilters().Where(p => p.FacilityId == target.Id);
+            if (await there.AnyAsync(p => p.Name.ToLower() == old.Name.ToLower(), ct))
+                return Results.Problem($"{target.Name} already has someone named {old.Name}. Ask its admin to remove or rename that record first.",
+                    statusCode: StatusCodes.Status409Conflict);
+
+            var moved = new Person
+            {
+                Name = old.Name, FacilityId = target.Id, Role = AccountRole.Officer,   // admin rights don't travel: the new hospital grants them
+                Email = old.Email, PasswordHash = old.PasswordHash, Enabled = old.Enabled,
+                MustChangePassword = old.MustChangePassword, TempPasswordExpiresAt = old.TempPasswordExpiresAt,
+                LastLoginAt = old.LastLoginAt, Phone = old.Phone,
+                Code = (await NextCodeAsync(db, 1, ct, facilityId: target.Id))[0],
+                SortOrder = (await there.MaxAsync(p => (int?)p.SortOrder, ct) ?? -1) + 1,
+            };
+            var before = await Audit.PersonAsync(db, old, ct);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            // The old record keeps its name for history but loses the sign-in; signed-in sessions and app devices end.
+            old.Status = OfficerStatus.Left;
+            old.StatusReason = Clean($"PINDAH: {target.Name}");
+            old.ExcludedUntil = null;
+            old.Email = null; old.PasswordHash = null; old.Enabled = false;
+            old.MustChangePassword = false; old.TempPasswordExpiresAt = null; old.ResetTokenHash = null; old.ResetTokenExpiresAt = null;
+            old.SecurityStamp = Guid.NewGuid().ToString("N");
+            old.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);   // frees the email before the new record takes it
+
+            db.People.Add(moved);
+            Mapping.Log(db, http, "person.transfer", id, new { to = target.Name }, id, before, await Audit.PersonAsync(db, old, ct));
+            await db.SaveChangesAsync(ct);
+            await db.Profiles.IgnoreQueryFilters().Where(x => x.PersonId == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.PersonId, moved.Id), ct);
+            await db.Devices.Where(d => d.AccountId == id).ExecuteDeleteAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.Ok(new TransferPersonResult(moved.Id, target.Name));
+        });
+
         g.MapDelete("/{id:guid}", async (Guid id, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
             var person = await db.People.FindAsync([id], ct);
@@ -195,9 +261,10 @@ public static class AdminEndpoints
 
     /// <summary>Next free codes D001, D002, ... after the highest existing D-number (and any in <paramref name="alsoTaken"/>).</summary>
     internal static async Task<List<string>> NextCodeAsync(RotaDbContext db, int count, CancellationToken ct,
-        IEnumerable<string>? alsoTaken = null)
+        IEnumerable<string>? alsoTaken = null, Guid? facilityId = null)
     {
-        var codes = (await db.People.Select(p => p.Code).ToListAsync(ct)).Concat(alsoTaken ?? []);
+        var people = facilityId is { } f ? db.People.IgnoreQueryFilters().Where(p => p.FacilityId == f) : db.People;
+        var codes = (await people.Select(p => p.Code).ToListAsync(ct)).Concat(alsoTaken ?? []);
         int max = codes.Select(c => Regex.Match(c, @"^D(\d+)$")).Where(m => m.Success)
             .Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Max();
         return Enumerable.Range(max + 1, count).Select(n => $"D{n:000}").ToList();

@@ -100,11 +100,18 @@ public static class AdminAccountEndpoints
     }
 
     /// <summary>Problem with a normalized email (missing, invalid, or someone else has it), else null. Emails are unique app-wide.</summary>
-    internal static async Task<string?> EmailErrorAsync(RotaDbContext db, string email, Guid? personId, CancellationToken ct) =>
-        email.Length == 0 ? "Email is required: it's how they sign in."
-        : !IsValidEmail(email) ? "Enter a valid email address."
-        : await db.People.IgnoreQueryFilters().AnyAsync(p => p.Id != personId && p.Email == email, ct) ? $"{email} is already used by someone else."
-        : null;
+    internal static async Task<string?> EmailErrorAsync(RotaDbContext db, string email, Guid? personId, CancellationToken ct)
+    {
+        if (email.Length == 0) return "Email is required: it's how they sign in.";
+        if (!IsValidEmail(email)) return "Enter a valid email address.";
+        var owner = await db.People.IgnoreQueryFilters().Where(p => p.Id != personId && p.Email == email)
+            .Select(p => new { p.FacilityId }).FirstOrDefaultAsync(ct);
+        if (owner is null) return null;
+        // Officers who move keep their sign-in through a transfer, started by the hospital they're leaving.
+        return db.FacilityId is { } mine && owner.FacilityId is { } theirs && theirs != mine
+            ? $"{email} belongs to an officer at another hospital. Ask that hospital's admin (or a master) to move them with \"Transfer to another hospital\"."
+            : $"{email} is already used by someone else.";
+    }
 
     internal static bool IsValidEmail(string email) =>
         MailAddress.TryCreate(email, out var parsed) && parsed.Address == email && email.Length <= 254;

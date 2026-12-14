@@ -30,7 +30,8 @@ const POINTS = [
 
 /** The manual from private storage, once a master has uploaded one. Nothing is shown until then. */
 function ManualButton() {
-  const manual = useQuery({ queryKey: ['manual'], queryFn: () => api.documents.manual(), retry: false })
+  const signedIn = !!useMe().data
+  const manual = useQuery({ queryKey: ['manual'], queryFn: () => api.documents.manual(), retry: false, enabled: signedIn })
   if (!manual.data) return null
   return (
     <Button variant="light" leftSection={<IconDownload size={16} />} onClick={() => openDocument(manual.data!.id).catch(notifyError)}>
@@ -454,7 +455,7 @@ export function HelpPage() {
     },
     {
       id: 'admin-people', chapter: 'admin', icon: IconUsers, title: 'Officers, roles and clinics', blurb: 'One record per person, clinics and districts',
-      keywords: 'admin officers accounts roles supervisor invite import csv clinics districts email needed blocked weekday',
+      keywords: 'admin officers accounts roles supervisor invite import csv clinics districts email needed blocked weekday transfer move pindah hospital',
       show: admin,
       body: (
         <Items>
@@ -462,6 +463,7 @@ export function HelpPage() {
           <List.Item>Roles: <b>Officer</b>, <b>Admin</b> (an officer who also runs the admin pages) and <b>Supervisor</b> (admin pages only, never on the rota, so no on-call, excluded or left status: switch off Can sign in when one leaves).</List.Item>
           <List.Item>Officers without an email from before the update stay on the rota and show <b>Email needed</b>: edit each one to add it.</List.Item>
           <List.Item>Status: <b>On call</b>, <b>Excluded</b> (temporarily out) or <b>Left</b> (hidden, history kept). Also set blocked weekdays, extra shift and weekend preference here.</List.Item>
+          <List.Item><b>Moving to another hospital</b> that uses Rota-OC: use <b>Transfer to another hospital</b> on their row, not Left. They keep their sign-in, phone and ETAP profile at the new hospital, start its tally at zero, and stay here as Left (PINDAH) so this hospital's history keeps their name. It also works for someone already marked as left. The new hospital can't add them by email while they're still here: it asks for the transfer instead.</List.Item>
           <List.Item><b>CSV import</b> needs an Email on every row and accepts the Supervisor role.</List.Item>
           <List.Item><b>Clinics tab:</b> pick a state or district, search, and add, rename or remove clinics. Clinic event days block a date for the whole clinic.</List.Item>
         </Items>

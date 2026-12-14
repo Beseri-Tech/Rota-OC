@@ -129,6 +129,7 @@ export interface UpsertPerson {
 }
 /** invite is set when the save invited them (tempPassword when email is off or not set up). */
 export interface SavePersonResult { id: string; invite: InviteResult | null }
+export interface TransferTarget { id: string; name: string; code: string; district: string; state: string }
 export interface Me {
   accountId: string; email: string; role: AccountRole; personId: string | null; personName: string | null
   mustChangePassword: boolean
@@ -455,6 +456,9 @@ export const api = {
     updatePerson: (id: string, p: UpsertPerson) => put<SavePersonResult>(`/api/admin/people/${id}`, p),
     importPeople: (csv: string, commit: boolean) => post<ImportResult>('/api/admin/people/import', { csv, commit }),
     deletePerson: (id: string) => del<void>(`/api/admin/people/${id}`),
+    transferTargets: () => get<TransferTarget[]>('/api/admin/people/transfer-targets'),
+    transferPerson: (id: string, facilityId: string) =>
+      post<{ newId: string; hospital: string }>(`/api/admin/people/${id}/transfer`, { facilityId }),
     reorder: (ids: string[]) => post<void>('/api/admin/people/reorder', { ids }),
 
     states: () => get<State[]>('/api/admin/states'),
