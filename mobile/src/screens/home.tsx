@@ -413,10 +413,6 @@ function LeaveCard({ period }: { period: Period }) {
   const count = phase === 'soon' ? toOpen : phase === 'open' ? left : null
   const unit = phase === 'soon' ? (count === 1 ? 'day to go' : 'days to go') : count === 1 ? 'day left' : 'days left'
 
-  // How much of the entry window has passed, when the opening time is known.
-  const total = opensAt && deadline ? differenceInCalendarDays(deadline, opensAt) : 0
-  const used = phase === 'open' && total > 0 && left !== null ? Math.min(1, Math.max(0.04, 1 - left / total)) : null
-
   const line = phase === 'soon'
     ? <>Opens <Text style={{ fontWeight: '600', color: t.ink }}>{opensAt ? format(opensAt, 'EEE, d MMM, HH:mm') : 'soon'}</Text></>
     : phase === 'open'
@@ -425,7 +421,7 @@ function LeaveCard({ period }: { period: Period }) {
   const button = phase === 'soon' ? 'Preview dates' : phase === 'open' ? 'Enter leave' : 'View submitted leave'
 
   // A plain card for every phase: the colour sits in the icon tile, the status pill and the counter's number.
-  // Last days before the deadline: all of those, the bar and the button turn red.
+  // Last days before the deadline: all of those and the button turn red.
   const c = urgent ? { bg: t.leaveBg, fg: t.error } : { bg: tone.bg, fg: tone.fg }
   const status = urgent ? 'Closing soon' : tone.label
   return (
@@ -449,12 +445,6 @@ function LeaveCard({ period }: { period: Period }) {
           </View>
         )}
       </View>
-
-      {used !== null ? (
-        <View style={[styles.track, { backgroundColor: t.appBg, borderColor: t.line }]} accessibilityElementsHidden importantForAccessibility="no">
-          <View style={[styles.fill, { width: `${used * 100}%`, backgroundColor: c.fg }]} />
-        </View>
-      ) : null}
 
       <Pressable
         onPress={() => router.navigate({ pathname: '/(tabs)/(leave)', params: { period: period.id } })}
@@ -551,8 +541,6 @@ const styles = StyleSheet.create({
   leftPill: { borderRadius: 16, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6, alignItems: 'center', minWidth: 66 },
   leftNum: { fontSize: 18, fontWeight: '700', fontVariant: ['tabular-nums'], lineHeight: 22 },
   leftUnit: { fontSize: 10, fontWeight: '600' },
-  track: { height: 6, borderRadius: 3, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
-  fill: { height: 6, borderRadius: 3 },
   leaveLine: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   leaveButton: { flexDirection: 'row', gap: space.xs, minHeight: 44, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.md + 2 },
   row: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, paddingVertical: space.sm },
