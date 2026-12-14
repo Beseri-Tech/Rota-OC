@@ -116,7 +116,7 @@ public static class AdminEndpoints
                 .ToListAsync(ct);
         });
 
-        // Moves an officer to another hospital, done by their current hospital's admin or supervisor. The old record stays
+        // Moves an officer (also one already marked as left) to another hospital, done by their current hospital's admin or supervisor. The old record stays
         // here as Left (PINDAH) so this hospital's rotas, tally and history keep their name; a new record at the new hospital
         // takes the sign-in (email, password), phone and ETAP profile, and starts that hospital's tally at zero.
         g.MapPost("/{id:guid}/transfer", async (Guid id, TransferPersonRequest req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
@@ -128,8 +128,10 @@ public static class AdminEndpoints
             if (!old.OnRota)
                 return Results.Problem("Only officers and admins on the rota can be transferred. Ask a master to move a supervisor.",
                     statusCode: StatusCodes.Status409Conflict);
-            if (old.Status == OfficerStatus.Left)
-                return Results.Problem($"{old.Name} has already left.", statusCode: StatusCodes.Status409Conflict);
+            // Someone already marked as left (e.g. PINDAH before transfers existed) can still take their sign-in along.
+            if (old.Status == OfficerStatus.Left && old.Email is null)
+                return Results.Problem($"{old.Name} has left and has no sign-in to move. Add them as a new person at the new hospital.",
+                    statusCode: StatusCodes.Status409Conflict);
             var target = await db.Facilities.FindAsync([req.FacilityId], ct);
             if (target is null || target.Id == old.FacilityId)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["facilityId"] = ["Choose another hospital."] });

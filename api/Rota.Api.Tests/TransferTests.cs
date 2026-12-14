@@ -63,6 +63,19 @@ public class TransferTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal("HSB", me.Facility!.Code);
         Assert.Contains("MOVER BIN ALI", await (await again.GetAsync("/api/profile")).Content.ReadAsStringAsync());
 
+        // Someone marked as left the old way can still be transferred, and adding their email at the new hospital meanwhile
+        // says where it is instead of just "already used".
+        var oldWay = (await Read<SavePersonResult>(await admin.PostAsJsonAsync("/api/admin/people",
+            new UpsertPersonRequest("Dr Oldway", null, Email: "oldway@test.local"), ApiFixture.Json))).Id;
+        (await admin.PutAsJsonAsync($"/api/admin/people/{oldWay}", new UpsertPersonRequest("Dr Oldway", null, OfficerStatus.Left,
+            StatusReason: "PINDAH", Email: "oldway@test.local"), ApiFixture.Json)).EnsureSuccessStatusCode();
+        var clash = await master.PostAsJsonAsync("/api/admin/people", new UpsertPersonRequest("Dr Oldway", null, Email: "oldway@test.local"), ApiFixture.Json);
+        Assert.Equal(HttpStatusCode.BadRequest, clash.StatusCode);
+        Assert.Contains("another hospital", await clash.Content.ReadAsStringAsync());
+        await Read<TransferPersonResult>(await admin.PostAsJsonAsync($"/api/admin/people/{oldWay}/transfer",
+            new TransferPersonRequest(hsb), ApiFixture.Json));
+        Assert.Contains((await Read<List<AdminPersonDto>>(await master.GetAsync("/api/admin/people"))), p => p.Email == "oldway@test.local");
+
         // Can't be transferred twice from the old record.
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync($"/api/admin/people/{mover}/transfer",
             new TransferPersonRequest(hsb), ApiFixture.Json)).StatusCode);

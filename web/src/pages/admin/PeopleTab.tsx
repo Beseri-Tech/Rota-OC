@@ -328,7 +328,7 @@ export function PeopleTab() {
                           </ActionIcon>
                         </Tooltip>
                       )}
-                      {onRota(p.role) && p.status !== 'Left' && p.id !== meId && (
+                      {onRota(p.role) && (p.status !== 'Left' || p.email) && p.id !== meId && (
                         <Tooltip label="Transfer to another hospital">
                           <ActionIcon variant="subtle" color="gray" aria-label="Transfer to another hospital" onClick={() => setTransferring(p)}>
                             <IconBuildingHospital size={18} />
