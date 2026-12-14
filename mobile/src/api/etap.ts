@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Directory, File, Paths } from 'expo-file-system'
 import * as SecureStore from 'expo-secure-store'
-import { fetch } from 'expo/fetch'
 
 import { hapticError, hapticSuccess } from '@/utils/haptics'
 
@@ -41,19 +40,18 @@ export function useSaveEtap(month: string) {
 /** Downloads the filled-in ETAP PDF to the cache folder and returns its uri. The PDF is built on request and never stored by the server. */
 export async function downloadEtapPdf(month: string): Promise<string> {
   await get('/api/auth/me')   // refreshes an expired token first: the raw fetch below does not retry
-  const res = await fetch(`${API}/api/etap/pdf?month=${month}`, {
-    headers: { Authorization: `Bearer ${getAccessToken()}`, 'X-App-Version': appVersion },
-  })
-  if (!res.ok) {
+  const url = `${API}/api/etap/pdf?month=${month}`
+  const headers = { Authorization: `Bearer ${getAccessToken()}`, 'X-App-Version': appVersion }
+  deleteEtapPdfs()
+  // A native download (off the JS thread; expo/fetch froze the app while a lookup hung).
+  try {
+    return (await File.downloadFileAsync(url, new File(Paths.cache, `ETAP ${month}.pdf`), { headers, idempotent: true })).uri
+  } catch {
+    // The download says only that it failed: ask again for the server's reason (a small JSON problem).
     let message = 'Could not make the PDF.'
-    try { const p = await res.json(); message = p.detail ?? p.title ?? message } catch { /* keep default */ }
+    try { const p = await (await fetch(url, { headers })).json(); message = p.detail ?? p.title ?? message } catch { /* keep default */ }
     throw new Error(message)
   }
-  deleteEtapPdfs()
-  const file = new File(Paths.cache, `ETAP ${month}.pdf`)
-  file.create()
-  await file.write(new Uint8Array(await res.arrayBuffer()))
-  return file.uri
 }
 
 const FOLDER_KEY = 'rota.etap.folder'

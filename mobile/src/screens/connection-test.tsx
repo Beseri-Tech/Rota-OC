@@ -74,13 +74,13 @@ export function ConnectionTest() {
     const tick = setInterval(() => { const now = Date.now(); const late = now - last - 250; if (late > 500) stalls.push({ at: Math.round((now - t0) / 1000), ms: late }); last = now }, 250)
     const gap = () => new Promise(r => setTimeout(r, 1000))
     const spaced = (n: number, f: () => Promise<number | string>, each: (v: number | string) => void) => repeat(n, async () => { const r = await f(); await gap(); return r }, each)
-    const NEW = 'https://rota-api-staging.zogami.uk'
+    const OLD = 'https://rota-staging-api.zogami.uk'   // the name some Android phones fail to look up
     try {
-      // The API names first, 5 times each with a 1 s gap: does the old name fail from the start, and does the new one work?
-      await spaced(5, () => timed(`${API}/api/health`, rn), live(`Old API name ${API.replace('https://', '')}`))
-      await spaced(5, () => timed(`${NEW}/api/health`, rn), live('New API name rota-api-staging.zogami.uk'))
-      await repeat(RUNS, () => timed(`${NEW}/api/auth/me`, rn, getAccessToken()), live('New API name, signed in (/api/auth/me)'))
-      await repeat(RUNS, () => timed(`${API}/api/health`, ex), live('Old API name, expo fetch'))
+      // The app's API name and the old one, 5 times each with a 1 s gap.
+      await spaced(5, () => timed(`${API}/api/health`, rn), live(`App's API name ${API.replace('https://', '')}`))
+      await spaced(5, () => timed(`${OLD}/api/health`, rn), live('Old API name rota-staging-api.zogami.uk'))
+      await repeat(RUNS, () => timed(`${API}/api/auth/me`, rn, getAccessToken()), live('Signed in (/api/auth/me)'))
+      await repeat(RUNS, () => timed(`${API}/api/health`, ex), live("App's API name, expo fetch"))
       await repeat(RUNS, () => timed('https://www.google.com/generate_204', rn), live('google.com'))
       await repeat(RUNS, () => timed('https://1.1.1.1/cdn-cgi/trace', rn), live('1.1.1.1 by IP (no DNS)'))
       await repeat(5, lag, live('JS thread lag (setTimeout 0)'))

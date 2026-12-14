@@ -80,7 +80,7 @@ jobs:
       - run: npm run build
 
   # master deploys the web app to Cloudflare Pages (Direct Upload project) once the tests pass; staging deploys to the
-  # rota-staging project (rota-staging.zogami.uk, API rota-staging-api.zogami.uk) with the staging ribbon.
+  # rota-staging project (rota-staging.zogami.uk, API rota-api-staging.zogami.uk) with the staging ribbon.
   # Secrets: CLOUDFLARE_API_TOKEN (Account → Cloudflare Pages → Edit), CLOUDFLARE_ACCOUNT_ID.
   # Variables (optional): VITE_API_URL, CLOUDFLARE_PAGES_PROJECT (production), STAGING_VITE_API_URL, STAGING_PAGES_PROJECT.
   pages:
@@ -108,7 +108,7 @@ jobs:
         env:
           VITE_API_URL: >-
             ${{ github.ref == 'refs/heads/staging'
-              && (vars.STAGING_VITE_API_URL || 'https://rota-staging-api.zogami.uk')
+              && (vars.STAGING_VITE_API_URL || 'https://rota-api-staging.zogami.uk')
               || (vars.VITE_API_URL || 'https://rota-api.zogami.uk') }}
           # Shows the staging ribbon. Production leaves it unset, so a missing value can never mark production as staging.
           VITE_APP_ENVIRONMENT: ${{ github.ref == 'refs/heads/staging' && 'staging' || '' }}
