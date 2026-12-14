@@ -34,7 +34,9 @@ export default function RootLayout() {
   return (
     <PersistQueryClientProvider
       client={queryClient}
-      persistOptions={{ persister, maxAge: CACHE_MAX_AGE, buster: appVersion, dehydrateOptions: { shouldDehydrateQuery, shouldDehydrateMutation } }}>
+      persistOptions={{ persister, maxAge: CACHE_MAX_AGE, buster: appVersion, dehydrateOptions: { shouldDehydrateQuery, shouldDehydrateMutation } }}
+      // The saved Inbox and swaps may predate a push that arrived while the app was closed: reload them, however fresh.
+      onSuccess={() => { for (const key of ['notifications', 'swaps']) void queryClient.invalidateQueries({ queryKey: [key] }) }}>
       <ThemeProvider value={dark ? DarkTheme : DefaultTheme}>
         <StatusBar style="auto" />
         <Stack screenOptions={{ headerShown: false }}>
