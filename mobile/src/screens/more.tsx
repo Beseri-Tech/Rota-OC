@@ -8,6 +8,7 @@ import { AGENCY } from '@/agency'
 import { confirmSignOut } from '@/confirm-sign-out'
 import { useProfile } from '@/api/profile'
 import { Icon, type IconName, ListGroup, ListRow, Logo, styles as ui } from '@/components/ui'
+import { TEST_BUILD } from '@/screens/cases/gate'
 import { lockState, setLockEnabled } from '@/lock'
 import { openPushSettings, pushState } from '@/push'
 import { appearance, type AppearanceMode, radius, setAppearance, space, useTheme } from '@/theme'
@@ -125,6 +126,7 @@ export function More() {
         <ListRow icon={{ ios: 'building.2', md: 'apartment' }} label={AGENCY.name} detail="Owner of this app" />
         <ListRow icon={{ ios: 'hand.raised', md: 'privacy_tip' }} label="Privacy policy" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/privacy`)} />
         <ListRow icon={{ ios: 'envelope', md: 'mail' }} label="Contact us" onPress={contact} />
+        {TEST_BUILD ? <ListRow icon={{ ios: 'network', md: 'wifi' }} label="Connection test" onPress={() => router.push('/(tabs)/(more)/connection-test')} /> : null}
       </ListGroup>
 
       <ListGroup>

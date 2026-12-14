@@ -45,3 +45,6 @@ example
 .agents/skills/expo-sqlite
 .claude/skills/expo-sqlite
 # @generated expo skills end
+
+# Local APKs (scripts/build-android.js)
+/builds

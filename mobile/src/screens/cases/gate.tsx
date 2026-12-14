@@ -45,7 +45,7 @@ export function PatientGate({ children, what = 'the case log' }: { children: Rea
 
 /** Development and preview (pilot) builds allow screenshots for feedback; pilots use test patients. Any other channel,
  * production included, blocks them. */
-const TEST_BUILD = __DEV__ || Updates.channel === 'development' || Updates.channel === 'preview'
+export const TEST_BUILD = __DEV__ || Updates.channel === 'development' || Updates.channel === 'preview'
 
 function NoCapture() {
   usePreventScreenCapture()

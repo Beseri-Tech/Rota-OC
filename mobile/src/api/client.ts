@@ -1,5 +1,5 @@
 import * as Application from 'expo-application'
-import { fetch } from 'expo/fetch'
+import { fetch as expoFetch } from 'expo/fetch'
 import { Platform } from 'react-native'
 
 import { createStore } from '@/utils/store'
@@ -7,10 +7,13 @@ import { createStore } from '@/utils/store'
 import { clearSession, getAccessToken, getRefreshToken, saveTokens } from './session'
 import type { TokenResponse } from './types'
 
-export const API = (process.env.EXPO_PUBLIC_API_URL ?? 'https://rota-staging-api.zogami.uk').replace(/\/+$/, '')
+export const API = (process.env.EXPO_PUBLIC_API_URL ?? 'https://rota-api-staging.zogami.uk').replace(/\/+$/, '')
 /** The website, for things the app doesn't do yet (Help, entering leave). */
 export const WEB_URL = (process.env.EXPO_PUBLIC_WEB_URL ?? 'https://rota-staging.zogami.uk').replace(/\/+$/, '')
 export const appVersion = Application.nativeApplicationVersion ?? '0.0.0'
+
+/** Which fetch normal API calls use. Native (React Native's) by default; the Connection test screen can switch it. Not persisted. */
+export const fetchImpl = createStore<'native' | 'expo'>('native')
 
 /** True once the API answered 426 update-required: the root layout then shows the update screen. */
 export const updateRequired = createStore(false)
@@ -58,7 +61,8 @@ async function send(method: string, path: string, body: unknown, token: string |
   }
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (token) headers.Authorization = `Bearer ${token}`
-  return fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal })
+  const doFetch = fetchImpl.get() === 'expo' ? (expoFetch as unknown as typeof fetch) : fetch
+  return doFetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), signal })
 }
 
 /** One refresh at a time: concurrent 401s share the same in-flight call. */
