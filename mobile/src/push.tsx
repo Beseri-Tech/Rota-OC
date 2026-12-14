@@ -94,7 +94,12 @@ export function usePush() {
       // Fires on every token fetch too (getDevicePushTokenAsync), so it must not fetch again: that looped.
       Notifications.addPushTokenListener(t => void sendToken(String(t.data))),
       // Back from the phone's settings: pick up a changed permission.
-      AppState.addEventListener('change', s => { if (s === 'active') void refreshStatus().then(registerToken) }),
+      // Pushes that arrived in the background ran no code here: reload what they change, however fresh the cache.
+      AppState.addEventListener('change', s => {
+        if (s !== 'active') return
+        void refreshStatus().then(registerToken)
+        for (const key of ['notifications', 'swaps']) void queryClient.invalidateQueries({ queryKey: [key] })
+      }),
     ]
     return () => subs.forEach(s => s.remove())
   }, [])

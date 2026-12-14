@@ -4,6 +4,7 @@ import { type ReactNode, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
+import { queryClient } from '@/api/cache'
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period } from '@/api/types'
 import { ActionCard, Avatar, Button, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
@@ -70,8 +71,8 @@ export function Home() {
   const leaveOpen = !!leavePeriod && leavePhase(leavePeriod, now, today) === 'open'
   const firstName = (me.data?.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
-  const { refreshing, onRefresh: refresh } = usePullRefresh(() =>
-    Promise.all([me.refetch(), shifts.refetch(), periods.refetch(), todayRota.refetch(), yesterdayRota.refetch(), tomorrowRota.refetch()]))
+  // Everything Home shows, the swap and leave cards included: refetch all queries on screen.
+  const { refreshing, onRefresh: refresh } = usePullRefresh(() => queryClient.refetchQueries({ type: 'active' }))
   const failed = !shifts.data && (me.error ?? shifts.error)
   const loading = !shifts.data && (me.isLoading || shifts.isLoading)
   const toRota = () => router.navigate('/(tabs)/(rota)')
