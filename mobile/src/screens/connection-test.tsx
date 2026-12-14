@@ -64,6 +64,10 @@ export function ConnectionTest() {
       const n = await NetInfo.fetch()
       setNet(`${n.type}${n.isConnected ? '' : ' (offline)'}`)
     } catch { setNet('unknown') }
+    // Which names and addresses can this app reach at all: the website's host, a well-known site, and an IP with no DNS lookup.
+    add({ label: 'Website host /api/health, RN fetch', ms: await repeat(RUNS, () => timed('https://rota-staging.zogami.uk/api/health', rn)) })
+    add({ label: 'google.com, RN fetch', ms: await repeat(RUNS, () => timed('https://www.google.com/generate_204', rn)) })
+    add({ label: '1.1.1.1 by IP (no DNS), RN fetch', ms: await repeat(RUNS, () => timed('https://1.1.1.1/cdn-cgi/trace', rn)) })
     add({ label: 'Health, RN fetch (no auth)', ms: await repeat(RUNS, () => timed(`${API}/api/health`, rn)) })
     add({ label: 'Health, expo fetch (no auth)', ms: await repeat(RUNS, () => timed(`${API}/api/health`, ex)) })
     add({ label: 'Me, RN fetch (signed in)', ms: await repeat(RUNS, () => timed(`${API}/api/auth/me`, rn, getAccessToken())) })
