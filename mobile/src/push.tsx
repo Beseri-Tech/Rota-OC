@@ -33,13 +33,22 @@ async function refreshStatus() {
   } catch (e) { warn('permission status', e) }
 }
 
+// The token last sent this session: the server already has it, so it is not sent again.
+let sent: string | undefined
+
+async function sendToken(token: string) {
+  if (token === sent) return
+  sent = token
+  try { await put('/api/devices/me/push-token', { token }) } catch (e) { sent = undefined; warn('token', e) }
+}
+
 async function registerToken() {
   try {
     if (!Device.isDevice || !(await Notifications.getPermissionsAsync()).granted) return
     // The phone's own token (FCM on Android, APNs on iPhone); the server sends straight to Google / Apple.
     const { data } = await Notifications.getDevicePushTokenAsync()
-    await put('/api/devices/me/push-token', { token: String(data) })
-  } catch (e) { warn('token', e) }   // Expo Go, no network, no FCM key yet: nothing to show
+    await sendToken(String(data))
+  } catch (e) { warn('token', e) }   // Expo Go, no FCM key yet: nothing to show
 }
 
 /** Asks the system once (the Android channel already exists, which Android 13+ needs first). */
@@ -69,6 +78,7 @@ export function usePush() {
   const last = Notifications.useLastNotificationResponse()
 
   useEffect(() => {
+    sent = undefined   // mounts once per sign-in: a new sign-in is a new device on the server, which needs the token
     void (async () => {
       pushState.set({ ...pushState.get(), declined: (await SecureStore.getItemAsync(DECLINED_KEY)) === '1' })
       if (Platform.OS === 'android') {
@@ -81,7 +91,8 @@ export function usePush() {
     const inbox = () => void queryClient.invalidateQueries()
     const subs = [
       Notifications.addNotificationReceivedListener(inbox),
-      Notifications.addPushTokenListener(() => void registerToken()),
+      // Fires on every token fetch too (getDevicePushTokenAsync), so it must not fetch again: that looped.
+      Notifications.addPushTokenListener(t => void sendToken(String(t.data))),
       // Back from the phone's settings: pick up a changed permission.
       AppState.addEventListener('change', s => { if (s === 'active') void refreshStatus().then(registerToken) }),
     ]
