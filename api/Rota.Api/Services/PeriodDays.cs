@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Rota.Api.Data;
+using Rota.Core;
 
 namespace Rota.Api.Services;
 
@@ -45,6 +46,29 @@ public static class PeriodDays
             await CopyFromMasterAsync(db, period, period.StartDate, Min(oldStart.AddDays(-1), period.EndDate), ct);
         if (period.EndDate > oldEnd)
             await CopyFromMasterAsync(db, period, Max(oldEnd.AddDays(1), period.StartDate), period.EndDate, ct);
+    }
+
+    /// <summary>
+    /// After the period's holidays change (saved): sets each generated shift's weekend/holiday flag from the period's
+    /// weekend days and its current holidays, in every run of the period, published or not. The tally, rota colours and
+    /// Excel read that flag. Nobody is reassigned. Returns how many shifts changed (saved).
+    /// </summary>
+    public static async Task<int> SyncShiftFlagsAsync(RotaDbContext db, RotaPeriod period, CancellationToken ct)
+    {
+        var weekend = await db.WeekendDaysAsync(period.FacilityId, ct);
+        var holidays = (await db.PeriodDays.Where(d => d.PeriodId == period.Id && d.Kind == PeriodDayKind.Holiday)
+            .Select(d => d.Date).ToListAsync(ct)).ToHashSet();
+        var shifts = await db.Assignments.Where(a => db.Runs.Any(r => r.Id == a.RunId && r.PeriodId == period.Id)).ToListAsync(ct);
+        int changed = 0;
+        foreach (var a in shifts)
+        {
+            bool flag = Weekends.Is(a.Date, weekend) || holidays.Contains(a.Date);
+            if (a.IsWeekendHoliday == flag) continue;
+            a.IsWeekendHoliday = flag;
+            changed++;
+        }
+        if (changed > 0) await db.SaveChangesAsync(ct);
+        return changed;
     }
 
     private static DateOnly Min(DateOnly a, DateOnly b) => a < b ? a : b;
