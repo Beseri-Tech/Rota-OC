@@ -6,19 +6,18 @@ import { Link } from 'react-router'
 import { api, type Duty, type IsoDate, type Me, type ShiftSlot, type TimetableCell, type TimetableDay } from '../api'
 import { useMe } from '../auth'
 import { addDays, diffDays, formatLong, formatWeekday, todayIso } from '../dates'
-import { DEPARTMENT_LABEL, DUTY_LABEL, SLOT_LABEL } from '../lib'
+import { DEPARTMENT_LABEL, DUTY_LABEL, isDayCall, SLOT_LABEL, SLOT_SHORT } from '../lib'
 
 const greeting = (hour: number) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening')
 const inDays = (n: number) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`)
 const initials = (name: string) => name.replace(/^dr\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('')
 const ROLE_LABEL: Record<Me['role'], string> = { Officer: 'On call', Admin: 'Admin', Supervisor: 'Supervisor', Master: 'Master' }
 
-/** The on-call rotas shown on Home, in the order of the hierarchy: who the ED calls first, then who helps. */
+/** The on-call rotas shown on Home, in the order of the hierarchy: who the ED calls first, then who helps (specialists have their own card). */
 const DUTIES: { duty: Duty; title: string; help: string }[] = [
   { duty: 'Primary', title: 'First caller', help: 'ED, from the clinics' },
   { duty: 'Second', title: 'Second caller', help: 'Ward and OT, OMFS or Paeds' },
   { duty: 'Dsa', title: 'DSA on call', help: 'Helps the first caller' },
-  { duty: 'Specialist', title: 'Specialist on call', help: 'OMFS and Paeds' },
 ]
 
 /**
@@ -60,6 +59,10 @@ export function HomePage() {
     ? (['DayCallOmfs', 'DayCallPaeds'] as const).map(s => cell(today, 'Second', s)).filter((c): c is TimetableCell => !!c)
     : []
 
+  // Specialists are on call around the clock: before 08:00 it is still yesterday's.
+  const specialistDate = now.getHours() < 8 ? addDays(today, -1) : today
+  const specialists = (['SpecialistOmfs', 'SpecialistPaeds'] as const).map(s => cell(specialistDate, 'Specialist', s)).filter((c): c is TimetableCell => !!c)
+
   const mine = [...(shifts.data ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const next = mine.find(s => s.date >= today)
   const thisMonth = mine.filter(s => s.date.startsWith(today.slice(0, 7)))
@@ -90,7 +93,7 @@ export function HomePage() {
                 <Group gap="xs" mt={6}>
                   <Badge variant="filled" color="cyan">{inDays(diffDays(today, next.date))}</Badge>
                   <Text size="sm" c="var(--text-2)">
-                    {next.slot !== 'OnCall' ? `${SLOT_LABEL[next.slot]}, 8am–5pm` : next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
+                    {isDayCall(next.slot) ? `${SLOT_LABEL[next.slot]}, 8am–5pm` : next.slot !== 'OnCall' ? SLOT_LABEL[next.slot] : next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
                     {next.inReview ? ', provisional' : ''}
                   </Text>
                 </Group>
@@ -137,13 +140,13 @@ export function HomePage() {
                 {d.duty === 'Second' && dayCallNow.length > 0 && (
                   <Stack gap={4} mt="sm" p="xs" bg="var(--surface)" style={{ borderRadius: 8 }}>
                     <Text size="xs" fw={600} c="var(--text-2)">Day call until 17:00</Text>
-                    {dayCallNow.map(c => <Person key={c.slot} cell={c} me={me} label={SLOT_LABEL[c.slot].replace('Day call ', '')} small />)}
+                    {dayCallNow.map(c => <Person key={c.slot} cell={c} me={me} label={SLOT_SHORT[c.slot]} small />)}
                   </Stack>
                 )}
                 <Stack gap={4} mt="sm">
                   {timetables.isLoading ? <Text size="sm" c="dimmed">Loading…</Text>
                     : current ? <Person cell={current} me={me} />
-                    : <Text size="sm" c="dimmed">{empty ? (d.duty === 'Specialist' ? 'No specialist rota yet' : 'No published rota this month') : 'No one assigned'}</Text>}
+                    : <Text size="sm" c="dimmed">{empty ? 'No published rota this month' : 'No one assigned'}</Text>}
                   {current && <Text size="xs" c="var(--text-2)">{cover.live && <span className="live-dot" />}{cover.hours}</Text>}
                 </Stack>
                 {after && (
@@ -155,6 +158,15 @@ export function HomePage() {
               </Paper>
             )
           })}
+          <Paper className="panel" p="md">
+            <Text size="sm" fw={600} c="var(--brand)">Specialist on call</Text>
+            <Text size="xs" c="var(--text-3)">OMFS and Paeds, until 08:00</Text>
+            <Stack gap={4} mt="sm">
+              {timetables.isLoading ? <Text size="sm" c="dimmed">Loading…</Text>
+                : specialists.length ? specialists.map(c => <Person key={c.slot} cell={c} me={me} label={SLOT_SHORT[c.slot]} small />)
+                : <Text size="sm" c="dimmed">{published.has('Specialist') ? 'No one assigned' : 'No published rota this month'}</Text>}
+            </Stack>
+          </Paper>
         </SimpleGrid>
       </div>
 

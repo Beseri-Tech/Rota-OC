@@ -48,7 +48,7 @@ export function RotaTab() {
       qc.setQueryData(['admin', 'run', d.run.id], d)
       qc.invalidateQueries({ queryKey: ['admin', 'runs', periodId] })
       setRunId(d.run.id)
-      notifyOk(`Draft created (seed ${d.run.seed}).`, 'Rota generated')
+      notifyOk(d.run.seed ? `Draft created (seed ${d.run.seed}).` : 'Blank draft created: click a day to enter the specialist.', 'Draft created')
     },
     onError: e => notifyError(e, 'Could not generate'),
   })
@@ -100,11 +100,20 @@ export function RotaTab() {
                       Reopen for leave
                     </Button>
                   )}
-                  <NumberInput label="Seed (optional)" description="Same seed = same rota" value={seed}
-                    onChange={v => setSeed(v === '' ? '' : Number(v))} w={150} allowDecimal={false} />
-                  <Button leftSection={<IconWand size={16} />} loading={generate.isPending} onClick={() => generate.mutate()}>
-                    Generate draft
-                  </Button>
+                  {period.duty === 'Specialist' ? (
+                    // Specialists are entered by hand for now: a blank draft to fill in.
+                    <Button leftSection={<IconWand size={16} />} loading={generate.isPending} onClick={() => generate.mutate()}>
+                      Start blank draft
+                    </Button>
+                  ) : (
+                    <>
+                      <NumberInput label="Seed (optional)" description="Same seed = same rota" value={seed}
+                        onChange={v => setSeed(v === '' ? '' : Number(v))} w={150} allowDecimal={false} />
+                      <Button leftSection={<IconWand size={16} />} loading={generate.isPending} onClick={() => generate.mutate()}>
+                        Generate draft
+                      </Button>
+                    </>
+                  )}
                 </>
               )}
             </Group>
@@ -131,7 +140,7 @@ export function RotaTab() {
 
       {period && runId && <RunView runId={runId} period={period} onChanged={refreshAll} onDeleted={() => setRunId(null)} />}
       {period && period.status !== 'Open' && runs.data?.length === 0 && (
-        <Alert title="No drafts yet">Press “Generate draft” to create the rota for {period.name}.</Alert>
+        <Alert title="No drafts yet">Press “{period.duty === 'Specialist' ? 'Start blank draft' : 'Generate draft'}” to create the rota for {period.name}.</Alert>
       )}
     </Stack>
   )
@@ -409,7 +418,10 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
   day: RotaDay; detail: RunDetail; onClose: () => void; onSaved: () => void
 }) {
   const [personId, setPersonId] = useState<string | null>(day.personId)
+  const [through, setThrough] = useState<string | null>(null)
   const [warnings, setWarnings] = useState<string[]>([])
+  const specialist = day.slot === 'SpecialistOmfs' || day.slot === 'SpecialistPaeds'
+  const lastDay = detail.days.reduce((m, d) => (d.date > m ? d.date : m), day.date)
 
   const counts = new Map(detail.stats.map(s => [s.personId, s]))
   const options = detail.stats.map(s => ({
@@ -418,11 +430,11 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
   }))
 
   const save = useMutation({
-    mutationFn: () => api.admin.override(detail.run.id, day.date, personId, day.slot),
+    mutationFn: () => api.admin.override(detail.run.id, day.date, personId, day.slot, through),
     onSuccess: r => {
       onSaved()
       if (r.warnings.length) setWarnings(r.warnings)
-      else { onClose(); notifyOk(`${formatWeekday(day.date)}: ${r.day.personName ?? 'unassigned'}.`) }
+      else { onClose(); notifyOk(`${formatWeekday(day.date)}${through ? ` to ${formatWeekday(through)}` : ''}: ${r.day.personName ?? 'unassigned'}.`) }
     },
     onError: e => notifyError(e),
   })
@@ -435,6 +447,11 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
         <Text size="sm">Currently: <b>{current?.name ?? 'Unassigned'}</b>{day.isManual ? ' (changed manually)' : ''}</Text>
         <Select label={SLOT_LABEL[day.slot] || 'On call'} searchable clearable placeholder="Unassigned" data={options} value={personId}
           onChange={v => { setPersonId(v); setWarnings([]) }} />
+        {specialist && (
+          <DatePickerInput label="Until (optional)" description="Give the same specialist every day up to this date: their block."
+            value={through} onChange={d => { setThrough((d as string | null) ?? null); setWarnings([]) }}
+            minDate={day.date} maxDate={lastDay} valueFormat="ddd D MMM YYYY" clearable />
+        )}
         {warnings.length > 0 && (
           <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="Saved, but check this">
             <List size="sm">{warnings.map((w, i) => <List.Item key={i}>{w}</List.Item>)}</List>
@@ -443,7 +460,7 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{warnings.length ? 'Close' : 'Cancel'}</Button>
           {!warnings.length && (
-            <Button onClick={() => save.mutate()} loading={save.isPending} disabled={personId === day.personId}>Save</Button>
+            <Button onClick={() => save.mutate()} loading={save.isPending} disabled={personId === day.personId && !through}>Save</Button>
           )}
         </Group>
       </Stack>

@@ -11,7 +11,7 @@ export type Duty = 'Primary' | 'Second' | 'Specialist' | 'Dsa'
 export const DUTIES: Duty[] = ['Primary', 'Second', 'Specialist', 'Dsa']
 export type Department = 'Omfs' | 'Paeds'
 /** OnCall: the duty's 5pm-8am on-call. Second callers also have day call (8am-5pm, working days) per department. */
-export type ShiftSlot = 'OnCall' | 'DayCallOmfs' | 'DayCallPaeds'
+export type ShiftSlot = 'OnCall' | 'DayCallOmfs' | 'DayCallPaeds' | 'SpecialistOmfs' | 'SpecialistPaeds'
 
 export interface Totals { total: number; weekday: number; weekendHoliday: number }
 export interface Period {
@@ -547,8 +547,9 @@ export const api = {
     generate: (periodId: string, seed?: number) => post<RunDetail>(`/api/admin/periods/${periodId}/generate`, { seed: seed ?? null }),
     runs: (periodId: string) => get<Run[]>(`/api/admin/periods/${periodId}/runs`),
     run: (id: string) => get<RunDetail>(`/api/admin/runs/${id}`),
-    override: (runId: string, date: IsoDate, personId: string | null, slot: ShiftSlot = 'OnCall') =>
-      put<OverrideResponse>(`/api/admin/runs/${runId}/assignments/${date}${q({ kind: slot === 'OnCall' ? undefined : slot })}`, { personId }),
+    /** through: also every day up to that date in the same slot (a specialist's block). */
+    override: (runId: string, date: IsoDate, personId: string | null, slot: ShiftSlot = 'OnCall', through?: IsoDate | null) =>
+      put<OverrideResponse>(`/api/admin/runs/${runId}/assignments/${date}${q({ kind: slot === 'OnCall' ? undefined : slot })}`, { personId, through: through ?? null }),
     changePublished: (runId: string, body: { kind: 'swap' | 'replace'; dateA: IsoDate; dateB?: IsoDate | null; personId?: string | null; force?: boolean; slot?: ShiftSlot }) =>
       post<PublishedChangeResponse>(`/api/admin/runs/${runId}/published-change`, body),
     publish: (runId: string) => post<void>(`/api/admin/runs/${runId}/publish`),

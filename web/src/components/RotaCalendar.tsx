@@ -1,6 +1,6 @@
 import { SimpleGrid, Text } from '@mantine/core'
 import type { IsoDate, RotaDay } from '../api'
-import { SLOT_LABEL, usePhone } from '../lib'
+import { SLOT_SHORT, usePhone } from '../lib'
 import { addDays, dayOfMonth, dayOfWeek, endOfMonth, formatMonth, isWeekend, monthsBetween, todayIso } from '../dates'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -20,8 +20,10 @@ interface Props {
 export function RotaCalendar({ days: all, highlightPersonId, onDayClick, fillMonths, holidays }: Props) {
   const phone = usePhone()
   const today = todayIso()
-  const days = all.filter(d => d.slot === 'OnCall')
-  const dayCalls = dayCallsByDate(all)
+  // A specialist rota has no single on-call: OMFS is the day's main line, Paeds sits under it.
+  const main = all.some(d => d.slot === 'OnCall') ? 'OnCall' : 'SpecialistOmfs'
+  const days = all.filter(d => d.slot === main)
+  const dayCalls = dayCallsByDate(all, main)
   if (days.length === 0) return null
   // A personal calendar only says "On call", which fits a phone's grid; a full rota names someone every day, so phones get a list.
   if (phone && !fillMonths) return <RotaList days={days} dayCalls={dayCalls} highlightPersonId={highlightPersonId} onDayClick={onDayClick} />
@@ -64,7 +66,7 @@ export function RotaCalendar({ days: all, highlightPersonId, onDayClick, fillMon
                     title={day.holidayName ?? undefined}
                   >
                     <div className="rota-date"><span>{dayOfMonth(date)}</span>{day.holidayName && <span className="rota-ph">PH</span>}</div>
-                    <div className="rota-name">{day.personName ?? 'Unassigned'}</div>
+                    <div className="rota-name">{SLOT_SHORT[day.slot] && `${SLOT_SHORT[day.slot]}: `}{day.personName ?? 'Unassigned'}</div>
                     <DayCalls days={dayCalls.get(date)} highlightPersonId={highlightPersonId} onDayClick={onDayClick} />
                   </div>
                 )
@@ -86,20 +88,20 @@ const dayClasses = (day: RotaDay, highlightPersonId: string | null | undefined, 
   clickable && 'clickable',
 ].filter(Boolean).join(' ')
 
-const dayCallsByDate = (days: RotaDay[]) => {
+const dayCallsByDate = (days: RotaDay[], main: RotaDay['slot']) => {
   const map = new Map<IsoDate, RotaDay[]>()
-  for (const d of days) if (d.slot !== 'OnCall') map.set(d.date, [...(map.get(d.date) ?? []), d])
+  for (const d of days) if (d.slot !== main) map.set(d.date, [...(map.get(d.date) ?? []), d])
   return map
 }
 
-/** A second-caller rota's day call (8am-5pm) under the day's on-call; each line opens its own slot. */
+/** The day's other slots under its main line (second callers' day call, the Paeds specialist); each line opens its own slot. */
 function DayCalls({ days, highlightPersonId, onDayClick }: { days?: RotaDay[] } & Pick<Props, 'highlightPersonId' | 'onDayClick'>) {
   if (!days) return null
   return days.map(d => (
     <Text key={d.slot} size="xs" c="var(--text-2)" truncate fw={highlightPersonId && d.personId === highlightPersonId ? 600 : undefined}
       td={d.isManual ? 'underline dotted' : undefined}
       onClick={onDayClick ? e => { e.stopPropagation(); onDayClick(d) } : undefined}>
-      {SLOT_LABEL[d.slot].replace('Day call ', '')}: {d.personName ?? 'Unassigned'}
+      {SLOT_SHORT[d.slot]}: {d.personName ?? 'Unassigned'}
     </Text>
   ))
 }
@@ -130,7 +132,7 @@ function RotaList({ days, dayCalls, highlightPersonId, onDayClick }: Pick<Props,
                     <span className="rota-row-num">{dayOfMonth(day.date)}</span>
                   </div>
                   <div className="rota-row-name">
-                    {day.personName ?? 'Unassigned'}
+                    {SLOT_SHORT[day.slot] && `${SLOT_SHORT[day.slot]}: `}{day.personName ?? 'Unassigned'}
                     {day.holidayName && <Text size="xs" c="var(--holiday-text)" truncate>{day.holidayName}</Text>}
                     <DayCalls days={dayCalls.get(day.date)} highlightPersonId={highlightPersonId} onDayClick={onDayClick} />
                   </div>

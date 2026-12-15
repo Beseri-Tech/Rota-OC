@@ -12,7 +12,7 @@ import { useMe } from '../auth'
 import { ErrorBox, Loading, PageHeader, StatCard } from '../components/common'
 import { RotaCalendar } from '../components/RotaCalendar'
 import { diffDays, formatLong, formatWeekday, todayIso } from '../dates'
-import { notifyError, notifyOk, SLOT_LABEL } from '../lib'
+import { notifyError, notifyOk, isDayCall, SLOT_LABEL } from '../lib'
 
 type Show = 'upcoming' | 'past' | 'all'
 
@@ -181,7 +181,7 @@ export function MyOnCallPage() {
                     <Table.Td fw={500} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatLong(s.date)}<Text span c="var(--text-3)" size="sm" fw={400} ml={8}>{formatWeekday(s.date).split(' ')[0]}</Text></Table.Td>
                     <Table.Td>
                       <Group gap={4}>
-                        {s.slot !== 'OnCall' && <Badge color="blue" variant="light">{SLOT_LABEL[s.slot]}, 8am–5pm</Badge>}
+                        {s.slot !== 'OnCall' && <Badge color="blue" variant="light">{SLOT_LABEL[s.slot]}{isDayCall(s.slot) ? ', 8am–5pm' : ''}</Badge>}
                         <TypeBadge shift={s} />
                         {s.inReview && <Badge color="gray" variant="light" size="sm">Draft</Badge>}
                       </Group>

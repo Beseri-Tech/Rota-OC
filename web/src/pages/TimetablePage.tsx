@@ -6,7 +6,7 @@ import { api, type Duty, type ShiftSlot, type TimetableCell } from '../api'
 import { useMe } from '../auth'
 import { ErrorBox, Loading, PageHeader } from '../components/common'
 import { dayOfMonth, formatDow, formatMonth, todayIso } from '../dates'
-import { DUTY_LABEL } from '../lib'
+import { isDayCall, DUTY_LABEL } from '../lib'
 
 /** The timetable's columns, in the order of the department's printed sheet. */
 const COLUMNS: { duty: Duty; slot: ShiftSlot; label: string; hours: string }[] = [
@@ -15,6 +15,8 @@ const COLUMNS: { duty: Duty; slot: ShiftSlot; label: string; hours: string }[] =
   { duty: 'Second', slot: 'DayCallPaeds', label: 'Day call Paeds', hours: '8am–5pm' },
   { duty: 'Second', slot: 'OnCall', label: '2nd call (ward/OT)', hours: '5pm–8am' },
   { duty: 'Dsa', slot: 'OnCall', label: 'DSA', hours: '5pm–8am' },
+  { duty: 'Specialist', slot: 'SpecialistOmfs', label: 'Specialist OMFS', hours: 'On call' },
+  { duty: 'Specialist', slot: 'SpecialistPaeds', label: 'Specialist Paeds', hours: 'On call' },
 ]
 
 const monthOf = (iso: string) => iso.slice(0, 7)
@@ -33,7 +35,7 @@ export function TimetablePage() {
   const published = new Set(data.data?.duties.filter(d => d.periods.length > 0).map(d => d.duty))
   const columns = COLUMNS.filter(c => published.has(c.duty))
   const cell = (cells: TimetableCell[], c: (typeof COLUMNS)[number]) => cells.find(x => x.duty === c.duty && x.slot === c.slot)
-  const hasDayCall = (cells: TimetableCell[]) => cells.some(x => x.slot !== 'OnCall')
+  const hasDayCall = (cells: TimetableCell[]) => cells.some(x => isDayCall(x.slot))
 
   return (
     <>
@@ -74,7 +76,7 @@ export function TimetablePage() {
                     {columns.map(c => {
                       const x = cell(d.cells, c)
                       // Day call is on working days only: blocked on weekends and public holidays (e.g. 25 Dec).
-                      if (!x && c.slot !== 'OnCall' && !hasDayCall(d.cells))
+                      if (!x && isDayCall(c.slot) && !hasDayCall(d.cells))
                         return (
                           <Table.Td key={c.duty + c.slot} className="day-blocked">
                             {d.holidayName && <Text size="xs" c="var(--holiday-text)">Public holiday</Text>}

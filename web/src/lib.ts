@@ -35,7 +35,12 @@ export const DUTY_LABEL: Record<Duty, string> = {
 }
 export const DEPARTMENT_LABEL: Record<Department, string> = { Omfs: 'OMFS', Paeds: 'Paeds' }
 /** Empty for the on-call, which is the only slot most rotas have. */
-export const SLOT_LABEL: Record<ShiftSlot, string> = { OnCall: '', DayCallOmfs: 'Day call OMFS', DayCallPaeds: 'Day call Paeds' }
+export const SLOT_LABEL: Record<ShiftSlot, string> = {
+  OnCall: '', DayCallOmfs: 'Day call OMFS', DayCallPaeds: 'Day call Paeds', SpecialistOmfs: 'Specialist OMFS', SpecialistPaeds: 'Specialist Paeds',
+}
+/** The department alone, for lines under a day. */
+export const SLOT_SHORT: Record<ShiftSlot, string> = { OnCall: '', DayCallOmfs: 'OMFS', DayCallPaeds: 'Paeds', SpecialistOmfs: 'OMFS', SpecialistPaeds: 'Paeds' }
+export const isDayCall = (s: ShiftSlot) => s === 'DayCallOmfs' || s === 'DayCallPaeds'
 
 /** A period's name, with its rota unless it is the first caller's. */
 export const periodLabel = (p: Period) => (p.duty && p.duty !== 'Primary' ? `${DUTY_LABEL[p.duty]}: ${p.name}` : p.name)

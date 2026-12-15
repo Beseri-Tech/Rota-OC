@@ -35,6 +35,44 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Specialists_are_entered_by_hand_in_blocks()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        var omfs = await Read<AdminPersonDto>(await Add(admin, "Dr Rahim", Duty.Specialist, Department.Omfs, email: false));
+        var paeds = await Read<AdminPersonDto>(await Add(admin, "Dr Liyana", Duty.Specialist, Department.Paeds, email: false));
+
+        var period = await Read<PeriodDto>(await admin.PostAsJsonAsync("/api/admin/periods",
+            new UpsertPeriodRequest("Dec specialists", Dec1, Dec31, null, Duty: Duty.Specialist), ApiFixture.Json));
+        (await admin.PostAsync($"/api/admin/periods/{period.Id}/lock", null)).EnsureSuccessStatusCode();
+        // No generator: a blank draft with an OMFS and a Paeds slot every day.
+        var run = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{period.Id}/generate", new GenerateRequest(null)));
+        Assert.Equal(62, run.Days.Count);
+        Assert.All(run.Days, d => Assert.Null(d.PersonId));
+        Assert.Equal(2, run.Days.Select(d => d.Slot).Distinct().Count());
+
+        // A block in one go: OMFS 1-7 Dec.
+        var block = await Read<OverrideResponse>(await admin.PutAsJsonAsync(
+            $"/api/admin/runs/{run.Run.Id}/assignments/2026-12-01?kind=SpecialistOmfs", new OverrideRequest(omfs.Id, new DateOnly(2026, 12, 7)), ApiFixture.Json));
+        Assert.Empty(block.Warnings);
+        // The Paeds specialist in the OMFS slot is flagged.
+        var wrong = await Read<OverrideResponse>(await admin.PutAsJsonAsync(
+            $"/api/admin/runs/{run.Run.Id}/assignments/2026-12-08?kind=SpecialistOmfs", new OverrideRequest(paeds.Id), ApiFixture.Json));
+        Assert.Contains(wrong.Warnings, w => w.Contains("not in OMFS"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/admin/runs/{run.Run.Id}/assignments/2026-12-08?kind=SpecialistPaeds",
+            new OverrideRequest(paeds.Id, new DateOnly(2026, 12, 1)), ApiFixture.Json)).StatusCode);
+
+        var detail = await Read<RunDetailDto>(await admin.GetAsync($"/api/admin/runs/{run.Run.Id}"));
+        Assert.Equal(7, detail.Days.Count(d => d.PersonId == omfs.Id && d.Slot == ShiftSlot.SpecialistOmfs));
+        Assert.Equal(7, detail.Stats.Single(x => x.PersonId == omfs.Id).Total);
+
+        (await admin.PostAsync($"/api/admin/runs/{run.Run.Id}/publish", null)).EnsureSuccessStatusCode();
+        var month = await Read<TimetableMonthDto>(await admin.GetAsync("/api/timetable?month=2026-12"));
+        Assert.Equal("Dr Rahim", month.Days.Single(d => d.Date == new DateOnly(2026, 12, 3)).Cells
+            .Single(c => c.Duty == Duty.Specialist && c.Slot == ShiftSlot.SpecialistOmfs).Name);
+    }
+
+    [Fact]
     public async Task The_name_card_shows_the_rota_and_DSAs_do_not_claim_ETAP()
     {
         await using var app = fixture.CreateApp();

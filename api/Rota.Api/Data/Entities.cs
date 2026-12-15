@@ -134,6 +134,21 @@ public enum ShiftSlot
     /// <summary>Second caller day call, 8am-5pm on working days, OMFS.</summary>
     DayCallOmfs = 1,
     DayCallPaeds = 2,
+    /// <summary>Specialist on call, OMFS and Paeds: entered by the admin (no generator yet).</summary>
+    SpecialistOmfs = 3,
+    SpecialistPaeds = 4,
+}
+
+public static class ShiftSlots
+{
+    public static bool IsDayCall(this ShiftSlot s) => s is ShiftSlot.DayCallOmfs or ShiftSlot.DayCallPaeds;
+    /// <summary>The department a slot is for; null for the one on-call of a duty.</summary>
+    public static Department? Department(this ShiftSlot s) => s switch
+    {
+        ShiftSlot.DayCallOmfs or ShiftSlot.SpecialistOmfs => Data.Department.Omfs,
+        ShiftSlot.DayCallPaeds or ShiftSlot.SpecialistPaeds => Data.Department.Paeds,
+        _ => null,
+    };
 }
 
 public enum OfficerStatus

@@ -114,7 +114,7 @@ export function HelpPage() {
       ),
     },
     {
-      id: 'duties', chapter: 'rota', icon: IconLayersLinked, title: 'First caller, second caller and DSA', blurb: 'Separate rotas, one monthly timetable',
+      id: 'duties', chapter: 'rota', icon: IconLayersLinked, title: 'First caller, second caller, DSA and specialist', blurb: 'Separate rotas, one monthly timetable',
       keywords: 'second caller 2nd call day call omfs paeds ward ot dsa specialist timetable duty rota',
       body: (
         <>
@@ -131,6 +131,12 @@ export function HelpPage() {
             <List.Item><b>A rota that starts mid-week carries the week on:</b> if the last rota ended on a Tuesday, the officers who had that Monday and Tuesday keep the rest of the week, and it counts as one week. Publish the previous rota first.</List.Item>
             <List.Item>The admin can enter day-call weeks done before the app in the tally.</List.Item>
             <List.Item>Swaps are for on-call dates. The admin changes day call.</List.Item>
+          </Items>
+          <Text size="sm" fw={600} mt="xs">Specialist</Text>
+          <Items>
+            <List.Item>One OMFS and one Paeds specialist on call every day, on their own specialist rota.</List.Item>
+            <List.Item>For now the admin enters specialists by hand: <b>Start blank draft</b>, then click a day, pick the specialist and give an <b>Until</b> date to fill their whole block at once.</List.Item>
+            <List.Item>The app warns if a specialist is on leave, in the other department, or already on call for the other department that day.</List.Item>
           </Items>
           <Text size="sm" fw={600} mt="xs">Home</Text>
           <Items>

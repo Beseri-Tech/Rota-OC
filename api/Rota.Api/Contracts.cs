@@ -238,7 +238,8 @@ public sealed record RunDto(
 
 public sealed record RunDetailDto(RunDto Run, IReadOnlyList<RotaDayDto> Days, IReadOnlyList<RunStatDto> Stats);
 
-public sealed record OverrideRequest(Guid? PersonId);
+/// <param name="Through">Also give the same slot every day up to this date (a specialist's block).</param>
+public sealed record OverrideRequest(Guid? PersonId, DateOnly? Through = null);
 
 /// <summary>Kind is "swap" (DateA and DateB trade officers) or "replace" (PersonId takes DateA). Force confirms past warnings.</summary>
 public sealed record PublishedChangeRequest(string Kind, DateOnly DateA, DateOnly? DateB, Guid? PersonId, bool Force = false,

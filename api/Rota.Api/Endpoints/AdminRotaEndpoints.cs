@@ -26,8 +26,8 @@ public static class AdminRotaEndpoints
                 return Results.Problem("Lock the period first so leave can't change while you generate.",
                     statusCode: StatusCodes.Status409Conflict);
 
-            if (period.Duty == Duty.Specialist)
-                return Results.Problem("Specialist rotas can't be generated yet.", statusCode: StatusCodes.Status409Conflict);
+            // ponytail: specialists are entered by hand for now; a block planner (length per department) when the owner wants one.
+            if (period.Duty == Duty.Specialist) return Results.Ok(await BlankSpecialistRunAsync(db, period, http, ct));
             var input = await BuildInputAsync(db, period, req?.Seed, ct);
             if (input.People.Count == 0)
                 return Results.Problem("There are no active people.", statusCode: StatusCodes.Status409Conflict);
@@ -87,18 +87,27 @@ public static class AdminRotaEndpoints
             if (run is null || slot is null) return Results.NotFound();
             if (run.IsPublished)
                 return Results.Problem("Unpublish the rota before changing it.", statusCode: StatusCodes.Status409Conflict);
+            if (req.Through is { } through && (through < date || through.DayNumber - date.DayNumber > 62))
+                return Results.Problem("The last day must be on or after the first, and within about two months.", statusCode: StatusCodes.Status400BadRequest);
 
+            // One day, or a block of days in the same slot (only the days this rota has).
+            var block = run.Assignments.Where(a => a.Slot == kind && a.Date >= date && a.Date <= (req.Through ?? date)).OrderBy(a => a.Date).ToList();
             var warnings = new List<string>();
             if (req.PersonId is { } pid)
             {
                 var person = await db.People.FindAsync([pid], ct);
                 if (person is null) return Results.NotFound();
-                warnings.AddRange(await PlacementWarningsAsync(db, run, person, date, [], ct, kind));
+                foreach (var a in block)
+                    foreach (var w in await PlacementWarningsAsync(db, run, person, a.Date, [], ct, kind))
+                        if (!warnings.Contains(w)) warnings.Add(w);
             }
 
             var previous = slot.PersonId;
-            slot.PersonId = req.PersonId;
-            slot.IsManual = true;
+            foreach (var a in block)
+            {
+                a.PersonId = req.PersonId;
+                a.IsManual = true;
+            }
 
             // Officers are looking at a rota in review, so tell them when the admin moves them.
             if (run.IsInReview && previous != req.PersonId)
@@ -112,7 +121,7 @@ public static class AdminRotaEndpoints
                         $"Changed in the {run.Period!.Name} draft rota.", $"/my-oncall?period={run.PeriodId}", email: false, ct);
                 await SwapEndpoints.ExpireStaleAsync(db, run, notify, ct);
             }
-            Mapping.Log(db, http, "run.override", req.PersonId, new { period = run.Period!.Name, date, slot = kind }, id,
+            Mapping.Log(db, http, "run.override", req.PersonId, new { period = run.Period!.Name, date, through = req.Through, slot = kind }, id,
                 new { date, Officer = await Audit.PersonNameAsync(db, previous, ct) },
                 new { date, Officer = await Audit.PersonNameAsync(db, req.PersonId, ct) });
             await db.SaveChangesAsync(ct);
@@ -396,11 +405,11 @@ public static class AdminRotaEndpoints
         var warnings = new List<string>();
         if (run.Period is { } period && person.Duty != period.Duty)
             warnings.Add($"{person.Name} is not on the {DutyText.Name(period.Duty)} rota.");
-        if (slot != ShiftSlot.OnCall && person.Department != (slot == ShiftSlot.DayCallOmfs ? Department.Omfs : Department.Paeds))
-            warnings.Add($"{person.Name} is not in {(slot == ShiftSlot.DayCallOmfs ? "OMFS" : "Paeds")}.");
-        // Day call and the on-call that evening are never the same officer.
+        if (slot.Department() is { } dept && person.Department != dept)
+            warnings.Add($"{person.Name} is not in {(dept == Department.Omfs ? "OMFS" : "Paeds")}.");
+        // Day call and the on-call that evening are never the same officer; nor is one specialist on call for both departments.
         if (run.Assignments.Any(a => a.PersonId == person.Id && a.Date == date && a.Slot != slot && !ignoreDates.Contains(a.Date)))
-            warnings.Add($"{person.Name} already has {(slot == ShiftSlot.OnCall ? "day call" : "the on-call")} on {LeaveText.Format(date)}.");
+            warnings.Add($"{person.Name} already has {(slot == ShiftSlot.OnCall ? "day call" : slot.IsDayCall() ? "the on-call" : "the other department")} on {LeaveText.Format(date)}.");
         if (person.Status != OfficerStatus.OnCall) warnings.Add($"{person.Name} is not on call ({person.StatusReason ?? person.Status.ToString()}).");
         if (await db.LeaveDays.AnyAsync(l => l.PersonId == person.Id && l.Date == date, ct))
             warnings.Add($"{person.Name} is on leave on {LeaveText.Format(date)}.");
@@ -487,6 +496,27 @@ public static class AdminRotaEndpoints
         return (carry, null);
     }
 
+    /// <summary>A specialist rota to fill in by hand: an OMFS and a Paeds slot every day, nobody assigned yet.</summary>
+    private static async Task<RunDetailDto> BlankSpecialistRunAsync(RotaDbContext db, RotaPeriod period, HttpContext http, CancellationToken ct)
+    {
+        var holidays = (await Mapping.HolidaysAsync(db, period.Id, ct)).Keys.ToHashSet();
+        int weekend = await db.WeekendDaysAsync(period.FacilityId, ct);
+        var days = Enumerable.Range(0, period.EndDate.DayNumber - period.StartDate.DayNumber + 1).Select(period.StartDate.AddDays).ToList();
+        var run = new RotaRun
+        {
+            PeriodId = period.Id,
+            Warnings = ["Specialists are entered by hand: click a day to pick the specialist, and give a last day to fill a block."],
+            Assignments = [.. days.SelectMany(d => new[] { ShiftSlot.SpecialistOmfs, ShiftSlot.SpecialistPaeds }.Select(s => new Data.ShiftAssignment
+            {
+                Slot = s, Date = d, IsWeekendHoliday = holidays.Contains(d) || Rota.Core.Weekends.Is(d, weekend),
+            }))],
+        };
+        db.Runs.Add(run);
+        Mapping.Log(db, http, "run.generate", null, new { period = period.Name, blank = true }, run.Id);
+        await db.SaveChangesAsync(ct);
+        return (await RunDetailAsync(db, run.Id, ct))!;
+    }
+
     private static RunDto ToDto(RotaRun r)
     {
         var assigned = r.Assignments.Where(a => a.PersonId != null && a.Slot == ShiftSlot.OnCall).OrderBy(a => a.Date).ToList();
@@ -519,11 +549,11 @@ public static class AdminRotaEndpoints
             .Select(p =>
             {
                 var all = byPerson.GetValueOrDefault(p.Id, []);
-                var mine = all.Where(a => a.Slot == ShiftSlot.OnCall).ToList();
+                var mine = all.Where(a => !a.Slot.IsDayCall()).ToList();
                 var t = totals.GetValueOrDefault(p.Id, PersonTotals.Unknown);
                 return new RunStatDto(p.Id, p.Code, p.Name, mine.Count, mine.Count(a => !a.IsWeekendHoliday),
                     mine.Count(a => a.IsWeekendHoliday), leaveCounts.GetValueOrDefault(p.Id), t.Known ? t.WeekendHoliday : null,
-                    all.Where(a => a.Slot != ShiftSlot.OnCall).Select(a => (a.Slot, SecondCallPlanner.WeekOf(a.Date))).Distinct().Count());
+                    all.Where(a => a.Slot.IsDayCall()).Select(a => (a.Slot, SecondCallPlanner.WeekOf(a.Date))).Distinct().Count());
             })
             .ToList();
 

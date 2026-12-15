@@ -30,13 +30,13 @@ public static class Totals
             .Select(g => new
             {
                 PersonId = g.Key,
-                Total = g.Count(a => a.Slot == ShiftSlot.OnCall),
-                WeekendHoliday = g.Count(a => a.Slot == ShiftSlot.OnCall && a.IsWeekendHoliday),
+                Total = g.Count(a => a.Slot != ShiftSlot.DayCallOmfs && a.Slot != ShiftSlot.DayCallPaeds),
+                WeekendHoliday = g.Count(a => a.Slot != ShiftSlot.DayCallOmfs && a.Slot != ShiftSlot.DayCallPaeds && a.IsWeekendHoliday),
             })
             .ToDictionaryAsync(x => x.PersonId, ct);
         // Day call is counted in week blocks: a week with any day call (in one department) is one.
         var dayCallWeeks = (await db.Assignments
-                .Where(a => a.PersonId != null && a.Slot != ShiftSlot.OnCall &&
+                .Where(a => a.PersonId != null && (a.Slot == ShiftSlot.DayCallOmfs || a.Slot == ShiftSlot.DayCallPaeds) &&
                             db.Runs.Any(r => r.Id == a.RunId && r.IsPublished &&
                                               (excludePeriodId == null || r.PeriodId != excludePeriodId.Value)))
                 .Select(a => new { PersonId = a.PersonId!.Value, a.Slot, a.Date })
