@@ -140,8 +140,9 @@ export function HelpPage() {
           <Text size="sm" fw={600} mt="xs">Specialist</Text>
           <Items>
             <List.Item>One OMFS and one PAEDS specialist on call every day, on their own specialist rota.</List.Item>
-            <List.Item>For now the admin enters specialists by hand: <b>Start blank draft</b>, then click a day, pick the specialist and give an <b>Until</b> date to fill their whole block at once.</List.Item>
-            <List.Item>The app warns if a specialist is on leave, in the other department, or already on call for the other department that day.</List.Item>
+            <List.Item>For now specialists don't enter leave and there's no generator: the admin or supervisor assigns them. A new specialist period starts as a blank rota.</List.Item>
+            <List.Item>Under <b>Rota</b>, click a day, pick the specialist and give an <b>Until</b> date to fill their whole block at once, then publish.</List.Item>
+            <List.Item>The app warns if a specialist is in the other department, or already on call for the other department that day.</List.Item>
           </Items>
           <Text size="sm" fw={600} mt="xs">Home</Text>
           <Items>
@@ -154,7 +155,6 @@ export function HelpPage() {
             <List.Item>A new case names the DSA on the DSA rota for that shift. The officer can change it if someone else came.</List.Item>
             <List.Item>DSAs don't record cases themselves: the officer on call does. DSAs don't claim ETAP in the app either.</List.Item>
           </Items>
-          <Text size="sm" c="dimmed">Specialists come later.</Text>
         </>
       ),
     },

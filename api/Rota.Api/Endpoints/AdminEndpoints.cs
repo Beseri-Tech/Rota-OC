@@ -310,6 +310,9 @@ public static class AdminEndpoints
             CancellationToken ct) =>
         {
             if (await ValidatePeriodAsync(db, http, req, null, clock, ct) is { } problem) return problem;
+            // ponytail: specialists don't enter leave for now; the admin assigns them straight onto a blank draft.
+            // The leave and generator code stays for them; drop this to switch it back on.
+            if (req.Duty == Duty.Specialist) return Results.Ok(await SpecialistPeriodAsync(db, req, clock, http, ct));
 
             var now = DateTimeOffset.UtcNow;
             var period = new RotaPeriod
@@ -345,6 +348,7 @@ public static class AdminEndpoints
             var period = await db.Periods.FindAsync([id], ct);
             if (period is null) return Results.NotFound();
             req = req with { Duty = period.Duty };   // a period's duty is fixed once it is made
+            if (period.Duty == Duty.Specialist) req = req with { LeaveDeadline = null, PointsBudget = null, OpensAt = null };
             if (await ValidatePeriodAsync(db, http, req, id, clock, ct) is { } problem) return problem;
 
             bool datesChanged = period.StartDate != req.StartDate || period.EndDate != req.EndDate;
@@ -507,6 +511,8 @@ public static class AdminEndpoints
     {
         var period = await db.Periods.FindAsync([id], ct);
         if (period is null) return Results.NotFound();
+        if (to == PeriodStatus.Open && period.Duty == Duty.Specialist)
+            return Results.Problem("Specialists don't enter leave: assign them on the rota.", statusCode: StatusCodes.Status409Conflict);
 
         // Same lock as an officer's leave save, so a save in flight finishes before the period locks.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -527,6 +533,20 @@ public static class AdminEndpoints
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
         return Results.Ok(period.ToDto(clock.Today));
+    }
+
+    /// <summary>A specialist period: closed to leave from the start (nobody is told), with a blank draft ready to fill.</summary>
+    private static async Task<PeriodDto> SpecialistPeriodAsync(RotaDbContext db, UpsertPeriodRequest req, LocalClock clock, HttpContext http,
+        CancellationToken ct)
+    {
+        var period = new RotaPeriod { Name = req.Name.Trim(), Duty = Duty.Specialist, StartDate = req.StartDate, EndDate = req.EndDate,
+            Status = PeriodStatus.Locked };
+        db.Periods.Add(period);
+        await PeriodDays.CopyFromMasterAsync(db, period, period.StartDate, period.EndDate, ct);
+        Mapping.Log(db, http, "period.create", null, null, period.Id, after: Audit.Period(period));
+        await db.SaveChangesAsync(ct);
+        await AdminRotaEndpoints.BlankSpecialistRunAsync(db, period, http, ct);
+        return period.ToDto(clock.Today);
     }
 
     /// <summary>Replaces the period's left-out officers. Unknown ids are dropped. Returns the saved list.</summary>

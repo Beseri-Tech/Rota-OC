@@ -93,7 +93,7 @@ export function RotaTab() {
                 </Button>
               ) : (
                 <>
-                  {period.status === 'Locked' && (
+                  {period.status === 'Locked' && period.duty !== 'Specialist' && (
                     <Button variant="default" leftSection={<IconLockOpen size={16} />} loading={unlock.isPending} onClick={() => modals.openConfirmModal({
                       title: `Reopen leave for ${period.name}?`,
                       children: <Text size="sm">People will be able to change their leave again. You will need to generate a new draft afterwards.</Text>,
@@ -104,8 +104,8 @@ export function RotaTab() {
                     </Button>
                   )}
                   {period.duty === 'Specialist' ? (
-                    // Specialists are entered by hand for now: a blank draft to fill in.
-                    <Button leftSection={<IconWand size={16} />} loading={generate.isPending} onClick={() => generate.mutate()}>
+                    // Specialists are assigned by hand: the period comes with a blank draft; this makes another.
+                    runs.data?.length === 0 && <Button leftSection={<IconWand size={16} />} loading={generate.isPending} onClick={() => generate.mutate()}>
                       Start blank draft
                     </Button>
                   ) : (

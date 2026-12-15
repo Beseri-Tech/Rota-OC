@@ -55,9 +55,11 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 
         var period = await Read<PeriodDto>(await admin.PostAsJsonAsync("/api/admin/periods",
             new UpsertPeriodRequest("Dec specialists", Dec1, Dec31, null, Duty: Duty.Specialist), ApiFixture.Json));
-        (await admin.PostAsync($"/api/admin/periods/{period.Id}/lock", null)).EnsureSuccessStatusCode();
-        // No generator: a blank draft with an OMFS and a Paeds slot every day.
-        var run = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{period.Id}/generate", new GenerateRequest(null)));
+        // No leave and no generator: the period starts closed to leave, with a blank draft (an OMFS and a PAEDS slot every day).
+        Assert.Equal(PeriodStatus.Locked, period.Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/periods/{period.Id}/unlock", null)).StatusCode);
+        var draft = Assert.Single(await Read<List<RunDto>>(await admin.GetAsync($"/api/admin/periods/{period.Id}/runs")));
+        var run = await Read<RunDetailDto>(await admin.GetAsync($"/api/admin/runs/{draft.Id}"));
         Assert.Equal(62, run.Days.Count);
         Assert.All(run.Days, d => Assert.Null(d.PersonId));
         Assert.Equal(2, run.Days.Select(d => d.Slot).Distinct().Count());

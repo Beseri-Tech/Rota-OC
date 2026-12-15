@@ -59,12 +59,13 @@ export function Layout() {
     ? [{ items: [{ to: '/hospitals', label: 'Hospitals', icon: IconBuildingHospital, end: true }] }]
     : [
         { items: [{ to: '/home', label: 'Home', icon: IconHome, end: true }] },
-        { heading: 'Leave', items: me?.personId
+        // Specialists don't enter leave for now: the admin assigns their shifts.
+        ...(me?.duty === 'Specialist' ? [] : [{ heading: 'Leave', items: me?.personId
           ? [
               { to: '/my-leave', label: 'My leave', icon: IconCalendarUser, end: true },
               { to: '/leave-requests', label: 'Request leave', icon: IconPlaneDeparture },
             ]
-          : [{ to: '/leave', label: 'Leave', icon: IconCalendarUser }] },
+          : [{ to: '/leave', label: 'Leave', icon: IconCalendarUser }] }]),
         { heading: 'On call', items: me?.personId
           ? [
               { to: '/my-oncall', label: 'My on-call', icon: IconCalendarCheck },

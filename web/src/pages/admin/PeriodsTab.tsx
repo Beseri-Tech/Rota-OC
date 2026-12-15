@@ -66,7 +66,9 @@ function Periods() {
         </Button>
       </Group>
       <Text size="sm" c="dimmed" mb="sm">
-        People can enter leave while a period is <b>Open</b> (until its deadline). Lock it to freeze leave, then generate the rota.
+        {duty === 'Specialist'
+          ? <>Specialists don't enter leave: a new period starts as a blank rota. Assign them under <b>Rota</b>, then publish.</>
+          : <>People can enter leave while a period is <b>Open</b> (until its deadline). Lock it to freeze leave, then generate the rota.</>}
       </Text>
       <Table.ScrollContainer minWidth={560}>
       <Table highlightOnHover style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -103,7 +105,7 @@ function Periods() {
                         Lock leave
                       </Menu.Item>
                     )}
-                    {p.status === 'Locked' && (
+                    {p.status === 'Locked' && p.duty !== 'Specialist' && (
                       <Menu.Item leftSection={<IconLockOpen size={16} />} onClick={() => action.mutate({ kind: 'unlock', id: p.id })}>
                         Reopen for leave
                       </Menu.Item>
@@ -297,6 +299,7 @@ function PeriodModal({ editing, onClose, onSaved }: {
             valueFormat="D MMM YYYY"
             numberOfColumns={2}
           />
+          {(v.duty ?? 'Primary') !== 'Specialist' && <>
           <DatePickerInput
             label="Leave deadline"
             description="Last day people can edit their leave. Leave empty to keep it open until you lock it."
@@ -348,6 +351,7 @@ function PeriodModal({ editing, onClose, onSaved }: {
               {people.data && onCall.length === 0 && <Text size="sm" c="dimmed">No officers are on call.</Text>}
             </Stack>
           </Stack>
+          </>}
           {save.error && <Text c="red" size="sm">{save.error.message}</Text>}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>Cancel</Button>

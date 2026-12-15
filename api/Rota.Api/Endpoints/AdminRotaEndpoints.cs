@@ -503,7 +503,7 @@ public static class AdminRotaEndpoints
     }
 
     /// <summary>A specialist rota to fill in by hand: an OMFS and a PAEDS slot every day, nobody assigned yet.</summary>
-    private static async Task<RunDetailDto> BlankSpecialistRunAsync(RotaDbContext db, RotaPeriod period, HttpContext http, CancellationToken ct)
+    internal static async Task<RunDetailDto> BlankSpecialistRunAsync(RotaDbContext db, RotaPeriod period, HttpContext http, CancellationToken ct)
     {
         var holidays = (await Mapping.HolidaysAsync(db, period.Id, ct)).Keys.ToHashSet();
         int weekend = await db.WeekendDaysAsync(period.FacilityId, ct);
@@ -511,7 +511,7 @@ public static class AdminRotaEndpoints
         var run = new RotaRun
         {
             PeriodId = period.Id,
-            Warnings = ["Specialists are entered by hand: click a day to pick the specialist, and give a last day to fill a block."],
+            Warnings = ["Specialists are assigned by hand: click a day to pick the specialist, and give a last day to fill a block."],
             Assignments = [.. days.SelectMany(d => new[] { ShiftSlot.SpecialistOmfs, ShiftSlot.SpecialistPaeds }.Select(s => new Data.ShiftAssignment
             {
                 Slot = s, Date = d, IsWeekendHoliday = holidays.Contains(d) || Rota.Core.Weekends.Is(d, weekend),
