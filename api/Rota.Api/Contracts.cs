@@ -183,7 +183,7 @@ public sealed record ImportPeopleRequest(string Csv, bool Commit);
 /// <param name="Line">Line number in the file (the header is line 1).</param>
 public sealed record ImportRowDto(
     int Line, string Name, string? Code, string? Email, AccountRole? Role, string? Phone, string? State, string? District,
-    string? Clinic, IReadOnlyList<ImportErrorDto> Errors);
+    string? Clinic, IReadOnlyList<ImportErrorDto> Errors, Duty Duty = Duty.Primary, Department? Department = null);
 
 /// <summary>One problem in one cell of the file.</summary>
 /// <param name="Column">The column's header as written in the file, e.g. "State" or "Negeri".</param>

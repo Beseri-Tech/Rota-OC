@@ -244,6 +244,7 @@ export interface UpsertClinic { name: string; districtId: string }
 export interface ImportRow {
   line: number; name: string; code: string | null; email: string | null; role: AccountRole | null; phone: string | null
   state: string | null; district: string | null; clinic: string | null; errors: ImportError[]
+  duty: Duty; department: Department | null
 }
 /** One problem in one cell: column is the header as written in the file, letter the spreadsheet column (A, B, ...). */
 export interface ImportError { column: string; letter: string; message: string }
