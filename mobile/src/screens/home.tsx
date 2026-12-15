@@ -9,7 +9,7 @@ import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period, ShiftSlot } from '@/api/types'
 import { ActionCard, Avatar, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
-import { OtherRotas, useRotaTone } from '@/screens/home-oncall'
+import { CARD_SHADOW, OtherRotas, useRotaTone } from '@/screens/home-oncall'
 import { SwapCard, useWaitingSwaps } from '@/screens/swaps/home-card'
 import { SmallButton } from '@/screens/swaps/confirm-sheet'
 import { radius, space, type Theme, useTheme } from '@/theme'
@@ -170,7 +170,7 @@ export function Home() {
           {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
           <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
             {/* Tinted in the user's own rota's colour, like the other rotas' cards under it. */}
-            <View style={[styles.coverCard, { backgroundColor: tone.bg, borderColor: tone.bg }]}>
+            <View style={[styles.coverCard, { backgroundColor: tone.bg, borderColor: tone.line, boxShadow: CARD_SHADOW }]}>
               <Text style={[styles.coverTitle, { color: tone.fg }]} accessibilityRole="header">{tone.title}</Text>
               {/* Zone 1: the officer on call. The name gets the full width (two lines); status and Call sit below it. */}
               <Pressable
@@ -494,7 +494,7 @@ const styles = StyleSheet.create({
   record: { minHeight: 48, borderRadius: radius.pill, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
-  coverTitle: { fontSize: 13, fontWeight: '700', paddingHorizontal: 16, paddingTop: 14, marginBottom: -6 },
+  coverTitle: { fontSize: 15, fontWeight: '800', letterSpacing: 0.1, paddingHorizontal: 16, paddingTop: 14, marginBottom: -6 },
   coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
   coverStatus: { marginTop: 6 },
   metaText: { fontSize: 12.5, fontWeight: '500' },

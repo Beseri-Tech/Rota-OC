@@ -81,7 +81,7 @@ function RotaTile({ tile, cell, myId }: { tile: Tile; cell: TimetableCell; myId:
     <Pressable
       onPress={() => router.push({ pathname: '/day/[date]', params: { date: tile.date, duty: tile.duty, slot: tile.slot } })}
       accessibilityRole="button" accessibilityLabel={`${tile.title}: ${mine ? 'You' : name}`} accessibilityHint="Shows the officer, with call and WhatsApp"
-      style={({ pressed }) => [styles.tile, { backgroundColor: tone.bg }, pressed && { opacity: 0.85 }]}>
+      style={({ pressed }) => [styles.tile, { backgroundColor: tone.bg, borderColor: tone.line }, pressed && { opacity: 0.85 }]}>
       <View style={[styles.tileTop, { backgroundColor: tone.fg }]} />
       <Text style={[styles.tileTitle, { color: tone.fg }]} numberOfLines={1}>{tile.title}</Text>
       <Avatar name={name} mine={mine} size={30} tone={tone.avatar} />
@@ -98,11 +98,14 @@ export function useTimetableCell(date: IsoDate, duty: Duty | undefined, slot: Sh
   return { day, cell: day?.cells.find(c => c.duty === duty && c.slot === slot), isLoading: timetable.isLoading }
 }
 
+/** The tinted cards' lift: a soft shadow under the rota-coloured hairline border. */
+export const CARD_SHADOW = '0 3px 10px -2px rgba(15, 23, 42, 0.12)'
+
 const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { flexGrow: 1, flexBasis: '45%', minHeight: 124, borderRadius: 16, padding: 12, gap: 8 },
+  tile: { flexGrow: 1, flexBasis: '45%', minHeight: 124, borderRadius: 16, borderWidth: 1, padding: 12, gap: 8, boxShadow: CARD_SHADOW },
   tileTop: { width: 28, height: 4, borderRadius: 2, opacity: 0.6 },
-  tileTitle: { fontSize: 12, fontWeight: '700' },
+  tileTitle: { fontSize: 14, fontWeight: '800', letterSpacing: 0.1 },
   tileName: { fontSize: 14, fontWeight: '700', lineHeight: 18 },
   tileHours: { fontSize: 11.5, fontWeight: '500', marginTop: -4 },
 })
