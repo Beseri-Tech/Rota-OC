@@ -255,7 +255,9 @@ function Person({ cell, me, label, small }: { cell: TimetableCell; me: Me; label
       <Avatar size={small ? 32 : 40} radius="xl" color={you ? 'cyan' : 'gray'} variant={you ? 'filled' : 'light'}>{cell.name ? initials(cell.name) : '?'}</Avatar>
       <div style={{ flex: 1, minWidth: 0 }}>
         {label && <Text size="xs" c="var(--text-3)" fw={600} lh={1.2}>{label}</Text>}
-        <Text size={small ? 'sm' : 'md'} fw={600} c={you ? 'var(--shift-text)' : 'var(--ink)'} truncate lh={1.3}>{you ? 'You' : name}</Text>
+        {/* Long names wrap to two lines, then cut off; the full name shows on hover. */}
+        <Text size={small ? 'sm' : 'md'} fw={600} c={you ? 'var(--shift-text)' : 'var(--ink)'} lineClamp={2} lh={1.3} title={you ? undefined : name}
+          style={{ overflowWrap: 'anywhere' }}>{you ? 'You' : name}</Text>
       </div>
       {cell.phone && !you && (
         <ActionIcon component="a" href={`tel:${cell.phone.replace(/\s+/g, '')}`} variant="light" radius="xl" size="lg"
