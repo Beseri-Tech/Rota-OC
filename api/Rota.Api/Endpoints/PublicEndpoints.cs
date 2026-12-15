@@ -35,6 +35,15 @@ public static class PublicEndpoints
                 .Select(p => new PersonSummaryDto(p.Id, p.Code, p.Name, p.Duty))
                 .ToListAsync(ct));
 
+        // Where someone works, for the name popup: anyone signed in at the hospital, as names and phones on the timetable.
+        api.MapGet("/people/{id:guid}/place", async (Guid id, RotaDbContext db, CancellationToken ct) =>
+        {
+            var facility = db.FacilityId;
+            var place = await db.People.IgnoreQueryFilters().Where(p => p.Id == id && (facility == null || p.FacilityId == facility))
+                .Select(p => new PersonPlaceDto(p.Clinic != null ? p.Clinic.Name : null, p.Department)).FirstOrDefaultAsync(ct);
+            return place is null ? Results.NotFound() : Results.Ok(place);
+        });
+
         api.MapGet("/people/{id:guid}", async (Guid id, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
             if (!CanAccess(http, id)) return Results.Forbid();

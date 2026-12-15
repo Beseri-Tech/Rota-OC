@@ -89,6 +89,11 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var seniors = await Read<List<PersonSummaryDto>>(await dsaClient.GetAsync("/api/people/seniors"));
         Assert.Contains(seniors, p => p.Name == "Dr Hafiz" && p.Duty == Duty.Second);
         Assert.DoesNotContain(seniors, p => p.Name == "Rosnah");
+        // The name popup's place line: a second caller's department, readable by anyone at the hospital.
+        var hafiz = seniors.Single(p => p.Name == "Dr Hafiz");
+        var place = await Read<PersonPlaceDto>(await dsaClient.GetAsync($"/api/people/{hafiz.Id}/place"));
+        Assert.NotNull(place.Department);
+        Assert.Equal(HttpStatusCode.NotFound, (await dsaClient.GetAsync($"/api/people/{Guid.NewGuid()}/place")).StatusCode);
 
         var secondClient = await ApiFixture.OfficerClientAsync(app, admin, second.Id);
         Assert.Equal(Department.Paeds, (await Read<MeDto>(await secondClient.GetAsync("/api/auth/me"))).Card!.Department);

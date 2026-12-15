@@ -423,4 +423,6 @@ public sealed record TimetableDutyDto(Duty Duty, IReadOnlyList<string> Periods);
 
 public sealed record TimetableDayDto(DateOnly Date, bool IsWeekendHoliday, string? HolidayName, IReadOnlyList<TimetableCellDto> Cells);
 
+public sealed record PersonPlaceDto(string? ClinicName, Department? Department);
+
 public sealed record TimetableCellDto(Duty Duty, ShiftSlot Slot, Guid? PersonId, string? Name, string? Phone);

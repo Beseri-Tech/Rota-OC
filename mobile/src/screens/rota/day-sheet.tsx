@@ -3,7 +3,7 @@ import { useRouter } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { useMe, useRota } from '@/api/queries'
+import { useMe, usePersonPlace, useRota } from '@/api/queries'
 import type { Duty, ShiftSlot } from '@/api/types'
 import { ContactButtons } from '@/components/contact'
 import { Avatar, Button, Icon, styles as ui } from '@/components/ui'
@@ -26,6 +26,9 @@ export function DaySheet({ date, periodId, duty, slot }: { date: string; periodI
   const day = duty
     ? other.day && { ...other.day, personId: other.cell?.personId ?? null, personName: other.cell?.name ?? null, personPhone: other.cell?.phone }
     : rota.data?.days.find(d => d.date === date)
+  // Their clinic, else their department (second callers and specialists).
+  const place = usePersonPlace(day?.personId).data
+  const placeText = place?.clinicName ?? (place?.department ? `${place.department === 'Paeds' ? 'PAEDS' : 'OMFS'} department` : null)
   const role = duty && slot ? SLOT_ROLE[duty][slot] ?? 'On call' : 'On-call officer'
   const mine = !!day?.personId && day.personId === me.data?.personId
   const chip = day?.holidayName ?? (day?.isWeekendHoliday ? 'Weekend' : 'Weekday')
@@ -51,6 +54,7 @@ export function DaySheet({ date, periodId, duty, slot }: { date: string; periodI
           <View style={{ flex: 1, gap: 2 }}>
             <Text style={[ui.meta, { color: t.text2 }]}>{mine ? `${role} · You` : role}</Text>
             <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>{day.personName}</Text>
+            {placeText ? <Text style={[ui.meta, { color: t.text2 }]}>{placeText}</Text> : null}
           </View>
         </View>
       ) : (

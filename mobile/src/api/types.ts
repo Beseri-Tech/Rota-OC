@@ -40,6 +40,8 @@ export interface Me {
 }
 
 /** Every rota's published shifts for a month (GET /api/timetable?month=YYYY-MM). */
+/** Where someone works, for the name popup. */
+export interface PersonPlace { clinicName: string | null; department: Department | null }
 export interface TimetableCell { duty: Duty; slot: ShiftSlot; personId: string | null; name: string | null; phone: string | null }
 export interface TimetableDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; cells: TimetableCell[] }
 export interface TimetableMonth { year: number; month: number; duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
