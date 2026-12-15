@@ -85,7 +85,7 @@ function Periods() {
               </Table.Td>
               <Table.Td>
                 <Group gap={6}>
-                  <StatusBadge status={p.status} />
+                  <StatusBadge status={p.status} opensAt={p.opensAt} />
                   {isFuture(p.opensAt) && <Badge color="gray" variant="light">Opens {formatMoment(p.opensAt!)}</Badge>}
                 </Group>
               </Table.Td>

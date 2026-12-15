@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Authentication.BearerToken;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
@@ -32,6 +33,13 @@ if (args.Length > 0 && args[0] == "hash-password")
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Role picks what this process does: "all" (default: endpoints and background jobs), "api" (endpoints only) or
+// "worker" (background jobs only, /api/health is its only endpoint). Run exactly one worker; see the README.
+string role = (builder.Configuration["Role"] ?? "all").Trim().ToLowerInvariant();
+if (role is not ("all" or "api" or "worker"))
+    throw new InvalidOperationException($"Role must be 'all', 'api' or 'worker', not '{builder.Configuration["Role"]}'.");
+bool runJobs = role != "api", serveApi = role != "worker";
+
 builder.Services.AddDbContext<RotaDbContext>(o =>
     o.UseNpgsql(builder.Configuration.GetConnectionString("Rota")
                 ?? throw new InvalidOperationException("ConnectionStrings:Rota is not configured.")));
@@ -43,7 +51,7 @@ builder.Services.AddDataProtection()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddSingleton<LocalClock>();
 builder.Services.AddSingleton<Mailer>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<Mailer>());   // sends queued email in the background
+if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<Mailer>());   // sends queued email in the background
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<Notifier>();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Leave").Get<LeaveLimits>() ?? new LeaveLimits());
@@ -52,23 +60,39 @@ builder.Services.AddSingleton<Rota.Api.Storage.IDocumentStorage, Rota.Api.Storag
 builder.Services.AddScoped<Rota.Api.Storage.DocumentService>();
 builder.Services.AddScoped<Rota.Api.Reports.ReportArchive>();
 builder.Services.AddSingleton<PeriodOpener>();
-builder.Services.AddHostedService(sp => sp.GetRequiredService<PeriodOpener>());   // opens scheduled periods and sends reminders
-builder.Services.AddHostedService<DocumentCleanup>();
-builder.Services.AddHostedService<DatabaseBackup>();
+if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<PeriodOpener>());   // opens scheduled periods and sends reminders
+if (runJobs)
+{
+    builder.Services.AddHostedService<DocumentCleanup>();
+    builder.Services.AddHostedService<DatabaseBackup>();
+}
+foreach (var name in new[] { PushSender.FcmClientName, PushSender.OAuthClientName, PushSender.ApnsClientName })
+    builder.Services.AddHttpClient(name, c => c.Timeout = TimeSpan.FromSeconds(20))
+        .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { EnableMultipleHttp2Connections = true });   // many pushes in parallel over HTTP/2
+builder.Services.AddSingleton<PushSender>();
+if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<PushSender>());
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
 
-builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+builder.Services.AddMemoryCache();
+// The web uses the cookie; the phone app sends "Authorization: Bearer" (a 15-minute token, see /api/auth/token).
+const string SmartScheme = "CookieOrBearer";
+builder.Services.AddAuthentication(SmartScheme)
+    .AddPolicyScheme(SmartScheme, null, o => o.ForwardDefaultSelector = ctx =>
+        ctx.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
+            ? BearerTokenDefaults.AuthenticationScheme : CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddBearerToken(BearerTokenDefaults.AuthenticationScheme, o => o.BearerTokenExpiration = AuthEndpoints.AccessLifetime)
     .AddCookie(o =>
     {
         o.Cookie.Name = "rota_session";
         o.Cookie.HttpOnly = true;
         o.Cookie.SameSite = SameSiteMode.Strict;
         o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
-        o.ExpireTimeSpan = TimeSpan.FromHours(12);
-        o.SlidingExpiration = true;
+        // Lifetimes are set per session in Session.SignInAsync and slid in Session.ValidateAsync (12h, or 30/7 days when remembered).
+        o.ExpireTimeSpan = Session.ShortLifetime;
+        o.SlidingExpiration = false;
         // API: answer 401/403 instead of redirecting to a login page.
         o.Events.OnRedirectToLogin = ctx => { ctx.Response.StatusCode = StatusCodes.Status401Unauthorized; return Task.CompletedTask; };
         o.Events.OnRedirectToAccessDenied = ctx => { ctx.Response.StatusCode = StatusCodes.Status403Forbidden; return Task.CompletedTask; };
@@ -108,12 +132,20 @@ builder.Services.AddRateLimiter(o =>
         }));
 });
 
-// Behind a reverse proxy (Caddy/nginx) so client IPs in the change log are real.
+// Behind Cloudflare: the real client IP comes from CF-Connecting-IP, trusted only from App:TrustedProxies
+// (comma-separated IPs/CIDRs). Empty = trust no forwarded headers, so a spoofed header can't dodge the rate limit.
 builder.Services.Configure<ForwardedHeadersOptions>(o =>
 {
-    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
     o.KnownIPNetworks.Clear();
     o.KnownProxies.Clear();
+    var trusted = (builder.Configuration["App:TrustedProxies"] ?? "")
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+    if (trusted.Length == 0) { o.ForwardedHeaders = ForwardedHeaders.None; return; }
+    o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    o.ForwardedForHeaderName = "CF-Connecting-IP";
+    foreach (var entry in trusted)
+        if (entry.Contains('/')) o.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(entry));
+        else o.KnownProxies.Add(System.Net.IPAddress.Parse(entry));
 });
 
 var app = builder.Build();
@@ -126,9 +158,42 @@ if (app.Configuration.GetValue<bool>("Database:MigrateOnStartup"))
 
 await BootstrapAdminAsync(app);
 
+if (!serveApi)
+{
+    // The worker answers only the health check (for compose and monitoring).
+    app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+    app.MapFallback(() => Results.NotFound()).AllowAnonymous();   // else the sign-in rule answers 401 for every other path
+    app.Run();
+    return;
+}
+
 app.UseForwardedHeaders();
+// Lets a client correct its clock and judge cache age.
+app.Use((http, next) =>
+{
+    http.Response.OnStarting(() =>
+    {
+        http.Response.Headers["X-Server-Time"] = DateTime.UtcNow.ToString("O");
+        return Task.CompletedTask;
+    });
+    return next();
+});
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+
+// Phone apps older than App:MinMobileVersion must update (unset = no minimum). The web sends no X-App-Version, so it is never blocked.
+app.Use(async (http, next) =>
+{
+    if (Version.TryParse(app.Configuration["App:MinMobileVersion"], out var min) &&
+        Version.TryParse(http.Request.Headers["X-App-Version"].ToString(), out var have) && have < min &&
+        !http.Request.Path.StartsWithSegments("/api/health"))
+    {
+        await Results.Problem("Please update the Rota-OC app to keep using it.", statusCode: StatusCodes.Status426UpgradeRequired,
+            extensions: new Dictionary<string, object?> { ["code"] = "update-required" }).ExecuteAsync(http);
+        return;
+    }
+    await next();
+});
 
 if (app.Environment.IsDevelopment())
     app.MapOpenApi();
@@ -151,9 +216,20 @@ app.UseStaticFiles(staticFiles);
 string[] webOrigins = (app.Configuration["App:WebOrigin"] ?? "")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
     .Select(o => o.TrimEnd('/')).ToArray();
-app.UseCors(p => p.WithOrigins(webOrigins).AllowAnyHeader().AllowAnyMethod().AllowCredentials());
+app.UseCors(p => p.WithOrigins(webOrigins).WithExposedHeaders("ETag", "X-Server-Time").AllowAnyHeader().AllowAnyMethod().AllowCredentials());
 app.UseRateLimiter();
 app.UseAuthentication();
+// A bearer token carries the account's stamp: check it like the cookie does (disabled, password/role changed, Left).
+app.Use(async (http, next) =>
+{
+    if (http.User.DeviceId() is not null && http.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() is null &&
+        !await Session.AccountIsCurrentAsync(http.RequestServices, http.User.AccountId(), http.User.Stamp()))
+    {
+        http.Response.StatusCode = StatusCodes.Status401Unauthorized;
+        return;
+    }
+    await next();
+});
 app.UseAuthorization();
 
 // A master works in one hospital at a time: until they pick one, only the pages that aren't about a hospital answer.
@@ -174,7 +250,15 @@ app.Use(async (http, next) =>
     await next();
 });
 
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+// An api container leaves migrations to the worker, so it reports unhealthy until the database has caught up
+// (checked until it first is, then remembered: a running API only ever sees its own image's migrations).
+bool migrated = role != "api";
+app.MapGet("/api/health", async (RotaDbContext db) =>
+{
+    if (!migrated && !(await db.Database.GetPendingMigrationsAsync()).Any()) migrated = true;
+    return migrated ? Results.Ok(new { status = "ok" })
+        : Results.Json(new { status = "waiting for database migrations" }, statusCode: StatusCodes.Status503ServiceUnavailable);
+}).AllowAnonymous();
 // The welcome-page videos are kept in the private R2 bucket under media/ (uploaded by CI, shared by staging and
 // production); the browser is sent to a signed link that lasts long enough to watch and seek. Only these names are served; announcements go in media/announcements/.
 var mediaVideos = new Dictionary<string, string> { ["tour.mp4"] = "media/rota-oc-tour.mp4", ["launch-2027.mp4"] = "media/announcements/rota-oc-launch-2027.mp4" };
@@ -186,6 +270,7 @@ app.MapAuthEndpoints();
 app.MapPublicEndpoints();
 app.MapSwapEndpoints();
 app.MapNotificationEndpoints();
+app.MapDeviceEndpoints();
 app.MapFeedbackEndpoints();
 app.MapLeaveRequestEndpoints();
 app.MapDocumentEndpoints();

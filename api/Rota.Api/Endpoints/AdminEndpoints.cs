@@ -106,6 +106,72 @@ public static class AdminEndpoints
         g.MapPost("/{id:guid}/resend", (Guid id, RotaDbContext db, Mailer mailer, HttpContext http, CancellationToken ct) =>
             AdminAccountEndpoints.ResendAsync(id, db, mailer, http, ct));
 
+        // Hospitals other than this one, for "Transfer to another hospital".
+        g.MapGet("/transfer-targets", async (RotaDbContext db, HttpContext http, CancellationToken ct) =>
+        {
+            var mine = http.User.FacilityId();
+            return await db.Facilities.Where(f => f.Id != mine)
+                .OrderBy(f => f.District!.State!.Name).ThenBy(f => f.Name)
+                .Select(f => new TransferTargetDto(f.Id, f.Name, f.Code, f.District!.Name, f.District.State!.Name))
+                .ToListAsync(ct);
+        });
+
+        // Moves an officer (also one already marked as left) to another hospital, done by their current hospital's admin or supervisor. The old record stays
+        // here as Left (PINDAH) so this hospital's rotas, tally and history keep their name; a new record at the new hospital
+        // takes the sign-in (email, password), phone and ETAP profile, and starts that hospital's tally at zero.
+        g.MapPost("/{id:guid}/transfer", async (Guid id, TransferPersonRequest req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
+        {
+            var old = await db.People.FindAsync([id], ct);
+            if (old is null) return Results.NotFound();
+            if (id == http.User.AccountId())
+                return Results.Problem("You can't transfer yourself. Ask another admin.", statusCode: StatusCodes.Status409Conflict);
+            if (!old.OnRota)
+                return Results.Problem("Only officers and admins on the rota can be transferred. Ask a master to move a supervisor.",
+                    statusCode: StatusCodes.Status409Conflict);
+            // Someone already marked as left (e.g. PINDAH before transfers existed) can still take their sign-in along.
+            if (old.Status == OfficerStatus.Left && old.Email is null)
+                return Results.Problem($"{old.Name} has left and has no sign-in to move. Add them as a new person at the new hospital.",
+                    statusCode: StatusCodes.Status409Conflict);
+            var target = await db.Facilities.FindAsync([req.FacilityId], ct);
+            if (target is null || target.Id == old.FacilityId)
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["facilityId"] = ["Choose another hospital."] });
+            var there = db.People.IgnoreQueryFilters().Where(p => p.FacilityId == target.Id);
+            if (await there.AnyAsync(p => p.Name.ToLower() == old.Name.ToLower(), ct))
+                return Results.Problem($"{target.Name} already has someone named {old.Name}. Ask its admin to remove or rename that record first.",
+                    statusCode: StatusCodes.Status409Conflict);
+
+            var moved = new Person
+            {
+                Name = old.Name, FacilityId = target.Id, Role = AccountRole.Officer,   // admin rights don't travel: the new hospital grants them
+                Email = old.Email, PasswordHash = old.PasswordHash, Enabled = old.Enabled,
+                MustChangePassword = old.MustChangePassword, TempPasswordExpiresAt = old.TempPasswordExpiresAt,
+                LastLoginAt = old.LastLoginAt, Phone = old.Phone,
+                Code = (await NextCodeAsync(db, 1, ct, facilityId: target.Id))[0],
+                SortOrder = (await there.MaxAsync(p => (int?)p.SortOrder, ct) ?? -1) + 1,
+            };
+            var before = await Audit.PersonAsync(db, old, ct);
+            await using var tx = await db.Database.BeginTransactionAsync(ct);
+
+            // The old record keeps its name for history but loses the sign-in; signed-in sessions and app devices end.
+            old.Status = OfficerStatus.Left;
+            old.StatusReason = Clean($"PINDAH: {target.Name}");
+            old.ExcludedUntil = null;
+            old.Email = null; old.PasswordHash = null; old.Enabled = false;
+            old.MustChangePassword = false; old.TempPasswordExpiresAt = null; old.ResetTokenHash = null; old.ResetTokenExpiresAt = null;
+            old.SecurityStamp = Guid.NewGuid().ToString("N");
+            old.UpdatedAt = DateTimeOffset.UtcNow;
+            await db.SaveChangesAsync(ct);   // frees the email before the new record takes it
+
+            db.People.Add(moved);
+            Mapping.Log(db, http, "person.transfer", id, new { to = target.Name }, id, before, await Audit.PersonAsync(db, old, ct));
+            await db.SaveChangesAsync(ct);
+            await db.Profiles.IgnoreQueryFilters().Where(x => x.PersonId == id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.PersonId, moved.Id), ct);
+            await db.Devices.Where(d => d.AccountId == id).ExecuteDeleteAsync(ct);
+            await tx.CommitAsync(ct);
+            return Results.Ok(new TransferPersonResult(moved.Id, target.Name));
+        });
+
         g.MapDelete("/{id:guid}", async (Guid id, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
             var person = await db.People.FindAsync([id], ct);
@@ -195,9 +261,10 @@ public static class AdminEndpoints
 
     /// <summary>Next free codes D001, D002, ... after the highest existing D-number (and any in <paramref name="alsoTaken"/>).</summary>
     internal static async Task<List<string>> NextCodeAsync(RotaDbContext db, int count, CancellationToken ct,
-        IEnumerable<string>? alsoTaken = null)
+        IEnumerable<string>? alsoTaken = null, Guid? facilityId = null)
     {
-        var codes = (await db.People.Select(p => p.Code).ToListAsync(ct)).Concat(alsoTaken ?? []);
+        var people = facilityId is { } f ? db.People.IgnoreQueryFilters().Where(p => p.FacilityId == f) : db.People;
+        var codes = (await people.Select(p => p.Code).ToListAsync(ct)).Concat(alsoTaken ?? []);
         int max = codes.Select(c => Regex.Match(c, @"^D(\d+)$")).Where(m => m.Success)
             .Select(m => int.Parse(m.Groups[1].Value)).DefaultIfEmpty(0).Max();
         return Enumerable.Range(max + 1, count).Select(n => $"D{n:000}").ToList();
@@ -229,19 +296,20 @@ public static class AdminEndpoints
             db.Periods.Add(period);
             var excluded = await SetExclusionsAsync(db, period.Id, req.ExcludedPersonIds, ct);
             await PeriodDays.CopyFromMasterAsync(db, period, period.StartDate, period.EndDate, ct);
-            string deadline = req.LeaveDeadline is { } d ? $" until {SwapEndpoints.Day(d)}" : "";
+            string deadline = req.LeaveDeadline is { } d ? $" Enter dates by {SwapEndpoints.Day(d)}." : "";
+            string range = $"{SwapEndpoints.Day(req.StartDate)} – {SwapEndpoints.Day(req.EndDate)}";
             if (period.OpensAt is { } opensAt)
             {
                 // Scheduled: officers are told when it opens (in-app and email); PeriodOpener sends the reminders and the opening notice.
                 MarkRemindersSent(period, now);
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} opens on {clock.Format(opensAt)}",
-                    $"Leave for {SwapEndpoints.Day(req.StartDate)} - {SwapEndpoints.Day(req.EndDate)} opens on {clock.Format(opensAt)}. " +
-                    $"You can't enter leave until then; you'll be notified when it opens{deadline}.", "/my-leave", email: true, ct, except: excluded);
+                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} leave scheduled",
+                    $"Opens {clock.Format(opensAt)} for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded,
+                    emailBody: $"Leave entry for the {period.Name} rota ({range}) opens on {clock.Format(opensAt)}. You'll be told when it opens.{deadline}");
             }
             else
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Enter your leave for {period.Name}",
-                    $"Leave for {SwapEndpoints.Day(req.StartDate)} - {SwapEndpoints.Day(req.EndDate)} is open{deadline}.", "/my-leave", email: false, ct,
-                    except: excluded);
+                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Apply leave: {period.Name}",
+                    $"Open now for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded,
+                    emailBody: $"Leave entry for the {period.Name} rota ({range}) is now open.{deadline}");
             Mapping.Log(db, http, "period.create", null, null, period.Id, after: Audit.Period(period));
             await db.SaveChangesAsync(ct);
             return Results.Ok(period.ToDto(clock.Today) with { ExcludedPersonIds = excluded });
@@ -339,8 +407,8 @@ public static class AdminEndpoints
             else { grant.Points = req.Points; grant.Reason = reason; }
 
             if (req.Points > (grant?.Points ?? 0))
-                await notify.ToPeopleAsync([personId], Notifier.Points, $"You have {req.Points} extra leave point(s)",
-                    reason is null ? "Added by the admin for this period." : $"Reason: {reason}", "/my-leave", email: false, ct);
+                await notify.ToPeopleAsync([personId], Notifier.Points, $"+{req.Points} leave point(s) credited",
+                    reason ?? "Credited by the admin for this period.", "/my-leave", email: false, ct);
             Mapping.Log(db, http, "points.grant", personId, new { period = period.Name }, id, before,
                 req.Points == 0 ? null : new { req.Points, Reason = reason });
             await db.SaveChangesAsync(ct);
@@ -370,6 +438,7 @@ public static class AdminEndpoints
             else day.Name = name;
             Mapping.Log(db, http, "period-day.upsert", null, new { period = period.Name }, id, before, new { req.Kind, req.Date, Name = name });
             await db.SaveChangesAsync(ct);
+            if (req.Kind == PeriodDayKind.Holiday) await PeriodDays.SyncShiftFlagsAsync(db, period, ct);
             return Results.NoContent();
         });
 
@@ -382,6 +451,7 @@ public static class AdminEndpoints
             string? period = await db.Periods.Where(p => p.Id == id).Select(p => p.Name).FirstOrDefaultAsync(ct);
             Mapping.Log(db, http, "period-day.delete", null, new { period }, id, before: new { day.Kind, day.Date, day.Name });
             await db.SaveChangesAsync(ct);
+            if (kind == PeriodDayKind.Holiday && await db.Periods.FindAsync([id], ct) is { } p) await PeriodDays.SyncShiftFlagsAsync(db, p, ct);
             return Results.NoContent();
         });
 
@@ -393,18 +463,20 @@ public static class AdminEndpoints
             int added = await PeriodDays.CopyFromMasterAsync(db, period, period.StartDate, period.EndDate, ct);
             Mapping.Log(db, http, "period-day.copy-master", null, new { period = period.Name, added }, id);
             await db.SaveChangesAsync(ct);
+            if (added > 0) await PeriodDays.SyncShiftFlagsAsync(db, period, ct);
             return Results.Ok(new { added });
         });
 
-        g.MapPost("/{id:guid}/lock", (Guid id, RotaDbContext db, LocalClock clock, HttpContext http, CancellationToken ct) =>
-            SetStatusAsync(id, PeriodStatus.Open, PeriodStatus.Locked, db, clock, http, ct));
+        g.MapPost("/{id:guid}/lock", (Guid id, RotaDbContext db, Notifier notify, LocalClock clock, HttpContext http, CancellationToken ct) =>
+            SetStatusAsync(id, PeriodStatus.Open, PeriodStatus.Locked, db, clock, http, ct, notify));
 
         g.MapPost("/{id:guid}/unlock", (Guid id, RotaDbContext db, LocalClock clock, HttpContext http, CancellationToken ct) =>
             SetStatusAsync(id, PeriodStatus.Locked, PeriodStatus.Open, db, clock, http, ct));
     }
 
+    /// <param name="notify">Given when locking: officers in the period are told leave entry has closed.</param>
     private static async Task<IResult> SetStatusAsync(Guid id, PeriodStatus from, PeriodStatus to, RotaDbContext db,
-        LocalClock clock, HttpContext http, CancellationToken ct)
+        LocalClock clock, HttpContext http, CancellationToken ct, Notifier? notify = null)
     {
         var period = await db.Periods.FindAsync([id], ct);
         if (period is null) return Results.NotFound();
@@ -418,6 +490,12 @@ public static class AdminEndpoints
 
         var before = Audit.Period(period);
         period.Status = to;
+        if (notify is not null)
+        {
+            var excluded = await db.PeriodExclusions.Where(x => x.PeriodId == id).Select(x => x.PersonId).ToListAsync(ct);
+            await notify.ToOnCallOfficersAsync(Notifier.Locked, $"{period.Name} leave closed",
+                "Entries are locked. The rota is being prepared.", $"/my-leave?period={id}", email: false, ct, except: excluded);
+        }
         Mapping.Log(db, http, $"period.{to.ToString().ToLowerInvariant()}", null, null, id, before, Audit.Period(period));
         await db.SaveChangesAsync(ct);
         await tx.CommitAsync(ct);
@@ -458,20 +536,22 @@ public static class AdminEndpoints
         if (next == current) return;
 
         var excluded = await db.PeriodExclusions.Where(x => x.PeriodId == period.Id).Select(x => x.PersonId).ToListAsync(ct);
-        string range = $"{SwapEndpoints.Day(period.StartDate)} - {SwapEndpoints.Day(period.EndDate)}";
+        string range = $"{SwapEndpoints.Day(period.StartDate)} – {SwapEndpoints.Day(period.EndDate)}";
         if (next is { } at)
         {
             period.OpensAt = at;
             MarkRemindersSent(period, now);
-            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} now opens on {clock.Format(at)}",
-                $"The opening time for leave for {range} changed. It now opens on {clock.Format(at)}.", "/my-leave", email: true, ct,
+            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} leave rescheduled",
+                $"Now opens {clock.Format(at)} ({range}).", $"/my-leave?period={period.Id}", email: true, ct,
                 except: excluded, facilityId: period.FacilityId);
         }
         else
         {
             period.OpensAt = null;
-            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Enter your leave for {period.Name}",
-                $"Leave for {range} is open now.", "/my-leave", email: true, ct, except: excluded, facilityId: period.FacilityId);
+            string deadline = period.LeaveDeadline is { } d ? $" Enter dates by {SwapEndpoints.Day(d)}." : "";
+            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Apply leave: {period.Name}",
+                $"Open now for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded, facilityId: period.FacilityId,
+                emailBody: $"Leave entry for the {period.Name} rota ({range}) is now open.{deadline}");
         }
     }
 

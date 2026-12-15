@@ -64,7 +64,7 @@ public static class AdminLeaveApprovalEndpoints
 
             await notify.ToPeopleAsync([approval.PersonId], Notifier.ConfirmedLeave,
                 $"Confirmed leave removed: {Range(approval.StartDate, approval.EndDate)}",
-                "The admin removed this confirmed leave. You may be put on call on these days.", "/my-leave", email: true, ct);
+                "Removed by the admin. You may be put on call on these days.", "/my-leave", email: true, ct);
             Mapping.Log(db, http, "confirmed-leave.delete", approval.PersonId, null, id, before: AuditOf(approval));
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
@@ -98,13 +98,13 @@ public static class AdminLeaveApprovalEndpoints
         var failure = await ApplyAsync(db, approval, person, req.StartDate, req.EndDate, reason, reference, req.Kind ?? approval.Kind, isNew, warnings, ct);
         if (failure is not null) return failure;
 
-        string title = isNew
-            ? $"Confirmed leave added: {Range(req.StartDate, req.EndDate)}"
-            : $"Confirmed leave changed: {Range(req.StartDate, req.EndDate)}";
+        string newRange = Range(req.StartDate, req.EndDate);
+        string title = isNew ? $"Confirmed leave: {newRange}" : "Confirmed leave updated";
         string body = isNew
-            ? $"Reason: {reason}\nYou won't be put on call on these days. It reduces your leave points and weekday allowance by the share of the rota it covers."
-            : $"It was {oldRange}. Reason: {reason}";
-        await notify.ToPeopleAsync([req.PersonId], Notifier.ConfirmedLeave, title, body, "/my-leave", email: true, ct);
+            ? $"You won't be on call on these days.\nReason: {reason}"
+            : $"Now {newRange} (was {oldRange}).\nReason: {reason}";
+        string? emailBody = isNew ? ConfirmedEmail(newRange, reason, limits) : null;
+        await notify.ToPeopleAsync([req.PersonId], Notifier.ConfirmedLeave, title, body, "/my-leave", email: true, ct, emailBody);
         Mapping.Log(db, http, isNew ? "confirmed-leave.create" : "confirmed-leave.update", req.PersonId,
             new { officer = person.Name }, approval.Id, before, AuditOf(approval));
         await db.SaveChangesAsync(ct);
@@ -200,9 +200,10 @@ public static class AdminLeaveApprovalEndpoints
 
         // One notification and email for the whole set.
         string list = string.Join(", ", created.Select(a => Range(a.StartDate, a.EndDate)));
-        string title = $"Confirmed leave added: {list}";
-        string body = $"Reason: {reason}\nYou won't be put on call on these days. It reduces your leave points and weekday allowance by 33% of what these days would have cost as ordinary leave.";
-        await notify.ToPeopleAsync([req.PersonId], Notifier.ConfirmedLeave, title, body, "/my-leave", email: true, ct);
+        string title = "Confirmed leave added";
+        string body = $"{list}\nReason: {reason}";
+        await notify.ToPeopleAsync([req.PersonId], Notifier.ConfirmedLeave, title, body, "/my-leave", email: true, ct,
+            ConfirmedEmail(list, reason, limits));
         foreach (var a in created)
             Mapping.Log(db, http, "confirmed-leave.create", req.PersonId, new { officer = person.Name }, a.Id, null, AuditOf(a));
         await db.SaveChangesAsync(ct);
@@ -337,6 +338,12 @@ public static class AdminLeaveApprovalEndpoints
     }
 
     internal static object AuditOf(LeaveApproval a) => new { a.StartDate, a.EndDate, a.Reason, a.Reference, a.Kind };
+
+    /// <summary>The email for new confirmed leave: what it means and what it costs (the configured share of ordinary leave).</summary>
+    private static string ConfirmedEmail(string ranges, string? reason, LeaveLimits limits) =>
+        $"Confirmed leave has been recorded for {ranges}. Reason: {reason}\n" +
+        $"You won't be put on call on these days. Your leave points and weekday allowance go down by " +
+        $"{Math.Round(limits.ConfirmedLeavePercent * 100):0}% of what these days would cost as ordinary leave.";
 
     internal static string Range(DateOnly from, DateOnly to) =>
         from == to ? LeaveText.Format(from) : $"{LeaveText.Format(from)} – {LeaveText.Format(to)}";

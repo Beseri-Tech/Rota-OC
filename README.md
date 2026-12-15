@@ -52,10 +52,16 @@ The app is at <http://localhost:8080> and the admin page at `/admin`. Database m
 | `ADMIN_PASSWORD_HASH` | first master's password hash | required |
 | `APP_BASE_URL` | public address, used in email links | the request's address |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | email for invites and password resets; without it invites show the temporary password to the admin | off |
+| `PUSH_ENABLED` | phone push, sent by the worker straight to Google and Apple; a new notice wakes it at once through PostgreSQL NOTIFY (`Push__FallbackSeconds` is the safety timer, `Push__MaxConcurrent` the sends in flight at once, default 100) | on |
+| `FCM_SERVICE_ACCOUNT_JSON` | Android push: the whole Firebase service-account JSON on one line (a secret). Empty = no Android push | none |
+| `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`, `APNS_KEY`, `APNS_SANDBOX` | iPhone push: Apple APNs key id, team id, app bundle id, the `.p8` text (a secret) and `true` for development builds. Empty until there is an Apple account | none |
+
+The worker needs outbound HTTPS to `oauth2.googleapis.com`, `fcm.googleapis.com` and `api.push.apple.com`.
 | `SMTP_ENABLED` | whether email starts switched on; masters can change it in the app (All hospitals → Settings) and that choice is kept | `true` |
 | `APP_PORT` | published port | `8080` |
 | `APP_TAG` | image tag to run | `latest` |
 | `R2_ACCOUNT_ID`, `R2_BUCKET_NAME`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | Cloudflare R2 bucket for the manual and uploaded documents (see below) | off |
+| `R2_SERVICE_URL`, `R2_REGION` (and `BACKUP_R2_SERVICE_URL`, `BACKUP_R2_REGION`) | Another S3-compatible store instead of R2, such as MinIO: its public HTTPS address (then `R2_ACCOUNT_ID` isn't needed) and signing region (`us-east-1` for MinIO) | R2, `auto` |
 | `TIME_ZONE` | used for "today" and deadlines | `Asia/Kuala_Lumpur` |
 | `WEB_ORIGIN` | address of a separately hosted web app allowed to call the API (see below) | off |
 
@@ -75,7 +81,7 @@ Every push to `master` then deploys the web app to Pages after the tests pass.
 
 `staging` is a permanent branch. Changes go in by pull request into `staging`; once staging has been checked, `staging` is merged into `master` by pull request. Every push to `staging`, after the tests pass:
 
-- deploys the web app to the Pages project `rota-staging` (`rota-staging.zogami.uk`; its production branch must be `staging`), built against `https://rota-staging-api.zogami.uk` and showing an amber **STAGING** ribbon and a `[STAGING]` tab title;
+- deploys the web app to the Pages project `rota-staging` (`rota-staging.zogami.uk`; its production branch must be `staging`), built against `https://rota-api-staging.zogami.uk` and showing an amber **STAGING** ribbon and a `[STAGING]` tab title;
 - publishes the image as `ghcr.io/beseri-tech/rota-oc:staging`.
 
 In Portainer, the staging stack runs `ghcr.io/beseri-tech/rota-oc:staging` and the production stack `:latest` (or a release such as `:3.0.0`). The staging API runs from its own `.env` on its own database: `APP_TAG=staging`, `APP_BASE_URL=https://rota-staging.zogami.uk`, `WEB_ORIGIN=https://rota-staging.zogami.uk`, `R2_BUCKET_NAME=rota-staging`, `SMTP_ENABLED=false` (no email while testing; a master can switch it on under All hospitals → Settings), and its own admin and database password. Pulling and restarting the staging container (`docker compose pull && docker compose up -d`) happens on the server, not in CI. The variables `STAGING_VITE_API_URL` and `STAGING_PAGES_PROJECT` override the defaults.
@@ -100,6 +106,24 @@ dotnet test api/Rota.sln         # tests
 ```
 
 Layout: `api/Rota.Core` (rota algorithm, Excel, leave parsing), `api/Rota.Api` (endpoints, EF/Postgres), `web/` (React + Mantine). CI runs tests, lint, build and the Docker image build.
+
+### Running API and worker separately (optional)
+
+By default one container does everything (`Role` unset = `all`: endpoints, background jobs and migrations), which is right for a single server. To run several API containers, split the jobs (email, period opening, push, document cleanup, nightly backup) into one worker:
+
+- `Role=api`: endpoints only, no background jobs. Add or remove as many as you like.
+- `Role=worker`: background jobs only; answers just `/api/health`. **Run exactly one.** Two workers would send every email and push twice and take two backups.
+- Any other `Role` stops the app at startup.
+
+Switching over (the commented example is at the end of `docker-compose.yml`; in Portainer, edit the stack):
+
+1. Add a `worker` service from the same image with `Role: worker`, `Database__MigrateOnStartup: "true"`, the same database, SMTP, push, R2 and backup settings as `app`, no ports, and a healthcheck on `http://localhost:8080/api/health`.
+2. Set `Role: api` and `Database__MigrateOnStartup: "false"` on `app`, and make it `depends_on` the worker with `condition: service_healthy`.
+3. Redeploy. Check that the worker logs show mail/backup activity and that only one container has `Role: worker`.
+
+Migrations: only the worker migrates. An `api` container's `/api/health` answers 503 ("waiting for database migrations") until the database has no pending migrations, so compose and monitoring see it as unhealthy until the worker has finished; once it is up to date it stays healthy. Because Watchtower or Portainer may restart an API container before the worker has migrated, and old API containers may briefly run against the new schema, keep migrations backward-compatible for one release: add columns and tables, and don't rename or drop in the same release.
+
+Because the worker is another process, switching email on or off under Settings takes effect on the worker's next mail poll, not instantly.
 
 ### Database backups to R2 (optional)
 

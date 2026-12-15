@@ -40,14 +40,17 @@ public sealed class ApiFixture : IAsyncLifetime
         return new WebApplicationFactory<Program>().WithWebHostBuilder(b =>
         {
             b.UseEnvironment("Testing");
+            // Program reads Role while building services, before the test configuration below is applied.
+            if (settings?.GetValueOrDefault("Role") is { } role) b.UseSetting("Role", role);
             b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["ConnectionStrings:Rota"] = builder.ConnectionString,
                 ["Database:MigrateOnStartup"] = "true",
                 ["Admin:Email"] = AdminEmail,
+                ["Push:Enabled"] = "false",   // tests call PushSender.RunOnceAsync themselves
                 ["Auth:AttemptsPerMinute"] = "1000",   // tests log in many officers from one address
                 ["Admin:PasswordHash"] = Passwords.Hash(AdminPasswordText),
-            }.Concat(settings ?? [])));
+            }.Concat(settings ?? []).GroupBy(kv => kv.Key).ToDictionary(g => g.Key, g => g.Last().Value)));
         });
     }
 

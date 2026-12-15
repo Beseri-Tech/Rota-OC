@@ -21,7 +21,8 @@ public sealed record LeaveEntryDto(DateOnly Date, string? Note, bool Confirmed =
 public sealed record ConfirmedLeaveDto(Guid Id, DateOnly StartDate, DateOnly EndDate, string Reason, string? Reference);
 
 public sealed record RotaDayDto(
-    DateOnly Date, bool IsWeekendHoliday, string? HolidayName, Guid? PersonId, string? PersonName, bool IsManual);
+    DateOnly Date, bool IsWeekendHoliday, string? HolidayName, Guid? PersonId, string? PersonName, bool IsManual,
+    string? PersonPhone = null);
 
 // ---------------- public ----------------
 
@@ -43,7 +44,8 @@ public sealed record ShiftDto(DateOnly Date, bool IsWeekendHoliday, string? Holi
 /// <param name="Leave">The officer's own leave (confirmed leave is listed separately and ignored when saving).</param>
 /// <param name="Confirmed">Confirmed leave overlapping the period; read only.</param>
 public sealed record EntriesDto(IReadOnlyList<LeaveEntryDto> Leave, IReadOnlyList<DateOnly> Preferred,
-    IReadOnlyList<ConfirmedLeaveDto>? Confirmed = null, bool Excluded = false);
+    IReadOnlyList<ConfirmedLeaveDto>? Confirmed = null, bool Excluded = false, string? Revision = null,
+    IReadOnlyList<string>? Warnings = null);   // only on a save: the leave limits an admin went past
 
 public sealed record ParseRequest(string Text, DateOnly Reference);
 
@@ -72,7 +74,10 @@ public sealed record NotificationsDto(IReadOnlyList<NotificationDto> Items, int 
 
 // ---------------- admin ----------------
 
-public sealed record LoginRequest(string Email, string Password);
+public sealed record TokenRequest(string Email, string Password, string Platform, string AppVersion);
+public sealed record RefreshRequest(string RefreshToken);
+public sealed record TokenResponse(string AccessToken, string RefreshToken, int ExpiresIn, Guid DeviceId, bool MustChangePassword);
+public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
 
 /// <param name="Facility">The hospital the user works in (for a master: the one they picked, or null).</param>
 public sealed record MeDto(Guid AccountId, string Email, AccountRole Role, Guid? PersonId, string? PersonName, bool MustChangePassword,
@@ -133,6 +138,11 @@ public sealed record UpsertPersonRequest(
 
 /// <summary>Invite is set when the person was invited by this save.</summary>
 public sealed record SavePersonResult(Guid Id, InviteResult? Invite);
+
+/// <summary>A hospital an officer can be transferred to.</summary>
+public sealed record TransferTargetDto(Guid Id, string Name, string Code, string District, string State);
+public sealed record TransferPersonRequest(Guid FacilityId);
+public sealed record TransferPersonResult(Guid NewId, string Hospital);
 
 /// <summary>Shifts done so far. Published* = from published rotas; the rest is the admin's adjustment.</summary>
 public sealed record TallyRowDto(
@@ -305,7 +315,7 @@ public sealed record CaseInput(
     string? Age, string? Race, string? ReferralSource, string? Department, string? Diagnosis, string? Management, string? Plan,
     Guid? OfficerId, string? Taggers, string? DsaName, string? DsaStatus, bool Confidential,
     string? SpokenTo = null, string? SeenBy = null, string? CaseType = null, string? Presentation = null, string? Investigations = null,
-    string? Prescription = null, string? EdZone = null);
+    string? Prescription = null, string? EdZone = null, string? UnderlyingCondition = null);
 
 /// <summary>Whoever the rota (published, or in review) has on call on a date (shown on ETAP rows that aren't the officer's).</summary>
 public sealed record OnCallOfficerDto(Guid PersonId, string Name);
@@ -319,7 +329,7 @@ public sealed record CaseDto(
     int Minutes, string PatientName, string PatientIdNo, string Gender, string? Age, string? Race, string? ReferralSource, string? Department,
     string? Diagnosis, string? Management, string? Plan, string? Taggers, string? DsaName, string? DsaStatus, bool Confidential, bool CanEdit,
     bool CanShare, DateTimeOffset UpdatedAt, string? SpokenTo, string? SeenBy, string? CaseType, string? Presentation, string? Investigations,
-    string? Prescription, string? EdZone);
+    string? Prescription, string? EdZone, string? UnderlyingCondition);
 
 /// <summary>The case as a WhatsApp passover message for the department group.</summary>
 public sealed record CaseTextDto(string Text);
@@ -349,7 +359,8 @@ public sealed record ProfileDto(
     string? AlamatRumah, decimal? JarakKm, string? NoGaji, string? NoTelefonPejabat, string? NoTelefonBimbit, string? Email,
     string? NoAkaunBank, string? NamaCawanganBank, bool Verified, DateTimeOffset? VerifiedAt, IReadOnlyList<string> Missing);
 
-public sealed record VerifyProfileRequest(string? Password, bool Confirm);
+/// <param name="BiometricKey">The phone's device-bound secret (32+ characters). With the password it enrols the phone; without a password it verifies.</param>
+public sealed record VerifyProfileRequest(string? Password, bool Confirm, string? BiometricKey = null);
 
 // ---------------- ETAP claim ----------------
 

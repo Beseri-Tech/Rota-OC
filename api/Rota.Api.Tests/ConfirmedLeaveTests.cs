@@ -166,8 +166,8 @@ public class ConfirmedLeaveTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Empty(overview.People.Single(p => p.Id == people[0].Id).Leave);
 
         var notes = await Read<NotificationsDto>(await officer.GetAsync("/api/notifications"));
-        Assert.Contains(notes.Items, n => n.Title.StartsWith("Confirmed leave added"));
-        Assert.Contains(notes.Items, n => n.Title.StartsWith("Confirmed leave changed"));
+        Assert.Contains(notes.Items, n => n.Title.StartsWith("Confirmed leave: "));
+        Assert.Contains(notes.Items, n => n.Title == "Confirmed leave updated");
         Assert.Contains(notes.Items, n => n.Title.StartsWith("Confirmed leave removed"));
         var log = await admin.GetStringAsync("/api/admin/audit?entity=confirmed-leave");
         Assert.Contains("confirmed-leave.create", log);

@@ -58,8 +58,23 @@ public static class ProfileEndpoints
                 return Results.Problem("Fill in every required field first.", statusCode: StatusCodes.Status400BadRequest);
             if (!req.Confirm)
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["confirm"] = ["Tick the box to confirm."] });
-            if (!Passwords.Verify(req.Password ?? "", x.Person.PasswordHash))
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = ["Password is wrong."] });
+            if (req.BiometricKey is { Length: > 0 } and { Length: < 32 })
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["biometricKey"] = ["Use your password this time."] });
+            var device = http.User.DeviceId() is { } did
+                ? await db.Devices.FirstOrDefaultAsync(d => d.Id == did && d.AccountId == x.Person.Id, ct) : null;
+            if (string.IsNullOrEmpty(req.Password))
+            {
+                // Fingerprint / Face ID: the phone only releases its key after the biometric check.
+                if (device?.BiometricKeyHash is not { } stored || req.BiometricKey is not { Length: >= 32 } key
+                    || !CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(HashKey(key)), Encoding.ASCII.GetBytes(stored)))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["biometricKey"] = ["Use your password this time."] });
+            }
+            else
+            {
+                if (!Passwords.Verify(req.Password, x.Person.PasswordHash))
+                    return Results.ValidationProblem(new Dictionary<string, string[]> { ["password"] = ["Password is wrong."] });
+                if (device is not null && req.BiometricKey is { Length: >= 32 } enrol) device.BiometricKeyHash = HashKey(enrol);
+            }
             x.Profile.VerifiedAt = DateTimeOffset.UtcNow;
             x.Profile.VerifiedHash = Hash(x.Person, x.Profile);
             Mapping.Log(db, http, "profile.verify", x.Person.Id, null, x.Person.Id);
@@ -67,6 +82,8 @@ public static class ProfileEndpoints
             return Results.Ok(ToDto(x.Person, x.Profile));
         }).RequireRateLimiting(AuthEndpoints.RateLimit);
     }
+
+    private static string HashKey(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
     private static IResult Forbidden() =>
         Results.Problem("The ETAP profile is for officers on the rota.", statusCode: StatusCodes.Status403Forbidden);

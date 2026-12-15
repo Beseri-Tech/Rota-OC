@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Rota.Api.Auth;
 using Rota.Api.Data;
@@ -66,7 +67,7 @@ public static class PublicEndpoints
             if (status is { } s) q = q.Where(p => p.Status == s);
             var periods = await q.OrderBy(p => p.StartDate).ToListAsync(ct);
             return periods.Select(p => p.ToDto(clock.Today));
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         // Holidays in effect: each period's own list, and the master list for dates outside every period.
         api.MapGet("/holidays", async (DateOnly? from, DateOnly? to, RotaDbContext db, CancellationToken ct) =>
@@ -78,7 +79,7 @@ public static class PublicEndpoints
                 .Where(h => h.Date >= f && h.Date <= t && !db.Periods.Any(p => p.StartDate <= h.Date && h.Date <= p.EndDate))
                 .Select(h => new HolidayDto(h.Date, h.Name)).ToListAsync(ct);
             return applied.Concat(master).OrderBy(h => h.Date).ToList();
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         api.MapGet("/people/{id:guid}/entries", async (Guid id, Guid periodId, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
@@ -87,11 +88,13 @@ public static class PublicEndpoints
             if (period is null || !await db.People.AnyAsync(p => p.Id == id, ct)) return Results.NotFound();
 
             return Results.Ok(await LoadEntriesAsync(db, id, period, ct));
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         api.MapGet("/periods/{id:guid}/leave-rules", async (Guid id, Guid personId, RotaDbContext db, LeaveLimits limits,
-            CancellationToken ct) =>
+            HttpContext http, CancellationToken ct) =>
         {
+            // The officer's grant reason, rewards and deductions are theirs (and the admins'), like their entries.
+            if (!CanAccess(http, personId)) return Results.Forbid();
             var period = await db.Periods.FindAsync([id], ct);
             if (period is null) return Results.NotFound();
 
@@ -104,7 +107,7 @@ public static class PublicEndpoints
                 rules.ConfirmedDays(personId), rules.PeriodDays, rules.PointsDeducted(personId), rules.WeekdaysDeducted(personId),
                 rules.Reward(personId).Points, rules.RewardFrom, rules.Reward(personId).Points > 0 ? rules.Reward(personId).Describe() : null,
                 rules.DayCaps()));
-        });
+        }).AddEndpointFilter<ETagFilter>();
 
         api.MapPut("/people/{id:guid}/entries", async (Guid id, Guid periodId, EntriesDto body, RotaDbContext db,
             LocalClock clock, LeaveLimits limits, HttpContext http, CancellationToken ct) =>
@@ -179,6 +182,16 @@ public static class PublicEndpoints
 
             // Read after the lock so we see what the previous save just committed.
             var before = await LoadEntriesAsync(db, id, period, ct);
+            if (body.Revision is not null && body.Revision != before.Revision)
+            {
+                // Another device saved since this one loaded. A retry of a save whose response was lost already matches: fine.
+                bool same = before.Leave.Select(l => (l.Date, Note: Clean(l.Note))).Order().SequenceEqual(
+                                body.Leave.Where(l => !l.Confirmed).GroupBy(l => l.Date).Select(g => (g.Key, Note: Clean(g.Last().Note))).Order()) &&
+                            before.Preferred.Order().SequenceEqual(body.Preferred.Distinct().Order());
+                if (same) return Results.Ok(before);
+                return Results.Problem("Your leave changed on another device.", statusCode: StatusCodes.Status409Conflict,
+                    extensions: new Dictionary<string, object?> { ["code"] = "stale", ["entries"] = before });
+            }
             var rules = await LeaveRules.LoadAsync(db, limits, period, ct);
 
             // Confirmed leave is the admin's (Confirmed leave page): it stays as it is, whatever the body says about those days.
@@ -187,9 +200,25 @@ public static class PublicEndpoints
                 .Select(l => l.Date).ToHashSetAsync(ct);
             var ownLeave = body.Leave.Where(l => !confirmed.Contains(l.Date)).ToList();
 
-            var limitErrors = byAdmin ? [] : rules.Validate(id, before.Leave.Select(l => l.Date).ToList(), ownLeave.Select(l => l.Date).Distinct().ToList());
-            if (limitErrors.Count > 0)
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["leave"] = [.. limitErrors] });
+            var beforeDates = before.Leave.Select(l => l.Date).ToList();
+            var afterDates = ownLeave.Select(l => l.Date).Distinct().ToList();
+            var noCover = rules.NoCoverDays(id, beforeDates, afterDates);
+            if (noCover.Count > 0)
+                return Results.ValidationProblem(new Dictionary<string, string[]>
+                {
+                    ["leave"] = [$"At least one officer must stay available. Nobody else could be on call on " +
+                                 string.Join(", ", noCover.Select(d => d.ToString("d MMM", CultureInfo.InvariantCulture))) + "."],
+                }, extensions: new Dictionary<string, object?> { ["code"] = "day-full", ["dates"] = noCover });
+
+            // Admins may go past the limits (entering leave on someone's behalf); they get the limits back as warnings.
+            var limitErrors = rules.Validate(id, beforeDates, afterDates);
+            var warnings = byAdmin ? limitErrors : [];
+            if (!byAdmin && limitErrors.Count > 0)
+            {
+                var full = rules.FullDays(id, beforeDates, afterDates);
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["leave"] = [.. limitErrors] },
+                    extensions: full.Count == 0 ? null : new Dictionary<string, object?> { ["code"] = "day-full", ["dates"] = full });
+            }
 
             await db.LeaveDays.Where(l => l.PersonId == id && l.ApprovalId == null && l.Date >= period.StartDate && l.Date <= period.EndDate)
                 .ExecuteDeleteAsync(ct);
@@ -207,13 +236,16 @@ public static class PublicEndpoints
 
             db.LeaveDays.AddRange(leave);
             db.PreferredDates.AddRange(preferred);
-            Mapping.Log(db, http, "entries.update", id, new { period = period.Name, byAdmin }, id,
+            // The officer entered their leave: the "leave open" notices for this period have done their job.
+            if (!byAdmin) await Notifier.MarkReadAsync(db, id, $"/my-leave?period={period.Id}", Notifier.PeriodOpen, ct);
+            Mapping.Log(db, http, "entries.update", id, new { period = period.Name, byAdmin, overLimits = warnings.Count > 0 }, id,
                 new { Leave = LeaveText.Compact(before.Leave.Select(l => l.Date)), Preferred = LeaveText.Compact(before.Preferred) },
                 new { Leave = LeaveText.Compact(leave.Select(l => l.Date)), Preferred = LeaveText.Compact(preferred.Select(p => p.Date)) });
             await db.SaveChangesAsync(ct);
             await tx.CommitAsync(ct);
 
-            return Results.Ok(await LoadEntriesAsync(db, id, period, ct));
+            var saved = await LoadEntriesAsync(db, id, period, ct);
+            return Results.Ok(warnings.Count > 0 ? saved with { Warnings = warnings } : saved);
         });
 
         api.MapPost("/leave/parse", (ParseRequest req) =>
@@ -274,9 +306,14 @@ public static class PublicEndpoints
 
             var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var holidays = await Mapping.HolidaysAsync(db, period.Id, ct);
-            return Results.Ok(new PublishedRotaDto(period.ToDto(clock.Today), run.Id, Mapping.ToDays(run.Assignments, names, holidays),
-                !run.IsPublished));
-        });
+            var days = Mapping.ToDays(run.Assignments, names, holidays);
+            // Each assigned officer's phone, so colleagues on the same rota can call or message whoever covers a day.
+            var today = clock.Today;
+            var ids = days.Where(d => d.PersonId is not null).Select(d => d.PersonId!.Value).Distinct().ToList();
+            var phones = await db.People.Where(p => ids.Contains(p.Id) && p.Phone != null).ToDictionaryAsync(p => p.Id, p => p.Phone, ct);
+            days = days.Select(d => d.PersonId is { } pid && phones.TryGetValue(pid, out var phone) ? d with { PersonPhone = phone } : d).ToList();
+            return Results.Ok(new PublishedRotaDto(period.ToDto(today), run.Id, days, !run.IsPublished));
+        }).AddEndpointFilter<ETagFilter>();
     }
 
     private static bool CanAccess(HttpContext http, Guid personId) => http.User.IsAdmin() || http.User.PersonId() == personId;
@@ -296,6 +333,14 @@ public static class PublicEndpoints
             .OrderBy(a => a.StartDate)
             .Select(a => new ConfirmedLeaveDto(a.Id, a.StartDate, a.EndDate, a.Reason, a.Reference)).ToListAsync(ct);
         bool excluded = await db.PeriodExclusions.AnyAsync(x => x.PeriodId == period.Id && x.PersonId == personId, ct);
-        return new EntriesDto(leave, preferred, confirmed, excluded);
+        return new EntriesDto(leave, preferred, confirmed, excluded, Revision(leave, preferred));
+    }
+
+    /// <summary>Stable hash of the saved leave (date and note) and preferred dates, so a save can tell if another device changed them.</summary>
+    private static string Revision(IEnumerable<LeaveEntryDto> leave, IEnumerable<DateOnly> preferred)
+    {
+        string text = string.Join('|', leave.OrderBy(l => l.Date).Select(l => $"{l.Date:O}={l.Note}")) + "#" +
+                      string.Join('|', preferred.Order().Select(d => d.ToString("O")));
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)))[..16].ToLowerInvariant();
     }
 }

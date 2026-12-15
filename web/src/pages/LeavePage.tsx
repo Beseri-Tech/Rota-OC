@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, type ConfirmedLeave, type Entries, type IsoDate, type Period } from '../api'
 import { isAdmin, useMe } from '../auth'
 import { ErrorBox, Legend, Loading, PageHeader, PeriodSelect, StatCard, StatusBadge } from '../components/common'
-import { defaultPeriod, notifyError, notifyOk, pick } from '../lib'
+import { defaultPeriod, notifyError, notifyOk, notifyWarning, pick } from '../lib'
 import { MonthGrid } from '../components/MonthGrid'
 import { dayOfWeek, diffDays, eachDay, formatCountdown, formatLong, formatMoment, formatRange, isFuture, monthsBetween, todayIso, toRanges } from '../dates'
 import { dayCap, dayKind, usage } from '../leaveRules'
@@ -62,7 +62,8 @@ const toDraft = (e: Entries): Draft => ({
   preferred: new Set(e.preferred),
 })
 
-const toEntries = (d: Draft): Entries => ({
+const toEntries = (d: Draft, revision?: string | null): Entries => ({
+  revision,
   leave: [...d.leave].sort(([a], [b]) => a.localeCompare(b)).map(([date, note]) => ({ date, note })),
   preferred: [...d.preferred].sort(),
 })
@@ -124,7 +125,7 @@ export function LeavePage() {
 
       {editingOther && (
         <Alert color="blue" icon={<IconInfoCircle />} title="Editing on someone's behalf">
-          As an admin, the leave limits and the deadline don't apply to changes you make here.
+          As an admin, the leave limits and the deadline don't apply to changes you make here (you'll get a warning when you go past them), but at least one officer must stay available each day.
         </Alert>
       )}
 
@@ -170,6 +171,8 @@ function LeaveEditor({ personId, period, initial, byAdmin }: { personId: string;
   const [draft, setDraft] = useState<Draft>(() => toDraft(initial))
   const [saved, setSaved] = useState<Draft>(() => toDraft(initial))
   const [confirmedRanges, setConfirmedRanges] = useState(initial.confirmed ?? [])
+  // What we last loaded or saved: sent back so the server can tell if another device changed the leave meanwhile.
+  const [revision, setRevision] = useState(initial.revision)
   const confirmed = useMemo(() => confirmedDays(confirmedRanges, period), [confirmedRanges, period])
 
   const holidayMap = useMemo(() => new Map((holidays.data ?? []).map(h => [h.date, h.name])), [holidays.data])
@@ -215,17 +218,32 @@ function LeaveEditor({ personId, period, initial, byAdmin }: { personId: string;
   }, [dirty])
 
   const save = useMutation({
-    mutationFn: () => api.saveEntries(personId, period.id, toEntries(draft)),
+    mutationFn: () => api.saveEntries(personId, period.id, toEntries(draft, revision)),
     onSuccess: data => {
       setDraft(toDraft(data))
       setSaved(toDraft(data))
       setConfirmedRanges(data.confirmed ?? [])
+      setRevision(data.revision)
       qc.setQueryData(['entries', personId, period.id], data)
       qc.invalidateQueries({ queryKey: ['overview', period.id] })
       qc.invalidateQueries({ queryKey: ['leaveRules', period.id] })
+      qc.invalidateQueries({ queryKey: ['notifications'] })   // the server marks this period's "leave open" notices read
       notifyOk(`${data.leave.length} leave day(s) and ${data.preferred.length} preferred day(s) saved.`)
+      // An admin's save went past the leave limits: saved anyway, but say which.
+      if (data.warnings?.length) notifyWarning(data.warnings.join(' '), 'Saved over the leave limits')
     },
     onError: e => {
+      // Saved from another device since this page loaded: show the latest and let the officer check it.
+      if (e instanceof ApiError && e.problem?.code === 'stale' && e.problem.entries) {
+        const latest = e.problem.entries
+        setDraft(toDraft(latest))
+        setSaved(toDraft(latest))
+        setConfirmedRanges(latest.confirmed ?? [])
+        setRevision(latest.revision)
+        qc.setQueryData(['entries', personId, period.id], latest)
+        notifyError(new Error('Your leave changed on another device. We’ve loaded the latest; check it and save again.'), 'Not saved')
+        return
+      }
       // Someone may have taken a day since this page loaded: refresh caps and "Full" days, keep the draft.
       qc.invalidateQueries({ queryKey: ['leaveRules', period.id] })
       // 409: the period was locked (or the deadline passed) since this page loaded: refresh it so the calendar goes read-only.
@@ -320,7 +338,7 @@ function LeaveEditor({ personId, period, initial, byAdmin }: { personId: string;
         <StatCard label={period.name}>
           <Text fw={500} mt={2} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatLong(period.startDate)} – {formatLong(period.endDate)}</Text>
           <Group gap={8} mt={4} wrap="wrap">
-            <StatusBadge status={period.status} />
+            <StatusBadge status={period.status} opensAt={period.opensAt} />
           <Text size="sm" c={readOnly ? 'red.8' : 'var(--text-2)'}>
             {readOnly
               ? excluded ? 'Not included in this rota'

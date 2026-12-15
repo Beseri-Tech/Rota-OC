@@ -100,11 +100,18 @@ public static class AdminAccountEndpoints
     }
 
     /// <summary>Problem with a normalized email (missing, invalid, or someone else has it), else null. Emails are unique app-wide.</summary>
-    internal static async Task<string?> EmailErrorAsync(RotaDbContext db, string email, Guid? personId, CancellationToken ct) =>
-        email.Length == 0 ? "Email is required: it's how they sign in."
-        : !IsValidEmail(email) ? "Enter a valid email address."
-        : await db.People.IgnoreQueryFilters().AnyAsync(p => p.Id != personId && p.Email == email, ct) ? $"{email} is already used by someone else."
-        : null;
+    internal static async Task<string?> EmailErrorAsync(RotaDbContext db, string email, Guid? personId, CancellationToken ct)
+    {
+        if (email.Length == 0) return "Email is required: it's how they sign in.";
+        if (!IsValidEmail(email)) return "Enter a valid email address.";
+        var owner = await db.People.IgnoreQueryFilters().Where(p => p.Id != personId && p.Email == email)
+            .Select(p => new { p.FacilityId }).FirstOrDefaultAsync(ct);
+        if (owner is null) return null;
+        // Officers who move keep their sign-in through a transfer, started by the hospital they're leaving.
+        return db.FacilityId is { } mine && owner.FacilityId is { } theirs && theirs != mine
+            ? $"{email} belongs to an officer at another hospital. Ask that hospital's admin (or a master) to move them with \"Transfer to another hospital\"."
+            : $"{email} is already used by someone else.";
+    }
 
     internal static bool IsValidEmail(string email) =>
         MailAddress.TryCreate(email, out var parsed) && parsed.Address == email && email.Length <= 254;
@@ -123,19 +130,18 @@ public static class AdminAccountEndpoints
 
     private static bool QueueInvite(RotaDbContext db, Mailer mailer, HttpContext http, Person a, string temp) =>
         mailer.Enqueue(db, a.Email!, new EmailContent(
-            Subject: "You've been invited to On-Call Rota",
-            Heading: "You've been invited to On-Call Rota",
+            Subject: "Welcome to On-Call Rota",
+            Heading: "Welcome to On-Call Rota",
             Paragraphs:
             [
-                "You have been invited to On-Call Rota, the on-call roster and leave planner for dental officers" +
+                "Your On-Call Rota account is ready. It's the on-call rota and leave planner for dental officers" +
                 (a.FacilityId is { } fid && db.Facilities.Find(fid)?.Name is { } name
                     ? $" at {name}." : "."),
-                "Use it to apply for leave, see your on-call dates and swap shifts with colleagues.",
-                "Sign in with the details below:",
+                "Sign in with the details below to manage leave, see your on-call dates and arrange swaps:",
             ],
-            ButtonText: "Sign in to On-Call Rota",
+            ButtonText: "Sign in",
             ButtonUrl: $"{mailer.BaseUrl(http)}/login",
             Details: [("Email", a.Email!), ("Temporary password", temp)],
-            Note: $"You'll be asked to choose your own password when you first sign in. " +
+            Note: $"You'll choose your own password when you first sign in. " +
                   $"The temporary password expires in {TempPasswordLifetime.TotalDays:0} days."), http);
 }

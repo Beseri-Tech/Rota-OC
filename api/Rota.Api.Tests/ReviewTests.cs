@@ -26,13 +26,23 @@ public class ReviewTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var officerA = await ApiFixture.OfficerClientAsync(app, admin, a);
         var officerB = await ApiFixture.OfficerClientAsync(app, admin, b);
 
+        // Saving leave marks that period's "leave open" notice read (B, who saved nothing, keeps it unread).
+        async Task<NotificationDto> Notice(HttpClient who, string kind) =>
+            (await Read<NotificationsDto>(await who.GetAsync("/api/notifications"))).Items.First(n => n.Kind == kind);
+        Assert.False((await Notice(officerA, "period-open")).Read);
+        (await officerA.PutAsJsonAsync($"/api/people/{a}/entries?periodId={period.Id}", new EntriesDto([], []), ApiFixture.Json))
+            .EnsureSuccessStatusCode();
+        Assert.True((await Notice(officerA, "period-open")).Read);
+        Assert.False((await Notice(officerB, "period-open")).Read);
+
         (await admin.PostAsync($"/api/admin/periods/{period.Id}/lock", null)).EnsureSuccessStatusCode();
         var run = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{period.Id}/generate", new GenerateRequest(1)));
         (await admin.PostAsJsonAsync($"/api/admin/runs/{run.Run.Id}/review", new ReviewRequest(null))).EnsureSuccessStatusCode();
 
         // Everyone is told; officers see their draft dates; nothing counts yet.
-        Assert.Contains((await Read<NotificationsDto>(await officerA.GetAsync("/api/notifications"))).Items,
-            n => n.Kind == "review" && n.Link == "/my-oncall");
+        var bellA = (await Read<NotificationsDto>(await officerA.GetAsync("/api/notifications"))).Items;
+        Assert.Contains(bellA, n => n.Kind == "review" && n.Link == $"/my-oncall?period={period.Id}");
+        Assert.Contains(bellA, n => n.Kind == "locked" && n.Link == $"/my-leave?period={period.Id}");   // told when leave closed
         var rota = await Read<PublishedRotaDto>(await officerA.GetAsync($"/api/periods/{period.Id}/rota"));
         Assert.True(rota.InReview);
         Assert.All(await Read<List<ShiftDto>>(await officerA.GetAsync($"/api/people/{a}/shifts")), s => Assert.True(s.InReview));
@@ -47,8 +57,10 @@ public class ReviewTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var swap = await Read<SwapDto>(await Ask(officerA, x, y));
         Assert.Equal((b, SwapStatus.Pending), (swap.ToPersonId, swap.Status));
         Assert.Equal(HttpStatusCode.Forbidden, (await officerA.PostAsync($"/api/swaps/{swap.Id}/accept", null)).StatusCode);
-        Assert.Contains((await Read<NotificationsDto>(await officerB.GetAsync("/api/notifications"))).Items, n => n.Kind == "swap-request");
+        var request = await Notice(officerB, "swap-request");
+        Assert.Equal(($"/my-oncall?swap={swap.Id}", false), (request.Link, request.Read));
         (await officerB.PostAsync($"/api/swaps/{swap.Id}/accept", null)).EnsureSuccessStatusCode();
+        Assert.True((await Notice(officerB, "swap-request")).Read);   // answered, wherever from: no longer unread
 
         rota = await Read<PublishedRotaDto>(await officerA.GetAsync($"/api/periods/{period.Id}/rota"));
         Assert.Equal(b, rota.Days.Single(z => z.Date == x).PersonId);

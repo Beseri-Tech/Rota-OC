@@ -1,19 +1,21 @@
 # Instructions for AI agents and contributors
 
-## Versioning and changelog (required for every change)
+## Versioning and changelog (only when the owner asks)
 
 The app has one semantic version (MAJOR.MINOR.PATCH), kept in `web/package.json` (and the root entry of `web/package-lock.json`). It shows in the footer and account menu, and the Changelog page (`/changelog`) renders `web/src/changelog.ts`.
 
-Every pull request that changes app behaviour, UI, rules or fixes a bug must:
+**Don't bump the version or add a changelog entry with each change.** Changes are collected and released together as one new version when the owner decides. Bump only when the owner asks. If you think a release is due (for example an urgent fix going to production on its own), ask the owner first and wait for a yes. Until then, describe the change in the pull request description.
+
+When the owner asks for a release:
 
 1. Bump `version` in `web/package.json` and the matching two lines at the top of `web/package-lock.json`:
    - **MAJOR**: changes how the rota works or needs everyone to relearn something (for example 3.0.0, running more than one hospital).
    - **MINOR**: a new feature or visible improvement (for example 3.3.0, the case log).
    - **PATCH**: a fix with no new behaviour (for example 2.8.2, saving rota reports).
-2. Add an entry at the **top** of `CHANGELOG` in `web/src/changelog.ts` with the same version, today's date (`YYYY-MM-DD`; take it from the system date, don't guess), a short title and plain-language changes (kind `new`, `improved` or `fixed`). Write for officers, not developers.
+2. Add one entry at the **top** of `CHANGELOG` in `web/src/changelog.ts` with the same version, today's date (`YYYY-MM-DD`; take it from the system date, don't guess), a short title and plain-language changes (kind `new`, `improved` or `fixed`) covering everything since the last release. Write for officers, not developers.
 3. Keep the two in step: the newest changelog entry must equal the `package.json` version.
 
-Docs-only or CI-only changes need no bump. Details of the scheme are also in the header comment of `web/src/changelog.ts`.
+The phone app in `mobile/` has its own version in `mobile/app.json`; change it only for a store release, also after asking. Details of the web scheme are also in the header comment of `web/src/changelog.ts`.
 
 If a change affects what users see or the rules, also update the Rules page and the user manual (see Documents below).
 

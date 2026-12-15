@@ -30,7 +30,8 @@ const POINTS = [
 
 /** The manual from private storage, once a master has uploaded one. Nothing is shown until then. */
 function ManualButton() {
-  const manual = useQuery({ queryKey: ['manual'], queryFn: () => api.documents.manual(), retry: false })
+  const signedIn = !!useMe().data
+  const manual = useQuery({ queryKey: ['manual'], queryFn: () => api.documents.manual(), retry: false, enabled: signedIn })
   if (!manual.data) return null
   return (
     <Button variant="light" leftSection={<IconDownload size={16} />} onClick={() => openDocument(manual.data!.id).catch(notifyError)}>
@@ -308,7 +309,7 @@ export function HelpPage() {
       body: (
         <>
           <Text size="sm">
-            Record every patient you see on call on <Anchor inherit component={Link} to="/cases">Cases</Anchor> (under <b>On call</b>), on the <b>New case</b> tab,
+            Record every patient you see on call on <Anchor inherit component={Link} to="/cases/new">New case</Anchor> (open <b>Case log</b> under <b>On call</b> and press <b>New case</b>),
             instead of the Google Form. Only officers on the rota record cases.
           </Text>
           <Items>
@@ -397,6 +398,7 @@ export function HelpPage() {
           <List.Item>Your sign-in is part of your officer record. The admin adds you with your email and invites you: you get a <b>temporary password</b> that expires and must be changed the first time you sign in.</List.Item>
           <List.Item>Forgot your password? Use <b>Forgot password?</b> on the sign-in page and follow the emailed link, or ask the admin for a new temporary password.</List.Item>
           <List.Item>Change your password any time from the account menu (top right).</List.Item>
+          <List.Item><b>Stay signed in on this device:</b> tick it on the sign-in page to skip the password next time. Officers stay signed in for 30 days of use, admins and supervisors for 7 days, and everyone must type the password again after 90 days. Without the tick you are signed out after 12 hours of no use or when you close the browser. Don't tick it on a shared computer. Changing your password, or an admin disabling your account, signs you out on every device.</List.Item>
           <List.Item>The app runs more than one hospital. Each hospital has its own officers, rota, leave, cases and reports, and you only see your own hospital's data.</List.Item>
           <List.Item>The footer and the account menu show the app <b>version</b>. Open the <Anchor inherit component={Link} to="/changelog">Changelog</Anchor> to see what changed in every release.</List.Item>
         </Items>
@@ -421,7 +423,7 @@ export function HelpPage() {
       body: (
         <Items>
           <List.Item>The <b>bell</b> shows rota, swap and leave updates, including when a rota period will open and when it has.</List.Item>
-          <List.Item>You get an email for swap requests, confirmed leave, when the final rota is published and when an admin changes your date on a published rota.</List.Item>
+          <List.Item>You get an email when leave entry is scheduled, opens tomorrow or opens, when the draft rota is ready and when the final rota is published, for swap requests, for confirmed leave and leave request decisions, and when an admin changes your date on a published rota.</List.Item>
           <List.Item>Report a problem or share an idea with <b>Send feedback</b>: the speech-bubble icon in the header, or <b>Send feedback</b> in the side menu on a phone. You can choose whether your hospital's admins or the app team read it.</List.Item>
         </Items>
       ),
@@ -453,7 +455,7 @@ export function HelpPage() {
     },
     {
       id: 'admin-people', chapter: 'admin', icon: IconUsers, title: 'Officers, roles and clinics', blurb: 'One record per person, clinics and districts',
-      keywords: 'admin officers accounts roles supervisor invite import csv clinics districts email needed blocked weekday',
+      keywords: 'admin officers accounts roles supervisor invite import csv clinics districts email needed blocked weekday transfer move pindah hospital',
       show: admin,
       body: (
         <Items>
@@ -461,6 +463,7 @@ export function HelpPage() {
           <List.Item>Roles: <b>Officer</b>, <b>Admin</b> (an officer who also runs the admin pages) and <b>Supervisor</b> (admin pages only, never on the rota, so no on-call, excluded or left status: switch off Can sign in when one leaves).</List.Item>
           <List.Item>Officers without an email from before the update stay on the rota and show <b>Email needed</b>: edit each one to add it.</List.Item>
           <List.Item>Status: <b>On call</b>, <b>Excluded</b> (temporarily out) or <b>Left</b> (hidden, history kept). Also set blocked weekdays, extra shift and weekend preference here.</List.Item>
+          <List.Item><b>Moving to another hospital</b> that uses Rota-OC: use <b>Transfer to another hospital</b> on their row, not Left. They keep their sign-in, phone and ETAP profile at the new hospital, start its tally at zero, and stay here as Left (PINDAH) so this hospital's history keeps their name. It also works for someone already marked as left. The new hospital can't add them by email while they're still here: it asks for the transfer instead.</List.Item>
           <List.Item><b>CSV import</b> needs an Email on every row and accepts the Supervisor role.</List.Item>
           <List.Item><b>Clinics tab:</b> pick a state or district, search, and add, rename or remove clinics. Clinic event days block a date for the whole clinic.</List.Item>
         </Items>

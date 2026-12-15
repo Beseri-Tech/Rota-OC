@@ -49,7 +49,9 @@ export interface Swap {
 export interface AppNotification { id: number; kind: string; title: string; body: string | null; link: string | null; createdAt: string; read: boolean }
 export interface Notifications { items: AppNotification[]; unread: number }
 /** leave: the officer's own leave. confirmed: read only, ignored when saving. */
-export interface Entries { leave: LeaveEntry[]; preferred: IsoDate[]; confirmed?: ConfirmedLeave[]; excluded?: boolean }
+export interface Entries { leave: LeaveEntry[]; preferred: IsoDate[]; confirmed?: ConfirmedLeave[]; excluded?: boolean; revision?: string | null
+  /** Only on a save by an admin: the leave limits the save went past. */
+  warnings?: string[] | null }
 export interface ParseResponse { dates: IsoDate[]; error: string | null }
 export interface OverviewDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; available: number }
 export interface OverviewPerson { id: string; code: string; name: string; leave: LeaveEntry[]; preferred: IsoDate[] }
@@ -127,6 +129,7 @@ export interface UpsertPerson {
 }
 /** invite is set when the save invited them (tempPassword when email is off or not set up). */
 export interface SavePersonResult { id: string; invite: InviteResult | null }
+export interface TransferTarget { id: string; name: string; code: string; district: string; state: string }
 export interface Me {
   accountId: string; email: string; role: AccountRole; personId: string | null; personName: string | null
   mustChangePassword: boolean
@@ -150,7 +153,9 @@ export interface Account {
 /** One patient seen on call. Times are "HH:mm:ss"; a finish at or before the start is the next day. */
 export interface CaseInput {
   date: IsoDate; timeStart: string; timeFinish: string; onCallDate: IsoDate | null
-  patientName: string; patientIdNo: string; gender: string; age: string | null; race: string | null
+  patientName: string; patientIdNo: string
+  /** U/L: underlying medical condition (new cases start with NKMI, NKDFA). */
+  underlyingCondition: string | null; gender: string; age: string | null; race: string | null
   referralSource: string | null; department: string | null; diagnosis: string | null; management: string | null; plan: string | null
   /** The on-call officer in charge; null = whoever the rota has on call that date. */
   officerId: string | null; taggers: string | null; dsaName: string | null; dsaStatus: string | null; confidential: boolean
@@ -294,9 +299,12 @@ export interface FeedbackQuery { status?: 'open' | 'resolved'; category?: Feedba
 /** Error carrying the API's problem-details message. */
 export class ApiError extends Error {
   readonly status: number
-  constructor(status: number, message: string) {
+  /** The problem-details body: machine-readable `code` ('stale', 'day-full'), `entries`, `dates`. */
+  readonly problem?: { code?: string; entries?: Entries; dates?: IsoDate[] }
+  constructor(status: number, message: string, problem?: ApiError['problem']) {
     super(message)
     this.status = status
+    this.problem = problem
   }
 }
 
@@ -313,7 +321,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
     body: body === undefined ? undefined : isForm ? body : JSON.stringify(body),
   })
 
-  if (!res.ok) throw new ApiError(res.status, await problemMessage(res))
+  if (!res.ok) throw new ApiError(res.status, await problemMessage(res.clone()), await res.json().catch(() => undefined))
   if (res.status === 204 || res.status === 201 && res.headers.get('content-length') === '0') return undefined as T
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
@@ -420,7 +428,7 @@ export const api = {
 
   auth: {
     me: () => get<Me>('/api/auth/me'),
-    login: (email: string, password: string) => post<Me>('/api/auth/login', { email, password }),
+    login: (email: string, password: string, rememberMe = false) => post<Me>('/api/auth/login', { email, password, rememberMe }),
     logout: () => post<void>('/api/auth/logout'),
     changePassword: (currentPassword: string, newPassword: string) =>
       post<Me>('/api/auth/change-password', { currentPassword, newPassword }),
@@ -448,6 +456,9 @@ export const api = {
     updatePerson: (id: string, p: UpsertPerson) => put<SavePersonResult>(`/api/admin/people/${id}`, p),
     importPeople: (csv: string, commit: boolean) => post<ImportResult>('/api/admin/people/import', { csv, commit }),
     deletePerson: (id: string) => del<void>(`/api/admin/people/${id}`),
+    transferTargets: () => get<TransferTarget[]>('/api/admin/people/transfer-targets'),
+    transferPerson: (id: string, facilityId: string) =>
+      post<{ newId: string; hospital: string }>(`/api/admin/people/${id}/transfer`, { facilityId }),
     reorder: (ids: string[]) => post<void>('/api/admin/people/reorder', { ids }),
 
     states: () => get<State[]>('/api/admin/states'),

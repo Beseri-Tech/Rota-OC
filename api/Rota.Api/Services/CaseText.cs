@@ -24,7 +24,7 @@ public static class CaseText
         Block(c.Department is null ? "Dear Officer" : $"Dear {c.Department} Officer", c.ReferralSource is null ? null : $"N/C from {c.ReferralSource}{(c.EdZone is null ? "" : $" {c.EdZone} ZONE")}");
         Block(c.SpokenTo is null ? null : $"S/T {c.SpokenTo}", c.SeenBy is null ? null : $"S/B {c.SeenBy}");
         string age = c.Age is { } a && a.All(char.IsAsciiDigit) ? a + "Y" : c.Age ?? "";
-        Block(string.Join("/", new[] { age, Initial(c.Race), Initial(c.Gender) }.Where(x => x.Length > 0)), c.PatientName, FormatId(c.PatientIdNo));
+        Block(string.Join("/", new[] { age, Initial(c.Race), Initial(c.Gender) }.Where(x => x.Length > 0)), c.PatientName, FormatId(c.PatientIdNo), c.UnderlyingCondition is null ? null : $"U/L: {c.UnderlyingCondition}");
         Block(c.Presentation is null ? null : $"{(c.CaseType == "TRAUMA" ? "P/W" : "C/O")}: {c.Presentation}");
         Block(Section("Ix", c.Investigations is null ? null : string.Join("\n", c.Investigations.Split(", ").Select(x => x + " ✅"))));
         Block(Section("Dx", c.Diagnosis));
