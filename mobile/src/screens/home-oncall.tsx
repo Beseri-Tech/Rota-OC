@@ -4,9 +4,9 @@ import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native'
 
 import { useTimetable } from '@/api/queries'
 import type { Duty, IsoDate, ShiftSlot, TimetableCell } from '@/api/types'
-import { Avatar, Icon } from '@/components/ui'
+import { Avatar } from '@/components/ui'
 import { useTheme } from '@/theme'
-import { nextOnCall, onCallNow } from '@/utils/on-call-now'
+import { onCallNow } from '@/utils/on-call-now'
 
 /** A rota slot's name, for these cards and the day sheet. */
 export const SLOT_ROLE: Record<Duty, Partial<Record<ShiftSlot, string>>> = {
@@ -35,10 +35,8 @@ export function useRotaTone(duty: Duty) {
   return { title: tone.title, bg, fg, line: `${fg}26`, press: `${fg}14`, avatar: { bg: dark ? `${fg}26` : 'rgba(255,255,255,0.75)', fg } }
 }
 
-type Row = { date: IsoDate; duty: Duty; slot: ShiftSlot; cell: TimetableCell | undefined; label: string; next?: boolean }
-
 /**
- * The other rotas' cover, under Home's own on-call card and in its style: each person opens the day sheet (call and
+ * The other rotas' cover, under Home's own on-call card: tinted tiles, two to a row; each opens the day sheet (call and
  * WhatsApp). Same hours as the main card: on-call 17:00 (08:00 on weekends and holidays) to 08:00; specialists hand
  * over at 08:00.
  */
@@ -53,70 +51,43 @@ export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
   const dayOf = (d: IsoDate) => days.get(d)
   const cell = (date: IsoDate, duty: Duty, slot: ShiftSlot) => days.get(date)?.cells.find(c => c.duty === duty && c.slot === slot)
   const cover = onCallNow(now, today, yesterday, dayOf)
-  const after = nextOnCall(cover, today, tomorrow, dayOf)
 
-  const onCall = (duty: Duty): Row[] => [
-    { date: cover.date, duty, slot: 'OnCall', cell: cell(cover.date, duty, 'OnCall'), label: cover.hours },
-    ...(after ? [{ date: after.date, duty, slot: 'OnCall' as const, cell: cell(after.date, duty, 'OnCall'), label: after.hours, next: true }] : []),
+  const specialistDate = now.getHours() < 8 ? yesterday : today
+  const tiles: Tile[] = [
+    ...(['Primary', 'Second', 'Dsa'] as const).filter(d => d !== own)
+      .map(duty => ({ date: cover.date, duty, slot: 'OnCall' as const, title: ROTA_TONE[duty].title, hours: cover.hours })),
+    { date: specialistDate, duty: 'Specialist', slot: 'SpecialistOmfs', title: SLOT_ROLE.Specialist.SpecialistOmfs!, hours: null },
+    { date: specialistDate, duty: 'Specialist', slot: 'SpecialistPaeds', title: SLOT_ROLE.Specialist.SpecialistPaeds!, hours: null },
   ]
-  const pair = (date: IsoDate, duty: Duty, slots: ShiftSlot[]): Row[] =>
-    slots.map(slot => ({ date, duty, slot, cell: cell(date, duty, slot), label: SLOT_ROLE[duty][slot]!.replace(/^.* · /, '') }))
-
-  const cards: { duty: Duty; onCall: boolean; rows: Row[] }[] = [
-    { duty: 'Primary', onCall: true, rows: onCall('Primary') },
-    { duty: 'Second', onCall: true, rows: onCall('Second') },
-    { duty: 'Dsa', onCall: true, rows: onCall('Dsa') },
-    { duty: 'Specialist', onCall: false, rows: pair(now.getHours() < 8 ? yesterday : today, 'Specialist', ['SpecialistOmfs', 'SpecialistPaeds']) },
-  ]
-  // Skip the user's own on-call rota (the main card above shows it), and anyone not on the published rota.
-  const shown = cards
-    .filter(c => !(c.onCall && c.duty === own))
-    .map(c => ({ ...c, rows: c.rows.filter(r => r.cell?.name) }))
-    .filter(c => c.rows.length && !c.rows[0].next)
-  return <>{shown.map(c => <CoverCard key={`${c.duty}${c.rows[0].slot}`} duty={c.duty} rows={c.rows} myId={myId} />)}</>
+  // Anyone on the published rota now, two tiles to a row (an odd last one takes the full width).
+  const shown = tiles.map(x => ({ ...x, cell: cell(x.date, x.duty, x.slot) })).filter(x => x.cell?.name)
+  if (!shown.length) return null
+  return (
+    <View style={styles.tiles}>
+      {shown.map(x => <RotaTile key={x.slot + x.duty} tile={x} cell={x.cell!} myId={myId} />)}
+    </View>
+  )
 }
 
-function CoverCard({ duty, rows, myId }: { duty: Duty; rows: Row[]; myId: string | null }) {
+type Tile = { date: IsoDate; duty: Duty; slot: ShiftSlot; title: string; hours: string | null }
+
+function RotaTile({ tile, cell, myId }: { tile: Tile; cell: TimetableCell; myId: string | null }) {
   const t = useTheme()
-  const tone = useRotaTone(duty)
+  const tone = useRotaTone(tile.duty)
   const router = useRouter()
-  const open = (r: Row) => router.push({ pathname: '/day/[date]', params: { date: r.date, duty: r.duty, slot: r.slot } })
+  const mine = !!myId && cell.personId === myId
+  const name = cell.name!
   return (
-    <View style={[styles.coverCard, { backgroundColor: tone.bg, borderColor: tone.bg }]}>
-      <Text style={[styles.title, { color: tone.fg }]} accessibilityRole="header">{tone.title}</Text>
-      {rows.map((r, i) => {
-        const name = r.cell!.name!
-        const mine = !!myId && r.cell?.personId === myId
-        // Equal people (the OMFS and Paeds specialists) in zone 1's style; who takes over on the quieter strip, as on the main card.
-        return r.next ? (
-          <Pressable key={i} onPress={() => open(r)} accessibilityRole="button" accessibilityLabel={`Next: ${name}, ${r.label}`}
-            accessibilityHint="Shows the officer, with call and WhatsApp"
-            style={({ pressed }) => [styles.nextRow, { borderTopColor: tone.line }, pressed && { backgroundColor: tone.press }]}>
-            <Avatar name={name} size={30} mine={mine} tone={tone.avatar} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <View style={styles.nextMeta}>
-                <View style={[styles.nextBadge, { backgroundColor: tone.line }]}>
-                  <Text style={[styles.nextBadgeText, { color: tone.fg }]}>NEXT</Text>
-                </View>
-                <Text style={[styles.metaSmall, { color: tone.fg }]}>{r.label}</Text>
-              </View>
-              <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
-            </View>
-            <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
-          </Pressable>
-        ) : (
-          <Pressable key={i} onPress={() => open(r)} accessibilityRole="button" accessibilityHint="Shows the officer, with call and WhatsApp"
-            style={({ pressed }) => [styles.coverRow, i > 0 && { borderTopWidth: 1, borderTopColor: tone.line }, pressed && { backgroundColor: tone.press }]}>
-            <Avatar name={name} mine={mine} size={42} tone={tone.avatar} />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[styles.metaText, { color: tone.fg }]}>{r.label}</Text>
-              <Text style={[styles.coverName, { color: t.ink, marginTop: 2 }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
-            </View>
-            <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
-          </Pressable>
-        )
-      })}
-    </View>
+    <Pressable
+      onPress={() => router.push({ pathname: '/day/[date]', params: { date: tile.date, duty: tile.duty, slot: tile.slot } })}
+      accessibilityRole="button" accessibilityLabel={`${tile.title}: ${mine ? 'You' : name}`} accessibilityHint="Shows the officer, with call and WhatsApp"
+      style={({ pressed }) => [styles.tile, { backgroundColor: tone.bg }, pressed && { opacity: 0.85 }]}>
+      <View style={[styles.tileTop, { backgroundColor: tone.fg }]} />
+      <Text style={[styles.tileTitle, { color: tone.fg }]} numberOfLines={1}>{tile.title}</Text>
+      <Avatar name={name} mine={mine} size={30} tone={tone.avatar} />
+      <Text style={[styles.tileName, { color: t.ink }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
+      {tile.hours ? <Text style={[styles.tileHours, { color: tone.fg }]} numberOfLines={1}>{tile.hours}</Text> : null}
+    </Pressable>
   )
 }
 
@@ -127,17 +98,11 @@ export function useTimetableCell(date: IsoDate, duty: Duty | undefined, slot: Sh
   return { day, cell: day?.cells.find(c => c.duty === duty && c.slot === slot), isLoading: timetable.isLoading }
 }
 
-// Copied from Home's own on-call card, so these read as the same card.
 const styles = StyleSheet.create({
-  title: { fontSize: 13, fontWeight: '700', paddingHorizontal: 16, paddingTop: 14, marginBottom: -6 },
-  coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
-  coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
-  coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
-  metaText: { fontSize: 12.5, fontWeight: '500' },
-  metaSmall: { fontSize: 11.5, fontWeight: '500' },
-  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
-  nextMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
-  nextBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  nextBadgeText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.6 },
-  nextName: { fontSize: 13.5, fontWeight: '600', lineHeight: 18 },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  tile: { flexGrow: 1, flexBasis: '45%', minHeight: 124, borderRadius: 16, padding: 12, gap: 8 },
+  tileTop: { width: 28, height: 4, borderRadius: 2, opacity: 0.6 },
+  tileTitle: { fontSize: 12, fontWeight: '700' },
+  tileName: { fontSize: 14, fontWeight: '700', lineHeight: 18 },
+  tileHours: { fontSize: 11.5, fontWeight: '500', marginTop: -4 },
 })
