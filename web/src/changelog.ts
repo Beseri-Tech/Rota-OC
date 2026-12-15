@@ -12,6 +12,17 @@ export type Release = { version: string; date: string; title: string; changes: C
 
 export const CHANGELOG: Release[] = [
   {
+    version: '3.17.0', date: '2026-12-15', title: 'Mobile app, faster notifications and hospital transfers',
+    changes: [
+      { kind: 'new', text: 'The Rota-OC app for Android (pilot): Home with who is on call, the rota, My Leave, swaps, leave requests, the case log with WhatsApp passover, the ETAP profile and an Inbox with push notifications.' },
+      { kind: 'new', text: 'Admins and supervisors can transfer an officer to another hospital from Officers. The officer keeps their sign-in, phone and ETAP profile, starts with a fresh tally there, and the old record stays as Left (PINDAH) for history.' },
+      { kind: 'improved', text: 'Adding or removing a public holiday after the rota is generated now updates the rota, the tally and the Excel timetable for that day.' },
+      { kind: 'improved', text: 'Notifications arrive within seconds, and acting on a swap request or saving your leave marks the matching notice as read. The website bell also checks for new notices on its own.' },
+      { kind: 'new', text: 'The case log has a U/L (underlying medical condition) field, included in the WhatsApp passover.' },
+      { kind: 'improved', text: 'The privacy policy and the help guide have the home page\'s header and footer, and the help guide opens without signing in.' },
+    ],
+  },
+  {
     version: '3.16.2', date: '2026-12-12', title: 'Home page fits large screens',
     changes: [
       { kind: 'fixed', text: 'On 1440p and 4K monitors the home page now scales up to match how it looks on a 1080p screen, instead of sitting in a small column with empty space around it.' },
