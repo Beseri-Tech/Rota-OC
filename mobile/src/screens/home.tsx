@@ -221,6 +221,9 @@ export function Home() {
             </View>
             {/* The other rotas (second caller, DSA, specialist), in the same card: each opens the same day sheet. */}
             <OtherRotas own={own} myId={myId ?? null} />
+            <Pressable onPress={() => router.push('/(tabs)/(rota)/timetable')} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-end', paddingVertical: space.xs }}>
+              <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Full timetable →</Text>
+            </Pressable>
           </Section>
 
           {review ? (
