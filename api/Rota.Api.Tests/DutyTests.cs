@@ -21,12 +21,13 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         admin.PostAsJsonAsync("/api/admin/people", new UpsertPersonRequest(name, null, Email: email ? ApiFixture.EmailFor(name) : null,
             Role: role, Duty: duty, Department: dept), ApiFixture.Json);
 
-    private static async Task<RunDetailDto> PublishAsync(HttpClient admin, Duty duty)
+    private static async Task<RunDetailDto> PublishAsync(HttpClient admin, Duty duty, DateOnly? start = null, DateOnly? end = null)
     {
         var period = await Read<PeriodDto>(await admin.PostAsJsonAsync("/api/admin/periods",
-            new UpsertPeriodRequest($"Dec 2026 {duty}", Dec1, Dec31, null, Duty: duty), ApiFixture.Json));
-        (await admin.PutAsJsonAsync($"/api/admin/periods/{period.Id}/days", new PeriodDayDto(Christmas, PeriodDayKind.Holiday, "Christmas"),
-            ApiFixture.Json)).EnsureSuccessStatusCode();
+            new UpsertPeriodRequest($"{start ?? Dec1:d MMM} {duty}", start ?? Dec1, end ?? Dec31, null, Duty: duty), ApiFixture.Json));
+        if (period.StartDate <= Christmas && Christmas <= period.EndDate)
+            (await admin.PutAsJsonAsync($"/api/admin/periods/{period.Id}/days", new PeriodDayDto(Christmas, PeriodDayKind.Holiday, "Christmas"),
+                ApiFixture.Json)).EnsureSuccessStatusCode();
         (await admin.PostAsync($"/api/admin/periods/{period.Id}/lock", null)).EnsureSuccessStatusCode();
         var run = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{period.Id}/generate", new GenerateRequest(3)));
         (await admin.PostAsync($"/api/admin/runs/{run.Run.Id}/publish", null)).EnsureSuccessStatusCode();
@@ -105,5 +106,45 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal(HttpStatusCode.NotFound, (await marina.GetAsync($"/api/admin/runs/{primary.Run.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
             (await marina.PostAsync($"/api/admin/people/{second.Values.First().Id}/resend", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task A_second_caller_rota_starting_mid_week_carries_the_week_on_and_the_tally_takes_day_call_weeks()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        foreach (var (name, dept) in new[] { ("Dr Ain", Department.Omfs), ("Dr Bob", Department.Omfs), ("Dr Cat", Department.Omfs),
+                     ("Dr Dev", Department.Paeds), ("Dr Eli", Department.Paeds), ("Dr Fay", Department.Paeds) })
+            (await Add(admin, name, Duty.Second, dept)).EnsureSuccessStatusCode();
+
+        // November ends on Tuesday 1 Dec; December's rota starts on Wednesday and keeps that week's officers.
+        var nov = await PublishAsync(admin, Duty.Second, new DateOnly(2026, 11, 2), Dec1);
+        var dec = await PublishAsync(admin, Duty.Second, new DateOnly(2026, 12, 2), Dec31);
+        foreach (var slot in new[] { ShiftSlot.DayCallOmfs, ShiftSlot.DayCallPaeds })
+        {
+            var tuesday = nov.Days.Single(d => d.Slot == slot && d.Date == Dec1).PersonId;
+            Assert.All(dec.Days.Where(d => d.Slot == slot && d.Date <= new DateOnly(2026, 12, 4)), d => Assert.Equal(tuesday, d.PersonId));
+        }
+        Assert.DoesNotContain(dec.Run.Warnings, w => w.Contains("starts mid-week"));
+
+        // Both rotas: 9 calendar weeks with working days per department, the split week counted once.
+        var tally = await Read<List<TallyRowDto>>(await admin.GetAsync("/api/admin/tally"));
+        Assert.Equal(18, tally.Where(r => r.Duty == Duty.Second).Sum(r => r.DayCallWeeks));
+
+        // Day-call weeks from before the app are entered in the tally, on top of the published ones.
+        var ain = tally.Single(r => r.Name == "Dr Ain");
+        var saved = await Read<List<TallyRowDto>>(await admin.PutAsJsonAsync("/api/admin/tally",
+            new[] { new TallyUpdate(ain.PersonId, ain.Weekday, ain.WeekendHoliday, ain.PublishedDayCallWeeks + 4) }, ApiFixture.Json));
+        Assert.Equal((ain.PublishedDayCallWeeks + 4, ain.PublishedDayCallWeeks), saved.Where(r => r.PersonId == ain.PersonId)
+            .Select(r => (r.DayCallWeeks, r.PublishedDayCallWeeks)).Single());
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/admin/tally",
+            new[] { new TallyUpdate(ain.PersonId, 0, 0, -1) }, ApiFixture.Json)).StatusCode);
+
+        // A rota starting mid-week with nothing published before it says so.
+        var jan = await Read<PeriodDto>(await admin.PostAsJsonAsync("/api/admin/periods",
+            new UpsertPeriodRequest("Jan Second", new DateOnly(2027, 1, 6), new DateOnly(2027, 1, 31), null, Duty: Duty.Second), ApiFixture.Json));
+        (await admin.PostAsync($"/api/admin/periods/{jan.Id}/lock", null)).EnsureSuccessStatusCode();
+        var janRun = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{jan.Id}/generate", new GenerateRequest(3)));
+        Assert.Contains(janRun.Run.Warnings, w => w.Contains("starts mid-week"));
     }
 }

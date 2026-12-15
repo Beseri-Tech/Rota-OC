@@ -228,8 +228,8 @@ export interface TallyRow {
   personId: string; code: string; name: string; status: OfficerStatus; clinicName: string | null; district: string | null
   weekday: number; weekendHoliday: number; total: number; publishedWeekday: number; publishedWeekendHoliday: number
   known: boolean; duty: Duty
-  /** Second callers' day-call week blocks in published rotas (not in total). */
-  dayCallWeeks: number
+  /** Second callers' day-call week blocks: the admin's adjustment + published rotas (not in total). */
+  dayCallWeeks: number; publishedDayCallWeeks: number
 }
 // State -> district -> clinic -> officer.
 export interface District { id: string; name: string; clinics: number }
@@ -478,7 +478,7 @@ export const api = {
     resendPersonInvite: (id: string) => post<InviteResult>(`/api/admin/people/${id}/resend`),
 
     tally: () => get<TallyRow[]>('/api/admin/tally'),
-    saveTally: (rows: { personId: string; weekday: number; weekendHoliday: number }[]) => put<TallyRow[]>('/api/admin/tally', rows),
+    saveTally: (rows: { personId: string; weekday: number; weekendHoliday: number; dayCallWeeks?: number }[]) => put<TallyRow[]>('/api/admin/tally', rows),
 
     people: () => get<AdminPerson[]>('/api/admin/people'),
     createPerson: (p: UpsertPerson) => post<SavePersonResult>('/api/admin/people', p),

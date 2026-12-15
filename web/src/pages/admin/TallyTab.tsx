@@ -9,7 +9,7 @@ import { ErrorBox, Loading } from '../../components/common'
 import { DUTY_LABEL, notifyError, notifyOk } from '../../lib'
 
 type Sort = 'name' | 'total' | 'weekendHoliday'
-type Edit = { weekday: number; weekendHoliday: number }
+type Edit = { weekday: number; weekendHoliday: number; dayCallWeeks: number }
 
 function SortHead({ by, label, sort, onSort }: { by: Sort; label: string; sort: Sort; onSort: (s: Sort) => void }) {
   return (
@@ -34,7 +34,8 @@ export function TallyTab() {
   const duty = chosenDuty && duties.includes(chosenDuty) ? chosenDuty : duties[0]
 
   const save = useMutation({
-    mutationFn: () => api.admin.saveTally([...edits!].map(([personId, e]) => ({ personId, ...e }))),
+    mutationFn: () => api.admin.saveTally([...edits!].map(([personId, { dayCallWeeks, ...e }]) =>
+      ({ personId, ...e, dayCallWeeks: duty === 'Second' ? dayCallWeeks : undefined }))),
     onSuccess: rows => {
       qc.setQueryData(['admin', 'tally'], rows)
       notifyOk(`${edits!.size} officer(s) updated.`)
@@ -56,11 +57,11 @@ export function TallyTab() {
   if (tally.error) return <ErrorBox error={tally.error} />
 
   const editing = edits !== null
-  const valueOf = (r: TallyRow): Edit => edits?.get(r.personId) ?? { weekday: r.weekday, weekendHoliday: r.weekendHoliday }
+  const valueOf = (r: TallyRow): Edit => edits?.get(r.personId) ?? { weekday: r.weekday, weekendHoliday: r.weekendHoliday, dayCallWeeks: r.dayCallWeeks }
   const change = (r: TallyRow, patch: Partial<Edit>) => setEdits(m => {
     const next = new Map(m)
     const v = { ...valueOf(r), ...patch }
-    if (v.weekday === r.weekday && v.weekendHoliday === r.weekendHoliday) next.delete(r.personId)
+    if (v.weekday === r.weekday && v.weekendHoliday === r.weekendHoliday && v.dayCallWeeks === r.dayCallWeeks) next.delete(r.personId)
     else next.set(r.personId, v)
     return next
   })
@@ -104,6 +105,7 @@ export function TallyTab() {
       <Text size="sm" c="dimmed">
         Shifts done so far. Publishing a rota adds its shifts automatically; edit a number to correct it or to enter history from
         before the app. Officers marked "Not set" count as the group average for weekend balancing.
+        {duty === 'Second' && ' Day call counts in weeks: each week of day call is one, however many days it had.'}
       </Text>
 
       <Paper className="panel">
@@ -156,7 +158,13 @@ export function TallyTab() {
                         <Text span fw={500}>{v.weekday + v.weekendHoliday}</Text>
                       </Tooltip>
                     </Table.Td>
-                    {duty === 'Second' && <Table.Td ta="right">{r.dayCallWeeks}</Table.Td>}
+                    {duty === 'Second' && (editing
+                      ? <Table.Td><NumberInput size="xs" min={0} value={v.dayCallWeeks} onChange={x => change(r, { dayCallWeeks: Number(x) || 0 })} /></Table.Td>
+                      : <Table.Td ta="right">
+                          <Tooltip label={`${r.publishedDayCallWeeks} from published rotas, ${r.dayCallWeeks - r.publishedDayCallWeeks} entered by admin`}>
+                            <Text span size="sm">{r.dayCallWeeks}</Text>
+                          </Tooltip>
+                        </Table.Td>)}
                   </Table.Tr>
                 )
               })}
@@ -167,7 +175,7 @@ export function TallyTab() {
                 <Table.Th ta="right">{sums.weekday}</Table.Th>
                 <Table.Th ta="right">{sums.weekend}</Table.Th>
                 <Table.Th ta="right">{sums.weekday + sums.weekend}</Table.Th>
-                {duty === 'Second' && <Table.Th ta="right">{rows.reduce((t, r) => t + r.dayCallWeeks, 0)}</Table.Th>}
+                {duty === 'Second' && <Table.Th ta="right">{rows.reduce((t, r) => t + valueOf(r).dayCallWeeks, 0)}</Table.Th>}
               </Table.Tr>
             </Table.Tfoot>
           </Table>

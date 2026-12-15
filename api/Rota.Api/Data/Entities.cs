@@ -98,6 +98,8 @@ public sealed class Person
     /// </summary>
     public int? TallyWeekdayAdjust { get; set; }
     public int? TallyWeekendHolidayAdjust { get; set; }
+    /// <summary>Second callers: day-call weeks added to the published ones (history from before the app, or a correction).</summary>
+    public int? TallyDayCallWeeksAdjust { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;

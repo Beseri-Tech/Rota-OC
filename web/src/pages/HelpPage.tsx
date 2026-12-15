@@ -128,6 +128,8 @@ export function HelpPage() {
             <List.Item><b>On call, 5pm–8am, every day:</b> one second caller from either department, shared out by the same rules as the first caller.</List.Item>
             <List.Item><b>Never on call on your own day-call day.</b></List.Item>
             <List.Item><b>Day call is shared out in weeks, not days:</b> each week is one turn, even a short one with a public holiday, and turns even out within each department over time. On-call shifts even out across all second callers.</List.Item>
+            <List.Item><b>A rota that starts mid-week carries the week on:</b> if the last rota ended on a Tuesday, the officers who had that Monday and Tuesday keep the rest of the week, and it counts as one week. Publish the previous rota first.</List.Item>
+            <List.Item>The admin can enter day-call weeks done before the app in the tally.</List.Item>
             <List.Item>Swaps are for on-call dates. The admin changes day call.</List.Item>
           </Items>
           <Text size="sm" c="dimmed">The DSA rota follows the first caller's rules. Specialists come later.</Text>

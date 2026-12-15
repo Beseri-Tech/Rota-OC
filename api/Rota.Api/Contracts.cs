@@ -152,9 +152,10 @@ public sealed record TransferPersonResult(Guid NewId, string Hospital);
 public sealed record TallyRowDto(
     Guid PersonId, string Code, string Name, OfficerStatus Status, string? ClinicName, string? District,
     int Weekday, int WeekendHoliday, int Total, int PublishedWeekday, int PublishedWeekendHoliday, bool Known,
-    Duty Duty = Duty.Primary, int DayCallWeeks = 0);
+    Duty Duty = Duty.Primary, int DayCallWeeks = 0, int PublishedDayCallWeeks = 0);
 
-public sealed record TallyUpdate(Guid PersonId, int Weekday, int WeekendHoliday);
+/// <param name="DayCallWeeks">Second callers' day-call weeks; null leaves them as they are.</param>
+public sealed record TallyUpdate(Guid PersonId, int Weekday, int WeekendHoliday, int? DayCallWeeks = null);
 
 // State -> district -> clinic -> officer.
 

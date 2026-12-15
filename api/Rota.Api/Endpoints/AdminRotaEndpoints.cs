@@ -40,8 +40,10 @@ public static class AdminRotaEndpoints
                 var callers = await SecondCallersAsync(db, period, input, ct);
                 if (callers is null)
                     return Results.Problem("Give every second caller a department (OMFS or Paeds) first.", statusCode: StatusCodes.Status409Conflict);
-                var second = await Task.Run(() => SecondCallPlanner.Generate(input, callers, ct), ct);
-                (result, dayCalls) = (second.OnCall, second.DayCalls.ToList());
+                var (carryOver, carryWarning) = await CarryOverAsync(db, period, ct);
+                var second = await Task.Run(() => SecondCallPlanner.Generate(input, callers, carryOver, ct), ct);
+                (result, dayCalls) = (carryWarning is null ? second.OnCall : second.OnCall with { Warnings = [carryWarning, .. second.OnCall.Warnings] },
+                    second.DayCalls.ToList());
             }
             else result = await Task.Run(() => new RotaGenerator().Generate(input, cancellationToken: ct), ct);
             log.LogInformation("Generated rota for {Period}: seed {Seed}, objective {Objective:F1}", period.Name, result.Seed, result.Objective);
@@ -455,6 +457,34 @@ public static class AdminRotaEndpoints
         var totals = await Totals.ForPeopleAsync(db, excludePeriodId: period.Id, ct: ct);
         return ids.Select(id => new SecondCaller(id, departments[id] == Department.Omfs,
             totals.GetValueOrDefault(id) is { Known: true } t ? t.DayCallWeeks : null)).ToList();
+    }
+
+    /// <summary>
+    /// A rota that starts mid-week continues that week's day call: who had it on the last working day before the start,
+    /// in the same rota's published period. A warning when the week began before the start but nothing is published for it.
+    /// </summary>
+    private static async Task<(Dictionary<bool, Guid>? Carry, string? Warning)> CarryOverAsync(RotaDbContext db, RotaPeriod period, CancellationToken ct)
+    {
+        var monday = DateOnly.FromDayNumber(SecondCallPlanner.WeekOf(period.StartDate));
+        if (monday == period.StartDate) return (null, null);
+        var earlier = await db.Assignments
+            .Where(a => a.Slot != ShiftSlot.OnCall && a.PersonId != null && a.Date >= monday && a.Date < period.StartDate &&
+                        db.Runs.Any(r => r.Id == a.RunId && r.IsPublished && r.PeriodId != period.Id && r.Period!.Duty == period.Duty))
+            .Select(a => new { a.Slot, a.Date, PersonId = a.PersonId!.Value })
+            .ToListAsync(ct);
+        if (earlier.Count == 0)
+        {
+            // Only a weekday before the start can have had day call (a rota starting on Saturday has nothing to carry).
+            bool weekdayBefore = Enumerable.Range(0, period.StartDate.DayNumber - monday.DayNumber)
+                .Any(i => monday.AddDays(i).DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday));
+            return (null, weekdayBefore
+                ? $"This rota starts mid-week, but no published rota has day call for {monday:d/M}–{period.StartDate.AddDays(-1):d/M}: " +
+                  "the week is planned afresh. Publish the previous rota first to carry the week on."
+                : null);
+        }
+        var carry = earlier.GroupBy(a => a.Slot == ShiftSlot.DayCallOmfs)
+            .ToDictionary(g => g.Key, g => g.MaxBy(a => a.Date)!.PersonId);
+        return (carry, null);
     }
 
     private static RunDto ToDto(RotaRun r)

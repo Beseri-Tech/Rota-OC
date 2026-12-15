@@ -1027,6 +1027,9 @@ namespace Rota.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<int?>("TallyDayCallWeeksAdjust")
+                        .HasColumnType("integer");
+
                     b.Property<int?>("TallyWeekdayAdjust")
                         .HasColumnType("integer");
 

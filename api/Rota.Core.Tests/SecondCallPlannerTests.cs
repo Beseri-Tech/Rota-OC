@@ -84,6 +84,28 @@ public class SecondCallPlannerTests
         Assert.Contains("Day call Paeds per officer: 1-4 week(s).", result.OnCall.Warnings);
     }
 
+    [Fact]
+    public void A_rota_starting_mid_week_keeps_that_weeks_officer_unless_they_are_away()
+    {
+        // The last rota ended on Tuesday 1 Dec: its officers carry Wednesday to Friday, and it isn't a new week for them.
+        var people = Enumerable.Range(0, 11)
+            .Select(i => new RotaPerson(Guid.NewGuid(), $"S{i}", i == 9 ? Enumerable.Range(0, 3).Select(new DateOnly(2026, 12, 2).AddDays).ToHashSet()
+                : new HashSet<DateOnly>(), new HashSet<DateOnly>())).ToList();
+        var callers = people.Select((p, i) => new SecondCaller(p.Id, Omfs: i < 8, 0)).ToList();
+        var input = new RotaInput(people, new DateOnly(2026, 12, 2), Dec31, new HashSet<DateOnly> { Christmas }, Seed: 7);
+        var carry = new Dictionary<bool, Guid> { [true] = people[0].Id, [false] = people[9].Id };   // Paeds S9 is on leave 2-4 Dec
+        var result = SecondCallPlanner.Generate(input, callers, carry);
+
+        var firstWeek = result.DayCalls.Where(d => d.Date <= new DateOnly(2026, 12, 4)).ToList();
+        Assert.All(firstWeek.Where(d => d.Omfs), d => Assert.Equal(people[0].Id, d.PersonId));
+        Assert.Single(firstWeek.Where(d => !d.Omfs).Select(d => d.PersonId).Distinct());
+        Assert.DoesNotContain(firstWeek, d => d.PersonId == people[9].Id);
+        Assert.Contains(result.OnCall.Warnings, w => w.Contains("S9 had the start of this week in the last rota but is on leave"));
+
+        // The carried week was counted last time, so S0 is still first in line and gets another week this month.
+        Assert.Equal(2, WeeksPerOfficer(result, omfs: true)[people[0].Id]);
+    }
+
     private static Dictionary<Guid, int> WeeksPerOfficer(SecondCallResult result, bool omfs) => result.DayCalls
         .Where(d => d.Omfs == omfs).GroupBy(d => d.PersonId!.Value).ToDictionary(g => g.Key, g => SecondCallPlanner.Weeks(g.Select(d => d.Date)));
 }

@@ -16,7 +16,7 @@ public static class AdminTallyEndpoints
 
         g.MapPut("/", async (List<TallyUpdate> updates, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
-            if (updates.Any(u => u.Weekday is < 0 or > 10_000 || u.WeekendHoliday is < 0 or > 10_000))
+            if (updates.Any(u => u.Weekday is < 0 or > 10_000 || u.WeekendHoliday is < 0 or > 10_000 || u.DayCallWeeks is < 0 or > 10_000))
                 return Results.ValidationProblem(new Dictionary<string, string[]> { ["tally"] = ["Numbers must be 0 or more."] });
 
             var ids = updates.Select(u => u.PersonId).ToHashSet();
@@ -31,8 +31,9 @@ public static class AdminTallyEndpoints
                 // Store the difference so "adjustment + published" shows exactly what the admin typed.
                 p.TallyWeekdayAdjust = u.Weekday - t.PublishedWeekday;
                 p.TallyWeekendHolidayAdjust = u.WeekendHoliday - t.PublishedWeekendHoliday;
+                if (u.DayCallWeeks is { } weeks) p.TallyDayCallWeeksAdjust = weeks - t.PublishedDayCallWeeks;
                 Mapping.Log(db, http, "tally.update", p.Id, null, p.Id,
-                    new { t.Weekday, t.WeekendHoliday }, new { u.Weekday, u.WeekendHoliday });
+                    new { t.Weekday, t.WeekendHoliday, t.DayCallWeeks }, new { u.Weekday, u.WeekendHoliday, DayCallWeeks = u.DayCallWeeks ?? t.DayCallWeeks });
             }
             await db.SaveChangesAsync(ct);
             return Results.Ok(await RowsAsync(db, ct));
@@ -55,7 +56,7 @@ public static class AdminTallyEndpoints
         {
             var t = totals.GetValueOrDefault(p.Id, PersonTotals.Unknown);
             return new TallyRowDto(p.Id, p.Code, p.Name, p.Status, p.Clinic?.Name, p.Clinic?.District?.Name,
-                t.Weekday, t.WeekendHoliday, t.Total, t.PublishedWeekday, t.PublishedWeekendHoliday, t.Known, p.Duty, t.DayCallWeeks);
+                t.Weekday, t.WeekendHoliday, t.Total, t.PublishedWeekday, t.PublishedWeekendHoliday, t.Known, p.Duty, t.DayCallWeeks, t.PublishedDayCallWeeks);
         }).ToList();
     }
 }
