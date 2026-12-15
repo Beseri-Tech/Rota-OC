@@ -2,6 +2,7 @@ import { useRouter } from 'expo-router'
 import * as WebBrowser from 'expo-web-browser'
 import { useState } from 'react'
 import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { documentViewUrl } from '@/api/documents'
 import { kindLabel, type LeaveRequestRange, type LeaveRequestStatus, useCancelLeaveRange, useMyLeaveRequests } from '@/api/leave-requests'
@@ -114,12 +115,13 @@ function Row({ r, onWithdraw }: { r: LeaveRequestRange; onWithdraw: () => void }
 
 function WithdrawSheet({ range, onClose }: { range: LeaveRequestRange | null; onClose: () => void }) {
   const t = useTheme()
+  const { bottom } = useSafeAreaInsets()   // room for Android's 3-button bar (0 with gesture navigation)
   const cancel = useCancelLeaveRange()
   const close = () => onClose()
   return (
     <Modal visible={!!range} transparent animationType="fade" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="Close">
-        <Pressable style={[styles.sheet, { backgroundColor: t.card }]} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { backgroundColor: t.card, paddingBottom: styles.sheet.paddingBottom + bottom }]} onPress={() => {}}>
           <Text style={[ui.h2, { color: t.ink }]}>Withdraw this request?</Text>
           {range ? <Text style={[ui.body, { color: t.text2 }]}>{rangeWords(range.startDate, range.endDate)} will no longer be waiting for the admin.</Text> : null}
           <View style={styles.actions}>

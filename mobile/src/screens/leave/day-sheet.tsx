@@ -1,5 +1,6 @@
 import { format, parseISO } from 'date-fns'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { Icon, type IconName, styles as ui } from '@/components/ui'
 import { radius, space, useTheme } from '@/theme'
@@ -14,6 +15,7 @@ export function DaySheet({ date, subtitle, state, leaveReason, onPick, onClose }
   onPick: (s: DayState) => void; onClose: () => void
 }) {
   const t = useTheme()
+  const { bottom } = useSafeAreaInsets()   // room for Android's 3-button bar (0 with gesture navigation)
   const row = (label: string, icon: IconName, target: DayState, reason: string | null, selected: boolean, color: string) => (
     <Pressable
       key={label}
@@ -35,7 +37,7 @@ export function DaySheet({ date, subtitle, state, leaveReason, onPick, onClose }
   return (
     <Modal visible={!!date} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close">
-        <Pressable style={[styles.sheet, { backgroundColor: t.card }]} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { backgroundColor: t.card, paddingBottom: styles.sheet.paddingBottom + bottom }]} onPress={() => {}}>
           {date ? (
             <View style={{ paddingHorizontal: space.page, paddingBottom: space.sm, gap: 2 }}>
               <Text style={[ui.h2, { color: t.ink }]}>{format(parseISO(date), 'EEEE d MMMM')}</Text>

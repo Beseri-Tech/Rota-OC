@@ -1,6 +1,7 @@
 import { format, parseISO } from 'date-fns'
 import { useState } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import type { Period } from '@/api/types'
 import { Icon, styles as ui } from '@/components/ui'
@@ -34,6 +35,7 @@ export function PeriodPicker({ periods, current, onPick, label, status, hint }: 
   label: string; status: (p: Period) => PeriodStatus; hint?: string
 }) {
   const t = useTheme()
+  const { bottom } = useSafeAreaInsets()   // room for Android's 3-button bar (0 with gesture navigation)
   const [open, setOpen] = useState(false)
   const now = status(current)
   return (
@@ -54,7 +56,7 @@ export function PeriodPicker({ periods, current, onPick, label, status, hint }: 
 
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)} statusBarTranslucent navigationBarTranslucent>
         <Pressable style={styles.backdrop} onPress={() => setOpen(false)} accessibilityLabel="Close">
-          <Pressable style={[styles.sheet, { backgroundColor: t.card }]} onPress={() => {}}>
+          <Pressable style={[styles.sheet, { backgroundColor: t.card, paddingBottom: styles.sheet.paddingBottom + bottom }]} onPress={() => {}}>
             <Text style={[ui.h2, { color: t.ink, paddingHorizontal: space.page, paddingBottom: space.sm }]}>Choose a period</Text>
             {periods.map(p => {
               const on = p.id === current.id
