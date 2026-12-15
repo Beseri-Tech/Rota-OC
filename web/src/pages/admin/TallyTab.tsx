@@ -116,7 +116,7 @@ export function TallyTab() {
                 <Table.Th ta="right" w={130} fw={500} c="var(--text-2)">Weekday</Table.Th>
                 <Table.Th ta="right" w={160}><SortHead by="weekendHoliday" label="Weekend and PH" sort={sort} onSort={setSort} /></Table.Th>
                 <Table.Th ta="right" w={110}><SortHead by="total" label="Total" sort={sort} onSort={setSort} /></Table.Th>
-                {duty === 'Second' && <Table.Th ta="right" w={110} fw={500} c="var(--text-2)">Day call</Table.Th>}
+                {duty === 'Second' && <Table.Th ta="right" w={110} fw={500} c="var(--text-2)">Day-call weeks</Table.Th>}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -156,7 +156,7 @@ export function TallyTab() {
                         <Text span fw={500}>{v.weekday + v.weekendHoliday}</Text>
                       </Tooltip>
                     </Table.Td>
-                    {duty === 'Second' && <Table.Td ta="right">{r.dayCalls}</Table.Td>}
+                    {duty === 'Second' && <Table.Td ta="right">{r.dayCallWeeks}</Table.Td>}
                   </Table.Tr>
                 )
               })}
@@ -167,7 +167,7 @@ export function TallyTab() {
                 <Table.Th ta="right">{sums.weekday}</Table.Th>
                 <Table.Th ta="right">{sums.weekend}</Table.Th>
                 <Table.Th ta="right">{sums.weekday + sums.weekend}</Table.Th>
-                {duty === 'Second' && <Table.Th ta="right">{rows.reduce((t, r) => t + r.dayCalls, 0)}</Table.Th>}
+                {duty === 'Second' && <Table.Th ta="right">{rows.reduce((t, r) => t + r.dayCallWeeks, 0)}</Table.Th>}
               </Table.Tr>
             </Table.Tfoot>
           </Table>

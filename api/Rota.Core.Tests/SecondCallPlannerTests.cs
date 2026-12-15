@@ -36,7 +36,7 @@ public class SecondCallPlannerTests
         Assert.Equal(22, result.DayCalls.Count / 2);
 
         // Each week has one officer per department.
-        foreach (var week in result.DayCalls.GroupBy(d => (d.Omfs, d.Date.DayNumber - ((int)d.Date.DayOfWeek + 6) % 7)))
+        foreach (var week in result.DayCalls.GroupBy(d => (d.Omfs, SecondCallPlanner.WeekOf(d.Date))))
             Assert.Single(week.Select(d => d.PersonId).Distinct());
     }
 
@@ -61,9 +61,29 @@ public class SecondCallPlannerTests
         Assert.Single(firstWeek);
         Assert.NotEqual(people[8].Id, firstWeek[0]);
 
-        // Paeds: 3 officers share 5 weeks, so nobody has more than two weeks.
-        var paeds = result.DayCalls.Where(d => !d.Omfs).GroupBy(d => d.PersonId).Select(g => g.Count()).ToList();
+        // Paeds: 3 officers share 5 weeks, so two weeks each at most.
+        var paeds = WeeksPerOfficer(result, omfs: false);
         Assert.Equal(3, paeds.Count);
-        Assert.True(paeds.Max() <= 10, string.Join(",", paeds));
+        Assert.True(paeds.Values.Max() <= 2, string.Join(",", paeds.Values));
     }
+
+    [Fact]
+    public void Day_call_is_balanced_in_week_blocks_not_days()
+    {
+        // 2 Paeds officers, 5 weeks of 4, 5, 5, 4 (Christmas) and 4 working days: 3 and 2 blocks, whatever their length.
+        var people = Enumerable.Range(0, 4)
+            .Select(i => new RotaPerson(Guid.NewGuid(), $"S{i}", new HashSet<DateOnly>(), new HashSet<DateOnly>())).ToList();
+        var input = new RotaInput(people, Dec1, Dec31, new HashSet<DateOnly> { Christmas }, Seed: 7);
+        var even = SecondCallPlanner.Generate(input, people.Select((p, i) => new SecondCaller(p.Id, Omfs: i < 2, 0)).ToList());
+        Assert.Equal([2, 3], WeeksPerOfficer(even, omfs: false).Values.Order());
+
+        // History is in weeks too: three blocks behind catches up (3 + 1), then they alternate (4 and 4 overall).
+        var behind = people[2].Id;
+        var result = SecondCallPlanner.Generate(input, people.Select((p, i) => new SecondCaller(p.Id, Omfs: i < 2, p.Id == behind ? 0 : 3)).ToList());
+        Assert.Equal(4, WeeksPerOfficer(result, omfs: false)[behind]);
+        Assert.Contains("Day call Paeds per officer: 1-4 week(s).", result.OnCall.Warnings);
+    }
+
+    private static Dictionary<Guid, int> WeeksPerOfficer(SecondCallResult result, bool omfs) => result.DayCalls
+        .Where(d => d.Omfs == omfs).GroupBy(d => d.PersonId!.Value).ToDictionary(g => g.Key, g => SecondCallPlanner.Weeks(g.Select(d => d.Date)));
 }

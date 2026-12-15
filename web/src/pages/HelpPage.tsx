@@ -127,7 +127,7 @@ export function HelpPage() {
             <List.Item><b>Day call, 8am–5pm, Monday to Friday:</b> one OMFS and one Paeds officer each working day, for a whole week at a time. Weekends and public holidays have no day call.</List.Item>
             <List.Item><b>On call, 5pm–8am, every day:</b> one second caller from either department, shared out by the same rules as the first caller.</List.Item>
             <List.Item><b>Never on call on your own day-call day.</b></List.Item>
-            <List.Item>Day-call weeks even out within each department over time; on-call shifts even out across all second callers.</List.Item>
+            <List.Item><b>Day call is shared out in weeks, not days:</b> each week is one turn, even a short one with a public holiday, and turns even out within each department over time. On-call shifts even out across all second callers.</List.Item>
             <List.Item>Swaps are for on-call dates. The admin changes day call.</List.Item>
           </Items>
           <Text size="sm" c="dimmed">The DSA rota follows the first caller's rules. Specialists come later.</Text>

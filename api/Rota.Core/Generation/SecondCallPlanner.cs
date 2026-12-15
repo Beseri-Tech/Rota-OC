@@ -3,8 +3,8 @@ using System.Globalization;
 namespace Rota.Core.Generation;
 
 /// <param name="Omfs">OMFS (true) or Paeds (false): day call needs one of each.</param>
-/// <param name="PriorDayCalls">Day-call days done before this rota; null = unknown (the department's average is used).</param>
-public sealed record SecondCaller(Guid Id, bool Omfs, int? PriorDayCalls = null);
+/// <param name="PriorDayCallWeeks">Day-call week blocks done before this rota; null = unknown (the department's average is used).</param>
+public sealed record SecondCaller(Guid Id, bool Omfs, int? PriorDayCallWeeks = null);
 
 /// <param name="PersonId">null = nobody in the department was free.</param>
 public sealed record DayCall(DateOnly Date, bool Omfs, Guid? PersonId);
@@ -15,13 +15,18 @@ public sealed record SecondCallResult(RotaResult OnCall, IReadOnlyList<DayCall> 
 /// Second-caller rota: day call (8am-5pm on working days, one OMFS and one Paeds officer) and the 5pm-8am on-call.
 ///
 ///  - Day call goes in weekly blocks: the same officer covers every working day of a week, as the department plans it.
-///    Each week goes to the free officer of that department with the fewest day-call days so far (history + this rota).
-///    If nobody is free all week, the officer free on most of its days takes those and the rest go day by day.
+///    Each week goes to the free officer of that department with the fewest day-call weeks so far (history + this rota):
+///    a week counts as one block however many working days it has, so a short week (public holiday) is still a turn.
+///    If nobody is free all week, the officer free on most of its days takes the block and the rest go day by day;
+///    an officer who covers part of a week has that week counted too.
 ///  - The on-call is the primary rota's generator, with each officer's day-call days counted as leave: nobody is on call
 ///    the evening of their own day call, and the primary rules (equal totals, weekend balance, no back-to-back) hold.
 /// </summary>
 public static class SecondCallPlanner
 {
+    /// <summary>The Monday of the date's week, as a day number: day call is planned and counted per week.</summary>
+    public static int WeekOf(DateOnly d) => d.DayNumber - ((int)d.DayOfWeek + 6) % 7;
+
     public static SecondCallResult Generate(RotaInput input, IReadOnlyList<SecondCaller> callers, CancellationToken ct = default)
     {
         var warnings = new List<string>();
@@ -62,21 +67,22 @@ public static class SecondCallPlanner
             return workingDays.Select(d => new DayCall(d, omfs, null)).ToList();
         }
 
-        var known = dept.Where(c => c.PriorDayCalls.HasValue).Select(c => c.PriorDayCalls!.Value).ToList();
+        var known = dept.Where(c => c.PriorDayCallWeeks.HasValue).Select(c => c.PriorDayCallWeeks!.Value).ToList();
         double average = known.Count > 0 ? known.Average() : 0;
-        var load = dept.ToDictionary(c => c.Id, c => c.PriorDayCalls ?? average);
+        var load = dept.ToDictionary(c => c.Id, c => c.PriorDayCallWeeks ?? average);
         bool Free(Guid id, DateOnly d) => !byId[id].Leave.Contains(d);
         Guid? lastWeek = null;
 
         // Weeks start on Monday.
-        foreach (var week in workingDays.GroupBy(d => d.DayNumber - ((int)d.DayOfWeek + 6) % 7))
+        foreach (var week in workingDays.GroupBy(WeekOf))
         {
             var days = week.ToList();
-            // Free all week, fewest day-call days, and on a tie not the officer who just had last week; else the most free.
+            // Free all week, fewest day-call weeks, and on a tie not the officer who just had last week; else the most free.
             var block = dept.Where(c => days.All(d => Free(c.Id, d)))
                             .OrderBy(c => load[c.Id]).ThenBy(c => c.Id == lastWeek).FirstOrDefault()
                         ?? dept.OrderByDescending(c => days.Count(d => Free(c.Id, d))).ThenBy(c => load[c.Id]).First();
             lastWeek = block.Id;
+            var worked = new HashSet<Guid>();
 
             foreach (var d in days)
             {
@@ -86,17 +92,21 @@ public static class SecondCallPlanner
                     warnings.Add($"Day call {name} {Fmt(d)}: every {name} second caller is on leave.");
                 else
                 {
-                    load[who.Id]++;
+                    worked.Add(who.Id);
                     if (who != block) warnings.Add($"Day call {name} {Fmt(d)}: {byId[who.Id].Name} covers ({byId[block.Id].Name} is on leave).");
                 }
                 result.Add(new DayCall(d, omfs, who?.Id));
             }
+            foreach (var id in worked) load[id]++;
         }
 
-        var counts = dept.ToDictionary(c => c.Id, c => result.Count(r => r.PersonId == c.Id));
-        warnings.Add($"Day call {name} per officer: {counts.Values.Min()}-{counts.Values.Max()} day(s).");
+        var counts = dept.ToDictionary(c => c.Id, c => Weeks(result.Where(r => r.PersonId == c.Id).Select(r => r.Date)));
+        warnings.Add($"Day call {name} per officer: {counts.Values.Min()}-{counts.Values.Max()} week(s).");
         return result;
     }
+
+    /// <summary>Week blocks in one officer's day-call dates of one department.</summary>
+    public static int Weeks(IEnumerable<DateOnly> dates) => dates.Select(WeekOf).Distinct().Count();
 
     private static string Fmt(DateOnly d) => d.ToString("d/M/yyyy", CultureInfo.InvariantCulture);
 }

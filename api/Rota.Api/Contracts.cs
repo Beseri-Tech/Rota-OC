@@ -152,7 +152,7 @@ public sealed record TransferPersonResult(Guid NewId, string Hospital);
 public sealed record TallyRowDto(
     Guid PersonId, string Code, string Name, OfficerStatus Status, string? ClinicName, string? District,
     int Weekday, int WeekendHoliday, int Total, int PublishedWeekday, int PublishedWeekendHoliday, bool Known,
-    Duty Duty = Duty.Primary, int DayCalls = 0);
+    Duty Duty = Duty.Primary, int DayCallWeeks = 0);
 
 public sealed record TallyUpdate(Guid PersonId, int Weekday, int WeekendHoliday);
 
@@ -226,7 +226,7 @@ public sealed record ReviewRequest(DateOnly? SwapDeadline);
 
 public sealed record RunStatDto(
     Guid PersonId, string Code, string Name, int Total, int Weekday, int WeekendHoliday,
-    int LeaveDays, int? PriorWeekendHoliday, int DayCalls = 0);
+    int LeaveDays, int? PriorWeekendHoliday, int DayCallWeeks = 0);
 
 public sealed record RunDto(
     Guid Id, Guid PeriodId, DateTimeOffset CreatedAt, int Seed, bool IsPublished, bool IsInReview,

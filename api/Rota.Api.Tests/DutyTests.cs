@@ -72,7 +72,8 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             Assert.Equal(d.Slot == ShiftSlot.DayCallOmfs ? Department.Omfs : Department.Paeds, second[d.PersonId!.Value].Department);
             Assert.NotEqual(d.PersonId, onCall.Single(o => o.Date == d.Date).PersonId);
         });
-        Assert.Equal(dayCalls.Count, secondRun.Stats.Sum(s => s.DayCalls));
+        // Day call counts in week blocks: December has 5 weeks with working days, one block a week per department.
+        Assert.Equal(10, secondRun.Stats.Sum(s => s.DayCallWeeks));
         // 25 Dec is a public holiday, so a Friday with no day call: 22 working days, two day-call officers each.
         Assert.DoesNotContain(dayCalls, d => d.Date == Christmas);
         Assert.Equal(44, dayCalls.Count);

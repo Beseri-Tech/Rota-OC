@@ -280,7 +280,7 @@ function GeneratorNotes({ warnings, attention }: { warnings: string[]; attention
 
 function Stats({ detail }: { detail: RunDetail }) {
   const [sort, setSort] = useState<'name' | 'total' | 'weekend' | 'prior'>('name')
-  const dayCalls = detail.stats.some(s => s.dayCalls > 0)
+  const dayCalls = detail.stats.some(s => s.dayCallWeeks > 0)
   const rows = useMemo(() => {
     const s = [...detail.stats]
     const key = {
@@ -311,7 +311,7 @@ function Stats({ detail }: { detail: RunDetail }) {
               <Table.Th ta="right" fw={500} c="var(--text-2)">Weekday</Table.Th>
               {th('weekend', 'Weekend and PH')}
               {th('prior', 'Prior weekend to after')}
-              {dayCalls && <Table.Th ta="right" fw={500} c="var(--text-2)">Day call</Table.Th>}
+              {dayCalls && <Table.Th ta="right" fw={500} c="var(--text-2)">Day-call weeks</Table.Th>}
               <Table.Th ta="right" fw={500} c="var(--text-2)">Leave</Table.Th>
             </Table.Tr>
           </Table.Thead>
@@ -327,7 +327,7 @@ function Stats({ detail }: { detail: RunDetail }) {
                     ? <Tooltip label="No history – the group average was used"><Text span c="dimmed">? → {s.weekendHoliday}</Text></Tooltip>
                     : `${s.priorWeekendHoliday} → ${s.priorWeekendHoliday + s.weekendHoliday}`}
                 </Table.Td>
-                {dayCalls && <Table.Td ta="right">{s.dayCalls}</Table.Td>}
+                {dayCalls && <Table.Td ta="right">{s.dayCallWeeks}</Table.Td>}
                 <Table.Td ta="right" c="dimmed">{s.leaveDays}</Table.Td>
               </Table.Tr>
             ))}
@@ -414,7 +414,7 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
   const counts = new Map(detail.stats.map(s => [s.personId, s]))
   const options = detail.stats.map(s => ({
     value: s.personId,
-    label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend${s.dayCalls ? `, ${s.dayCalls} day call` : ''}`,
+    label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend${s.dayCallWeeks ? `, ${s.dayCallWeeks} day-call wk` : ''}`,
   }))
 
   const save = useMutation({

@@ -454,7 +454,7 @@ public static class AdminRotaEndpoints
         if (departments.Values.Any(d => d is null)) return null;
         var totals = await Totals.ForPeopleAsync(db, excludePeriodId: period.Id, ct: ct);
         return ids.Select(id => new SecondCaller(id, departments[id] == Department.Omfs,
-            totals.GetValueOrDefault(id) is { Known: true } t ? t.DayCalls : null)).ToList();
+            totals.GetValueOrDefault(id) is { Known: true } t ? t.DayCallWeeks : null)).ToList();
     }
 
     private static RunDto ToDto(RotaRun r)
@@ -493,7 +493,7 @@ public static class AdminRotaEndpoints
                 var t = totals.GetValueOrDefault(p.Id, PersonTotals.Unknown);
                 return new RunStatDto(p.Id, p.Code, p.Name, mine.Count, mine.Count(a => !a.IsWeekendHoliday),
                     mine.Count(a => a.IsWeekendHoliday), leaveCounts.GetValueOrDefault(p.Id), t.Known ? t.WeekendHoliday : null,
-                    all.Count - mine.Count);
+                    all.Where(a => a.Slot != ShiftSlot.OnCall).Select(a => (a.Slot, SecondCallPlanner.WeekOf(a.Date))).Distinct().Count());
             })
             .ToList();
 

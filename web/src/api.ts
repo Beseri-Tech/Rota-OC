@@ -228,8 +228,8 @@ export interface TallyRow {
   personId: string; code: string; name: string; status: OfficerStatus; clinicName: string | null; district: string | null
   weekday: number; weekendHoliday: number; total: number; publishedWeekday: number; publishedWeekendHoliday: number
   known: boolean; duty: Duty
-  /** Second callers' day-call days in published rotas (not in total). */
-  dayCalls: number
+  /** Second callers' day-call week blocks in published rotas (not in total). */
+  dayCallWeeks: number
 }
 // State -> district -> clinic -> officer.
 export interface District { id: string; name: string; clinics: number }
@@ -284,7 +284,7 @@ export interface Run {
 }
 export interface RunStat {
   personId: string; code: string; name: string; total: number; weekday: number; weekendHoliday: number
-  leaveDays: number; priorWeekendHoliday: number | null; dayCalls: number
+  leaveDays: number; priorWeekendHoliday: number | null; dayCallWeeks: number
 }
 
 /** Every duty's published rota for one month, side by side. */
