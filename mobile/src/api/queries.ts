@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { get, post, put } from './client'
-import type { Entries, Holiday, LeaveRules, Me, Notifications, Period, PersonProfile, PublishedRota, Shift } from './types'
+import type { Entries, Holiday, LeaveRules, Me, Notifications, Period, PersonProfile, PublishedRota, Shift, TimetableMonth } from './types'
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => get<Me>('/api/auth/me') })
 
@@ -11,6 +11,10 @@ export const useShifts = (personId: string | null | undefined) =>
     queryFn: () => get<Shift[]>(`/api/people/${personId}/shifts`),
     enabled: !!personId,
   })
+
+/** Every rota's published shifts for the given months (YYYY-MM), for Home's on-call cards. */
+export const useTimetable = (months: string[]) =>
+  useQuery({ queryKey: ['timetable', ...months], queryFn: () => Promise.all(months.map(m => get<TimetableMonth>(`/api/timetable?month=${m}`))) })
 
 export const usePeriods = () => useQuery({ queryKey: ['periods'], queryFn: () => get<Period[]>('/api/periods') })
 

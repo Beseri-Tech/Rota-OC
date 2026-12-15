@@ -18,15 +18,29 @@ export interface RotaDay {
 export interface PublishedRota { period: Period; runId: string; days: RotaDay[]; inReview: boolean }
 export interface Shift {
   date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; periodId: string; periodName: string
-  inReview: boolean; runId: string
+  inReview: boolean; runId: string; slot?: ShiftSlot
 }
 export interface AppNotification { id: number; kind: string; title: string; body: string | null; link: string | null; createdAt: string; read: boolean }
 export interface Notifications { items: AppNotification[]; unread: number }
 export interface FacilityRef { id: string; name: string; code: string; weekendDays: number[] | null }
+export type Duty = 'Primary' | 'Second' | 'Specialist' | 'Dsa'
+export type Department = 'Omfs' | 'Paeds'
+/** A rota day's slot: the on-call, a second caller's day call (8am-5pm), or a specialist's department. */
+export type ShiftSlot = 'OnCall' | 'DayCallOmfs' | 'DayCallPaeds' | 'SpecialistOmfs' | 'SpecialistPaeds'
+
 export interface Me {
   accountId: string; email: string; role: AccountRole; personId: string | null; personName: string | null
   mustChangePassword: boolean; facility: FacilityRef | null
+  /** The rota they are on (people on a rota only). */
+  duty?: Duty | null
+  /** Their name card: position and grade come from the ETAP profile. */
+  card?: { department: Department | null; clinicName: string | null; position: string | null; grade: string | null; phone: string | null } | null
 }
+
+/** Every rota's published shifts for a month (GET /api/timetable?month=YYYY-MM). */
+export interface TimetableCell { duty: Duty; slot: ShiftSlot; personId: string | null; name: string | null; phone: string | null }
+export interface TimetableDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; cells: TimetableCell[] }
+export interface TimetableMonth { year: number; month: number; duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
 
 /** Auth contract (POST /api/auth/token and /token/refresh). */
 export interface TokenResponse {

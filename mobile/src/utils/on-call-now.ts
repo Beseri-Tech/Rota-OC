@@ -1,21 +1,22 @@
-import type { RotaDay } from '../api/types'
-
 /**
  * Who covers right now. Usual hours (as the ETAP claim): working days 17:00 to 08:00 next day, weekends and public
  * holidays 08:00 to 08:00. So before 08:00 it is still yesterday's officer, and between 08:00 and 17:00 on a working
  * day nobody is on call yet: today's officer starts at 17:00.
  */
-export type Coverage = {
+export type Coverage<D extends Day = Day> = {
   /** The rota date whose officer this is. */
   date: string
-  day: RotaDay | undefined
+  day: D | undefined
   /** now: on call at this moment; later: starts later today. */
   status: 'now' | 'later'
   /** e.g. "Until 08:00", "Until 08:00 tomorrow", "From 17:00 today". */
   hours: string
 }
 
-export function onCallNow(now: Date, today: string, yesterday: string, dayOf: (date: string) => RotaDay | undefined): Coverage {
+/** Any rota or timetable day: only whether it is a weekend or public holiday matters here. */
+type Day = { isWeekendHoliday: boolean }
+
+export function onCallNow<D extends Day>(now: Date, today: string, yesterday: string, dayOf: (date: string) => D | undefined): Coverage<D> {
   const hour = now.getHours()
   if (hour < 8) return { date: yesterday, day: dayOf(yesterday), status: 'now', hours: 'Until 08:00' }
   const day = dayOf(today)
@@ -26,8 +27,8 @@ export function onCallNow(now: Date, today: string, yesterday: string, dayOf: (d
 }
 
 /** Who takes over after `cover`: today's officer after yesterday's, tomorrow's after today's. None while today's hasn't started. */
-export function nextOnCall(cover: Coverage, today: string, tomorrow: string, dayOf: (date: string) => RotaDay | undefined):
-  { date: string; day: RotaDay | undefined; hours: string } | null {
+export function nextOnCall<D extends Day>(cover: Coverage<D>, today: string, tomorrow: string, dayOf: (date: string) => D | undefined):
+  { date: string; day: D | undefined; hours: string } | null {
   if (cover.status === 'later') return null
   const date = cover.date === today ? tomorrow : today
   const day = dayOf(date)
