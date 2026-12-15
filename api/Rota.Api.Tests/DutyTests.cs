@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using ClosedXML.Excel;
 using Rota.Api.Data;
 
 namespace Rota.Api.Tests;
@@ -20,6 +21,16 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         AccountRole role = AccountRole.Officer) =>
         admin.PostAsJsonAsync("/api/admin/people", new UpsertPersonRequest(name, null, Email: email ? ApiFixture.EmailFor(name) : null,
             Role: role, Duty: duty, Department: dept), ApiFixture.Json);
+
+    /// <summary>The first sheet of a downloaded workbook.</summary>
+    private static async Task<IXLWorksheet> SheetAsync(HttpClient client, string url)
+    {
+        var res = await client.GetAsync(url);
+        if (!res.IsSuccessStatusCode) Assert.Fail($"{(int)res.StatusCode}: {await res.Content.ReadAsStringAsync()}");
+        return new XLWorkbook(new MemoryStream(await res.Content.ReadAsByteArrayAsync())).Worksheets.First();
+    }
+
+    private static string[] HeaderRow(IXLWorksheet ws) => ws.Row(1).CellsUsed().Select(c => c.GetString()).ToArray();
 
     private static async Task<RunDetailDto> PublishAsync(HttpClient admin, Duty duty, DateOnly? start = null, DateOnly? end = null)
     {
@@ -70,6 +81,13 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         var month = await Read<TimetableMonthDto>(await admin.GetAsync("/api/timetable?month=2026-12"));
         Assert.Equal("Dr Rahim", month.Days.Single(d => d.Date == new DateOnly(2026, 12, 3)).Cells
             .Single(c => c.Duty == Duty.Specialist && c.Slot == ShiftSlot.SpecialistOmfs).Name);
+
+        // Its exports: a column per department, and a report with no generator reasons to give.
+        var sheet = await SheetAsync(admin, $"/api/admin/runs/{run.Run.Id}/timetable.xlsx");
+        Assert.Equal(["Date", "Day", "Specialist OMFS", "Specialist PAEDS"], HeaderRow(sheet));
+        Assert.Equal("Dr Rahim", sheet.Cell(4, 3).GetString());   // 3 Dec
+        var report = await admin.GetAsync($"/api/admin/runs/{run.Run.Id}/report.pdf");
+        Assert.Equal("application/pdf", report.Content.Headers.ContentType?.MediaType);
     }
 
     [Fact]
@@ -154,6 +172,19 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal(("Christmas", true), (christmas.HolidayName, christmas.IsWeekendHoliday));
         Assert.Equal([ShiftSlot.OnCall, ShiftSlot.OnCall, ShiftSlot.OnCall], christmas.Cells.Select(c => c.Slot));
         Assert.Empty(month.Duties.Single(d => d.Duty == Duty.Specialist).Periods);
+
+        // The month to print: every rota's columns, for anyone signed in; the second caller rota's own export has its day call.
+        var nadiahId = second.Values.First().Id;
+        var reader = await ApiFixture.OfficerClientAsync(app, admin, nadiahId);
+        var printed = await SheetAsync(reader, "/api/timetable.xlsx?month=2026-12");
+        Assert.Equal(["Date", "Day", "First caller", "Day call OMFS", "Day call PAEDS", "Second caller", "DSA"], HeaderRow(printed));
+        Assert.Equal(dec7.Single(c => c.Slot == ShiftSlot.DayCallPaeds).Name, printed.Cell(8, 5).GetString());
+        Assert.Equal("Friday (Christmas)", printed.Cell(26, 2).GetString());
+        var pdf = await reader.GetAsync("/api/timetable.pdf?month=2026-12");
+        Assert.Equal("application/pdf", pdf.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(["Date", "Day", "On call", "Day call OMFS", "Day call PAEDS"],
+            HeaderRow(await SheetAsync(admin, $"/api/admin/runs/{secondRun.Run.Id}/timetable.xlsx")));
+        Assert.Equal("application/pdf", (await admin.GetAsync($"/api/admin/runs/{secondRun.Run.Id}/report.pdf")).Content.Headers.ContentType?.MediaType);
 
         // The DSA on a case comes from the DSA rota (the form fills it in); a DSA is never the officer in charge.
         var dsaDec7 = dec7.Single(c => c.Duty == Duty.Dsa);

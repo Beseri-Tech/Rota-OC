@@ -403,6 +403,7 @@ export const api = {
   rota: (periodId: string) => get<PublishedRota>(`/api/periods/${periodId}/rota`),
   /** month: YYYY-MM */
   timetable: (month: string) => get<TimetableMonth>(`/api/timetable${q({ month })}`),
+  timetableFile: (month: string, type: 'xlsx' | 'pdf') => `${API}/api/timetable.${type}${q({ month })}`,
   swaps: () => get<Swap[]>('/api/swaps'),
   requestSwap: (runId: string, fromDate: IsoDate, toDate: IsoDate, note: string | null) =>
     post<Swap>('/api/swaps', { runId, fromDate, toDate, note }),

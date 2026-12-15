@@ -16,10 +16,12 @@ public static class RotaReportBuilder
     public static async Task<RotaReportData?> BuildAsync(RotaDbContext db, LeaveLimits limits, LocalClock clock, Guid runId,
         string generatedBy, CancellationToken ct)
     {
-        // The report explains the on-call; a second caller's day call is in the timetable.
-        var run = await db.Runs.AsNoTracking().Include(r => r.Period).Include(r => r.Assignments.Where(a => a.Slot == ShiftSlot.OnCall))
+        var run = await db.Runs.AsNoTracking().Include(r => r.Period).Include(r => r.Assignments)
             .FirstOrDefaultAsync(r => r.Id == runId, ct);
         if (run?.Period is not { } period) return null;
+        // The day-by-day reasons explain the generated on-call; day call and specialist cover get their own table.
+        var slotShifts = run.Assignments.Where(a => a.Slot != ShiftSlot.OnCall).ToList();
+        run.Assignments = run.Assignments.Where(a => a.Slot == ShiftSlot.OnCall).ToList();
 
         var people = await db.People.AsNoTracking().Include(p => p.Clinic).ToDictionaryAsync(p => p.Id, ct);
         string Name(Guid? id) => id is { } i && people.TryGetValue(i, out var p) ? p.Name : "Unknown officer";
@@ -63,7 +65,9 @@ public static class RotaReportBuilder
 
         // ---- availability ----
         var onCall = rules.LeaveByPerson.Keys.ToList();
-        var assignedPeople = run.Assignments.Where(a => a.PersonId != null).Select(a => a.PersonId!.Value).Distinct();
+        // A specialist rota has no on-call slot: its officers' totals are their specialist days.
+        var counted = run.Assignments.Count > 0 ? run.Assignments.ToList() : slotShifts;
+        var assignedPeople = counted.Where(a => a.PersonId != null).Select(a => a.PersonId!.Value).Distinct();
         var roster = onCall.Union(assignedPeople).ToList();
         List<string> Unavailable(DateOnly date) => roster.Where(id =>
                 rules.LeaveByPerson.GetValueOrDefault(id)?.Contains(date) == true
@@ -71,7 +75,7 @@ public static class RotaReportBuilder
                 || rules.ClinicBlocked.GetValueOrDefault(id)?.Contains(date) == true)
             .Select(id => Name(id)).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
 
-        var assigned = run.Assignments.Where(a => a.PersonId != null).ToList();
+        var assigned = counted.Where(a => a.PersonId != null).ToList();
         var shiftsByPerson = assigned.GroupBy(a => a.PersonId!.Value).ToDictionary(g => g.Key, g => g.Select(a => a.Date).ToList());
         var holidaySet = holidays.Keys.ToHashSet();
         var peakSet = peaks.Keys.ToHashSet();
@@ -226,8 +230,9 @@ public static class RotaReportBuilder
         if (run.PublishedAt is { } pub && timeline.All(t => t.What != "Published")) timeline.Add(new ReportStage(clock.Format(pub), "Published", "n/a"));
 
         // ---- summary ----
-        var assignedDays = run.Assignments.Count(a => a.PersonId != null);
-        int backToBack = assigned.GroupBy(a => a.PersonId).Sum(g => g.OrderBy(a => a.Date).Zip(g.OrderBy(a => a.Date).Skip(1))
+        var assignedDays = counted.Count(a => a.PersonId != null);
+        // Only the on-call: a specialist's block of days is meant to run back to back.
+        int backToBack = run.Assignments.Where(a => a.PersonId != null).GroupBy(a => a.PersonId).Sum(g => g.OrderBy(a => a.Date).Zip(g.OrderBy(a => a.Date).Skip(1))
             .Count(pair => pair.Second.Date.DayNumber - pair.First.Date.DayNumber == 1));
         int overrides = logs.Count(l => l.Action is "run.override" or "run.swap-published" or "run.replace-published");
         int totalDays = period.EndDate.DayNumber - period.StartDate.DayNumber + 1;
@@ -237,11 +242,11 @@ public static class RotaReportBuilder
             new("Dates", $"{Day(period.StartDate)} to {Day(period.EndDate)} {period.EndDate.Year}"),
             new("Days in rota", totalDays.ToString()),
             new("Officers on the rota", roster.Count.ToString()),
-            new("Days assigned", $"{assignedDays} of {run.Assignments.Count}"),
-            new("Unassigned days", (run.Assignments.Count - assignedDays).ToString()),
-            new("Weekend / holiday days", run.Assignments.Count(a => a.IsWeekendHoliday).ToString()),
+            new("Days assigned", $"{assignedDays} of {counted.Count}"),
+            new("Unassigned days", (counted.Count - assignedDays).ToString()),
+            new("Weekend / holiday days", counted.Count(a => a.IsWeekendHoliday).ToString()),
             new("Back-to-back shifts", backToBack.ToString()),
-            new("Days changed by hand", run.Assignments.Count(a => a.IsManual).ToString()),
+            new("Days changed by hand", counted.Count(a => a.IsManual).ToString()),
             new("Admin overrides", overrides.ToString()),
             new("Swaps accepted", $"{swaps.Count(s => s.Status == SwapStatus.Accepted)} of {swaps.Count} requested"),
             new("Published", run.PublishedAt is { } pa ? clock.Format(pa) : "n/a"),
@@ -269,7 +274,14 @@ public static class RotaReportBuilder
             holidays.OrderBy(h => h.Key).Select(h => new ReportDayInfo(h.Key, "Public holiday", h.Value))
                 .Concat(peaks.OrderBy(h => h.Key).Select(h => new ReportDayInfo(h.Key, "Peak day", h.Value)))
                 .OrderBy(x => x.Date).ToList(),
-            officers, excluded.Select(id => Name(id)).OrderBy(n => n).ToList(), days, swapRows, changes, rulesFacts);
+            officers, excluded.Select(id => Name(id)).OrderBy(n => n).ToList(), days, swapRows, changes, rulesFacts,
+            slotShifts.Count == 0 ? null : SlotTable(slotShifts, people, holidays));
+    }
+
+    private static ReportSlots SlotTable(List<ShiftAssignment> slots, Dictionary<Guid, Person> people, Dictionary<DateOnly, string> holidays)
+    {
+        var (columns, days) = Endpoints.Mapping.SlotGrid(slots, people.ToDictionary(p => p.Key, p => p.Value.Name), holidays);
+        return new ReportSlots(columns, days);
     }
 
     private static string SwapText(SwapRequest s, Func<Guid?, string> name) =>

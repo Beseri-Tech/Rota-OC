@@ -329,6 +329,12 @@ public static class AdminRotaEndpoints
 
             var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
             var holidays = await Mapping.HolidaysAsync(db, run.Period.Id, ct);
+            // Second caller and specialist rotas: a column per slot (day call, specialist OMFS/PAEDS).
+            if (run.Assignments.Any(a => a.Slot != ShiftSlot.OnCall))
+            {
+                var (columns, grid) = Mapping.SlotGrid(run.Assignments, names, holidays);
+                return Results.File(ExcelExports.Grid(columns, grid), Xlsx, $"Rota {run.Period.Name}.xlsx");
+            }
             var days = run.Assignments.Where(a => a.Slot == ShiftSlot.OnCall).OrderBy(a => a.Date)
                 .Select(a => new TimetableDay(a.Date, a.PersonId is { } p ? names.GetValueOrDefault(p) : null,
                     a.IsWeekendHoliday, holidays.ContainsKey(a.Date)))

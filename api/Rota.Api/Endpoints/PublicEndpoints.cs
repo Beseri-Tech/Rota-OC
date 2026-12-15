@@ -2,7 +2,9 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Rota.Api.Auth;
 using Rota.Api.Data;
+using Rota.Api.Reports;
 using Rota.Api.Services;
+using Rota.Core.Excel;
 using Rota.Core.Leave;
 
 namespace Rota.Api.Endpoints;
@@ -321,8 +323,28 @@ public static class PublicEndpoints
                     p.Preferred)).ToList()));
         });
 
-        api.MapGet("/timetable", (string? month, RotaDbContext db, CancellationToken ct) => TimetableAsync(month, db, ct))
+        api.MapGet("/timetable", async (string? month, RotaDbContext db, CancellationToken ct) =>
+                await LoadTimetableAsync(month, db, ct) is var (m, error) && m is not null ? Results.Ok(m) : error!)
             .AddEndpointFilter<ETagFilter>();
+
+        // The month's timetable to print or share: every rota's columns side by side, as on the Timetable page.
+        api.MapGet("/timetable.xlsx", async (string? month, RotaDbContext db, CancellationToken ct) =>
+        {
+            var (m, error) = await LoadTimetableAsync(month, db, ct);
+            if (m is null) return error!;
+            var (columns, days) = TimetableGrid(m);
+            return Results.File(ExcelExports.Grid(columns, days), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"Timetable {m.Year}-{m.Month:00}.xlsx");
+        });
+        api.MapGet("/timetable.pdf", async (string? month, RotaDbContext db, CancellationToken ct) =>
+        {
+            var (m, error) = await LoadTimetableAsync(month, db, ct);
+            if (m is null) return error!;
+            var (columns, days) = TimetableGrid(m);
+            string title = "On-call timetable, " + new DateOnly(m.Year, m.Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture);
+            var pdf = await Task.Run(() => RotaReportPdf.Timetable(title, columns, days), ct);
+            return Results.File(pdf, "application/pdf", $"Timetable {m.Year}-{m.Month:00}.pdf");
+        });
 
         api.MapGet("/periods/{id:guid}/rota", async (Guid id, RotaDbContext db, LocalClock clock, CancellationToken ct) =>
         {
@@ -348,12 +370,12 @@ public static class PublicEndpoints
     /// Everyone on call in a month across the duties (first caller, second caller, specialist, DSA): each duty's own published
     /// periods, put together here. Everyone in the hospital reads it, whichever rota they are on.
     /// </summary>
-    private static async Task<IResult> TimetableAsync(string? month, RotaDbContext db, CancellationToken ct)
+    private static async Task<(TimetableMonthDto? Month, IResult? Error)> LoadTimetableAsync(string? month, RotaDbContext db, CancellationToken ct)
     {
         if (db.FacilityId is not { } facility)
-            return Results.Problem("Pick a hospital first.", statusCode: StatusCodes.Status400BadRequest);
+            return (null, Results.Problem("Pick a hospital first.", statusCode: StatusCodes.Status400BadRequest));
         if (!DateOnly.TryParseExact((month ?? "") + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first))
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["month"] = ["Use YYYY-MM."] });
+            return (null, Results.ValidationProblem(new Dictionary<string, string[]> { ["month"] = ["Use YYYY-MM."] }));
         var last = first.AddMonths(1).AddDays(-1);
 
         // Past the duty filter (it keeps each officer to their own rota's pages), but still only this hospital.
@@ -384,7 +406,28 @@ public static class PublicEndpoints
             .ToList();
         var duties = Enum.GetValues<Duty>().Select(duty => new TimetableDutyDto(duty,
             runs.Where(r => r.Duty == duty).Select(r => r.Name).Distinct().ToList())).ToList();
-        return Results.Ok(new TimetableMonthDto(first.Year, first.Month, duties, days));
+        return (new TimetableMonthDto(first.Year, first.Month, duties, days), null);
+    }
+
+    /// <summary>The Timetable page's columns, in the department timetable's order.</summary>
+    private static readonly (Duty Duty, ShiftSlot Slot, string Title)[] TimetableColumns =
+    [
+        (Duty.Primary, ShiftSlot.OnCall, "First caller"),
+        (Duty.Second, ShiftSlot.DayCallOmfs, "Day call OMFS"),
+        (Duty.Second, ShiftSlot.DayCallPaeds, "Day call PAEDS"),
+        (Duty.Second, ShiftSlot.OnCall, "Second caller"),
+        (Duty.Dsa, ShiftSlot.OnCall, "DSA"),
+        (Duty.Specialist, ShiftSlot.SpecialistOmfs, "Specialist OMFS"),
+        (Duty.Specialist, ShiftSlot.SpecialistPaeds, "Specialist PAEDS"),
+    ];
+
+    /// <summary>The month as rows for the exports: only the rotas with something published that month get a column.</summary>
+    private static (List<string> Columns, List<GridDay> Days) TimetableGrid(TimetableMonthDto m)
+    {
+        var cols = TimetableColumns.Where(c => m.Duties.Any(d => d.Duty == c.Duty && d.Periods.Count > 0)).ToList();
+        var days = m.Days.Select(d => new GridDay(d.Date, d.IsWeekendHoliday, d.HolidayName,
+            cols.Select(c => d.Cells.FirstOrDefault(x => x.Duty == c.Duty && x.Slot == c.Slot)?.Name).ToList())).ToList();
+        return (cols.Select(c => c.Title).ToList(), days);
     }
 
     private static bool CanAccess(HttpContext http, Guid personId) => http.User.IsAdmin() || http.User.PersonId() == personId;

@@ -142,6 +142,15 @@ public enum ShiftSlot
 public static class ShiftSlots
 {
     public static bool IsDayCall(this ShiftSlot s) => s is ShiftSlot.DayCallOmfs or ShiftSlot.DayCallPaeds;
+    /// <summary>The slot's column title in exports.</summary>
+    public static string Label(this ShiftSlot s) => s switch
+    {
+        ShiftSlot.DayCallOmfs => "Day call OMFS",
+        ShiftSlot.DayCallPaeds => "Day call PAEDS",
+        ShiftSlot.SpecialistOmfs => "Specialist OMFS",
+        ShiftSlot.SpecialistPaeds => "Specialist PAEDS",
+        _ => "On call",
+    };
     /// <summary>The department a slot is for; null for the one on-call of a duty.</summary>
     public static Department? Department(this ShiftSlot s) => s switch
     {

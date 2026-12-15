@@ -36,6 +36,19 @@ internal static class Mapping
         await db.PeriodDays.Where(d => d.PeriodId == periodId && d.Kind == PeriodDayKind.Holiday)
             .ToDictionaryAsync(d => d.Date, d => d.Name, ct);
 
+    /// <summary>A run's slots as columns (in slot order), one row per date of the run; a day with no shift in a slot is blank.</summary>
+    public static (List<string> Columns, List<Rota.Core.Excel.GridDay> Days) SlotGrid(IEnumerable<ShiftAssignment> assignments,
+        IReadOnlyDictionary<Guid, string> names, IReadOnlyDictionary<DateOnly, string> holidays)
+    {
+        var all = assignments.ToList();
+        var slots = all.Select(a => a.Slot).Distinct().Order().ToList();
+        var days = all.GroupBy(a => a.Date).OrderBy(g => g.Key).Select(g => new Rota.Core.Excel.GridDay(g.Key,
+                g.Any(a => a.IsWeekendHoliday) || holidays.ContainsKey(g.Key), holidays.GetValueOrDefault(g.Key),
+                slots.Select(s => g.FirstOrDefault(a => a.Slot == s)?.PersonId is { } p ? names.GetValueOrDefault(p) : null).ToList()))
+            .ToList();
+        return (slots.Select(s => s.Label()).ToList(), days);
+    }
+
     private static readonly JsonSerializerOptions LogJson = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter() },

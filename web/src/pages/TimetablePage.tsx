@@ -1,6 +1,6 @@
 import { ActionIcon, Alert, Button, Group, Paper, Stack, Table, Text, TextInput } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { IconChevronLeft, IconChevronRight, IconInfoCircle, IconPhone, IconSearch } from '@tabler/icons-react'
+import { IconChevronLeft, IconChevronRight, IconDownload, IconFileText, IconInfoCircle, IconPhone, IconSearch } from '@tabler/icons-react'
 import { useEffect, useRef, useState } from 'react'
 import { api, type Duty, type ShiftSlot, type TimetableCell, type TimetableDay } from '../api'
 import { useMe } from '../auth'
@@ -69,6 +69,12 @@ export function TimetablePage() {
           <Text fw={500} w={130} ta="center">{formatMonth(`${month}-01`)}</Text>
           <ActionIcon variant="default" size="lg" aria-label="Next month" onClick={() => setMonth(m => shift(m, 1))}><IconChevronRight size={16} /></ActionIcon>
           {month !== monthOf(today) && <Button variant="subtle" size="compact-sm" onClick={() => setMonth(monthOf(today))}>This month</Button>}
+          {groups.length > 0 && (
+            <>
+              <Button variant="default" size="sm" leftSection={<IconDownload size={16} />} component="a" href={api.timetableFile(month, 'xlsx')}>Excel</Button>
+              <Button variant="default" size="sm" leftSection={<IconFileText size={16} />} component="a" href={api.timetableFile(month, 'pdf')}>PDF</Button>
+            </>
+          )}
         </Group>
       </PageHeader>
       {data.isLoading && <Loading />}
