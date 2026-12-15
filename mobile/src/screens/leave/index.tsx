@@ -443,9 +443,9 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
               </View>
               {pickNote ? <Text style={[ui.meta, { color: t.warnText }]} accessibilityLiveRegion="polite">{pickNote}</Text> : null}
               <View style={styles.barRow}>
-                <View style={{ flex: 1 }}><Button title="Leave" onPress={() => applySelected('leave')} disabled={selected.size === 0 || !r} /></View>
-                <View style={{ flex: 1 }}><Button title="Prefer" kind="quiet" onPress={() => applySelected('preferred')} disabled={selected.size === 0} /></View>
-                <View style={{ flex: 1 }}><Button title="Clear" kind="quiet" onPress={() => applySelected(null)} disabled={selected.size === 0} /></View>
+                <View style={{ flex: 1 }}><Button title="Leave" tone={{ bg: t.leaveBg, border: t.leaveBorder, text: t.leaveText }} onPress={() => applySelected('leave')} disabled={selected.size === 0 || !r} /></View>
+                <View style={{ flex: 1 }}><Button title="Prefer" tone={{ bg: t.prefBg, border: t.prefBorder, text: t.prefText }} onPress={() => applySelected('preferred')} disabled={selected.size === 0} /></View>
+                <View style={{ flex: 1 }}><Button title="Clear" tone={{ bg: 'transparent', border: t.line, text: t.text2 }} onPress={() => applySelected(null)} disabled={selected.size === 0} /></View>
               </View>
             </>
           ) : conflict ? (
