@@ -153,6 +153,8 @@ export interface Me {
   duty: Duty | null
   /** The rotas they see and, for admins, run; null = all. */
   duties: Duty[] | null
+  /** Their name card: position and grade come from the ETAP profile. */
+  card: { department: Department | null; clinicName: string | null; position: string | null; grade: string | null; phone: string | null } | null
 }
 /** weekendDays: the state's weekly rest days (0 = Sunday ... 6 = Saturday). */
 export interface FacilityRef { id: string; name: string; code: string; weekendDays: number[] | null }

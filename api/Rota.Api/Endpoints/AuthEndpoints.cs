@@ -221,7 +221,12 @@ public static class AuthEndpoints
             facilityId is null ? null : await db.Facilities.Where(f => f.Id == facilityId)
                 .Select(f => new { f.Id, f.Name, f.Code, f.District!.State!.WeekendDays }).FirstOrDefaultAsync(ct) is { } f
                 ? new FacilityRef(f.Id, f.Name, f.Code, Rota.Core.Leave.BlockedDays.FromMask(f.WeekendDays)) : null,
-            a.OnRota ? a.Duty : null, Mapping.DutyList(a.VisibleDuties));
+            a.OnRota ? a.Duty : null, Mapping.DutyList(a.VisibleDuties),
+            new MeCardDto(a.Department,
+                a.ClinicId is { } cid ? await db.Clinics.IgnoreQueryFilters().Where(c => c.Id == cid).Select(c => c.Name).FirstOrDefaultAsync(ct) : null,
+                await db.Profiles.IgnoreQueryFilters().Where(o => o.PersonId == a.Id).Select(o => o.Jawatan).FirstOrDefaultAsync(ct),
+                await db.Profiles.IgnoreQueryFilters().Where(o => o.PersonId == a.Id).Select(o => o.Gred).FirstOrDefaultAsync(ct),
+                a.Phone));
 
     private static string? NewPasswordError(string? password, string? current) =>
         (password?.Length ?? 0) < Passwords.MinLength ? $"Use at least {Passwords.MinLength} characters."

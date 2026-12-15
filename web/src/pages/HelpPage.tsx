@@ -132,11 +132,16 @@ export function HelpPage() {
             <List.Item>The admin can enter day-call weeks done before the app in the tally.</List.Item>
             <List.Item>Swaps are for on-call dates. The admin changes day call.</List.Item>
           </Items>
+          <Text size="sm" fw={600} mt="xs">Home</Text>
+          <Items>
+            <List.Item><b>Home</b> shows your name card (name, position, rota and hospital), your next shift, anything waiting for you, and who is on call now on every rota: first caller, second caller (with the day-call pair until 5pm), DSA and specialist.</List.Item>
+            <List.Item>Before 8am it still shows last night's people. On a working day before 5pm it shows tonight's.</List.Item>
+          </Items>
           <Text size="sm" fw={600} mt="xs">DSA</Text>
           <Items>
             <List.Item>One DSA on call every day, 5pm–8am, shared out by the same rules as the first caller (equal shifts, no back-to-back, fair weekends).</List.Item>
             <List.Item>A new case names the DSA on the DSA rota for that shift. The officer can change it if someone else came.</List.Item>
-            <List.Item>DSAs don't record cases themselves: the officer on call does.</List.Item>
+            <List.Item>DSAs don't record cases themselves: the officer on call does. DSAs don't claim ETAP in the app either.</List.Item>
           </Items>
           <Text size="sm" c="dimmed">Specialists come later.</Text>
         </>

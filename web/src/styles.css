@@ -889,3 +889,8 @@ body {
 .day-blocked {
   background: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px);
 }
+
+/* Home: a small green dot for "on call right now". */
+.live-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #10b981; margin-right: 6px; vertical-align: 1px;
+}

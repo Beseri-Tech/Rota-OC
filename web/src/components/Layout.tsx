@@ -2,7 +2,7 @@ import { AppShell, Box, Burger, Container, Divider, Group, Menu, ScrollArea, Tex
 import { useDisclosure, useLocalStorage, useMediaQuery, useWindowEvent } from '@mantine/hooks'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  IconBook, IconBuildingHospital, IconCalendarCheck, IconCalendarEvent, IconCalendarUser, IconChevronDown, IconHistory, IconId, IconKey, IconLayoutGrid, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMessage2, IconPlaneDeparture, IconReceipt2, IconStethoscope, IconTable, IconUserCircle,
+  IconBook, IconBuildingHospital, IconCalendarCheck, IconCalendarEvent, IconCalendarUser, IconChevronDown, IconHistory, IconHome, IconId, IconKey, IconLayoutGrid, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMessage2, IconPlaneDeparture, IconReceipt2, IconStethoscope, IconTable, IconUserCircle,
 } from '@tabler/icons-react'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
@@ -53,9 +53,11 @@ export function Layout() {
   // Officers get their leave and on-call pages. Supervisors aren't on the rota: no leave or on call of their own, so a plain
   // Leave page (everyone's leave) and the case log. Admins also get the admin sections.
   const adminTab = adminSectionOf(pathname.split('/')[2])
+  const etap = !!me?.personId && me.duty !== 'Dsa'
   const groups: NavGroup[] = allHospitals
     ? [{ items: [{ to: '/hospitals', label: 'Hospitals', icon: IconBuildingHospital, end: true }] }]
     : [
+        { items: [{ to: '/home', label: 'Home', icon: IconHome, end: true }] },
         { heading: 'Leave', items: me?.personId
           ? [
               { to: '/my-leave', label: 'My leave', icon: IconCalendarUser, end: true },
@@ -66,7 +68,8 @@ export function Layout() {
           ? [
               { to: '/my-oncall', label: 'My on-call', icon: IconCalendarCheck },
               { to: '/cases', label: 'Case log', icon: IconStethoscope },
-              { to: '/etap', label: 'ETAP Claim', icon: IconReceipt2 },
+              // DSAs don't claim ETAP.
+              ...(etap ? [{ to: '/etap', label: 'ETAP Claim', icon: IconReceipt2 }] : []),
             ]
           : [{ to: '/cases', label: 'Case log', icon: IconStethoscope }] },
         { heading: 'Rota', items: [
@@ -138,7 +141,7 @@ export function Layout() {
                     <Text size="xs" c="dimmed">{me?.email}</Text>
                     <Text size="xs" c="dimmed">{me?.role}</Text>
                   </Menu.Label>
-                  {me?.personId && <Menu.Item leftSection={<IconId size={16} />} component={Link} to="/profile">My ETAP profile</Menu.Item>}
+                  {etap && <Menu.Item leftSection={<IconId size={16} />} component={Link} to="/profile">My ETAP profile</Menu.Item>}
                   <Menu.Item leftSection={<IconKey size={16} />} component={Link} to="/account/password">Change password</Menu.Item>
                   <Menu.Item leftSection={<IconHistory size={16} />} component={Link} to="/changelog">Changelog, v{APP_VERSION}</Menu.Item>
                   <Menu.Item leftSection={<IconLogout size={16} />} onClick={() => logout.mutate()}>Sign out</Menu.Item>
@@ -171,7 +174,7 @@ export function Layout() {
                 </div>
               </Group>
               {phoneLink('Send feedback', IconMessage2, { onClick: () => { close(); setFeedback(true) } })}
-              {me?.personId && phoneLink('My ETAP profile', IconId, { component: Link, to: '/profile' })}
+              {etap && phoneLink('My ETAP profile', IconId, { component: Link, to: '/profile' })}
               {phoneLink('Change password', IconKey, { component: Link, to: '/account/password' })}
               {phoneLink(`Changelog, v${APP_VERSION}`, IconHistory, { component: Link, to: '/changelog' })}
               {phoneLink('Sign out', IconLogout, { onClick: () => logout.mutate() })}

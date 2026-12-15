@@ -35,6 +35,25 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task The_name_card_shows_the_rota_and_DSAs_do_not_claim_ETAP()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        var dsa = await Read<AdminPersonDto>(await Add(admin, "Rosnah", Duty.Dsa));
+        var second = await Read<AdminPersonDto>(await Add(admin, "Dr Hafiz", Duty.Second, Department.Paeds));
+
+        var dsaClient = await ApiFixture.OfficerClientAsync(app, admin, dsa.Id);
+        var me = await Read<MeDto>(await dsaClient.GetAsync("/api/auth/me"));
+        Assert.Equal(Duty.Dsa, me.Duty);
+        Assert.NotNull(me.Card);
+        Assert.Equal(HttpStatusCode.Forbidden, (await dsaClient.GetAsync("/api/etap?month=2026-12")).StatusCode);
+
+        var secondClient = await ApiFixture.OfficerClientAsync(app, admin, second.Id);
+        Assert.Equal(Department.Paeds, (await Read<MeDto>(await secondClient.GetAsync("/api/auth/me"))).Card!.Department);
+        Assert.Equal(HttpStatusCode.OK, (await secondClient.GetAsync("/api/etap?month=2026-12")).StatusCode);
+    }
+
+    [Fact]
     public async Task Each_duty_has_its_own_rota_and_the_month_timetable_puts_them_together()
     {
         await using var app = fixture.CreateApp();

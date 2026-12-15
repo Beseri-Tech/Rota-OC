@@ -84,7 +84,10 @@ public sealed record LoginRequest(string Email, string Password, bool RememberMe
 /// <param name="Duty">The rota the user is on (people on a rota only).</param>
 /// <param name="Duties">The duties the user sees and, for admins, runs; null = all.</param>
 public sealed record MeDto(Guid AccountId, string Email, AccountRole Role, Guid? PersonId, string? PersonName, bool MustChangePassword,
-    FacilityRef? Facility, Duty? Duty = null, IReadOnlyList<Duty>? Duties = null);
+    FacilityRef? Facility, Duty? Duty = null, IReadOnlyList<Duty>? Duties = null, MeCardDto? Card = null);
+
+/// <summary>What the signed-in person's name card shows: department, clinic and position (from their ETAP profile).</summary>
+public sealed record MeCardDto(Department? Department, string? ClinicName, string? Position, string? Grade, string? Phone);
 
 /// <param name="WeekendDays">The state's weekly rest days (0 = Sunday ... 6 = Saturday).</param>
 public sealed record FacilityRef(Guid Id, string Name, string Code, IReadOnlyList<int>? WeekendDays = null);

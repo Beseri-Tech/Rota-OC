@@ -2,6 +2,9 @@ import { Navigate, Outlet, useLocation } from 'react-router'
 import { isAdmin, useMe } from '../auth'
 import { ChangePasswordPage } from '../pages/AuthPages'
 import { Loading } from './common'
+import { lazy, Suspense } from 'react'
+
+const HomePage = lazy(() => import('../pages/HomePage').then(m => ({ default: m.HomePage })))
 
 // Who may open what:
 //   anyone            /, /login, /forgot-password, /reset-password (and unknown addresses go to /)
@@ -32,8 +35,7 @@ export function OfficerOnly() {
   return me.data?.personId ? <Outlet /> : <Navigate to="/home" replace />
 }
 
-/** /home: officers start on their leave, supervisors on the overview. A master with no hospital chosen sees the hospitals list (Layout). */
+/** /home: everyone starts on Home (who they are, what needs them, who's on call). A master with no hospital chosen sees the hospitals list (Layout). */
 export function Home() {
-  const me = useMe()
-  return <Navigate to={me.data?.personId ? '/my-leave' : '/overview'} replace />
+  return <Suspense fallback={<Loading />}><HomePage /></Suspense>
 }
