@@ -132,6 +132,11 @@ export function HelpPage() {
             <List.Item>The admin can enter day-call weeks done before the app in the tally.</List.Item>
             <List.Item>Swaps are for on-call dates. The admin changes day call.</List.Item>
           </Items>
+          <Text size="sm" fw={600} mt="xs">Switching rotas (admins)</Text>
+          <Items>
+            <List.Item>If you run more than one rota, pick it with the <b>rota switcher</b> at the top of the page (in the side menu on a phone). Leave, Overview, Rota, Generate rota, Periods and Tally then show only that rota's periods and people.</List.Item>
+            <List.Item>The Timetable and Home always show every rota together.</List.Item>
+          </Items>
           <Text size="sm" fw={600} mt="xs">Specialist</Text>
           <Items>
             <List.Item>One OMFS and one Paeds specialist on call every day, on their own specialist rota.</List.Item>
@@ -140,7 +145,7 @@ export function HelpPage() {
           </Items>
           <Text size="sm" fw={600} mt="xs">Home</Text>
           <Items>
-            <List.Item><b>Home</b> shows your name card (name, position, rota and hospital), your next shift, anything waiting for you, and who is on call now on every rota: first caller, second caller (with the day-call pair until 5pm), DSA and specialist.</List.Item>
+            <List.Item><b>Home</b> shows your name card (name, position, rota and hospital), your next shift, anything waiting for you, and who is on call on every rota: first caller, second caller, DSA, the day-call pair (8am–5pm) and the specialists.</List.Item>
             <List.Item>Before 8am it still shows last night's people. On a working day before 5pm it shows tonight's.</List.Item>
           </Items>
           <Text size="sm" fw={600} mt="xs">DSA</Text>

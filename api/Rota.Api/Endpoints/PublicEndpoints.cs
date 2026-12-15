@@ -19,7 +19,7 @@ public static class PublicEndpoints
         api.MapGet("/people", async (RotaDbContext db, CancellationToken ct) =>
             await db.Officers.Where(p => p.Status == OfficerStatus.OnCall)
                 .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
-                .Select(p => new PersonSummaryDto(p.Id, p.Code, p.Name))
+                .Select(p => new PersonSummaryDto(p.Id, p.Code, p.Name, p.Duty))
                 .ToListAsync(ct));
 
         api.MapGet("/people/{id:guid}", async (Guid id, RotaDbContext db, HttpContext http, CancellationToken ct) =>

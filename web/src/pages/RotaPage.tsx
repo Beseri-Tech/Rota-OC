@@ -5,9 +5,10 @@ import { useMemo, useState } from 'react'
 import { api } from '../api'
 import { useMe } from '../auth'
 import { ErrorBox, Legend, Loading, PageHeader } from '../components/common'
-import { defaultPeriod, periodLabel, pick, SLOT_LABEL } from '../lib'
+import { defaultPeriod, pick, SLOT_LABEL } from '../lib'
 import { RotaCalendar } from '../components/RotaCalendar'
 import { formatLong, formatWeekday } from '../dates'
+import { useDuty } from '../auth'
 
 export function RotaPage() {
   const [chosenId, setPeriodId] = useState<string | null>(null)
@@ -16,7 +17,8 @@ export function RotaPage() {
 
   // Published rotas, plus drafts shown for review (marked as such).
   const allPeriods = useQuery({ queryKey: ['periods'], queryFn: () => api.periods() })
-  const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.status === 'Published' || p.status === 'Review') }
+  const { duty } = useDuty()
+  const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty && (p.status === 'Published' || p.status === 'Review')) }
   const periodId = pick(periods.data, chosenId, defaultPeriod(periods.data, () => true))?.id ?? null
 
   const rota = useQuery({ queryKey: ['rota', periodId], queryFn: () => api.rota(periodId!), enabled: !!periodId })
@@ -48,7 +50,7 @@ export function RotaPage() {
       <PageHeader title="On-call rota" description="Who is on call each day. Your shifts are highlighted.">
         <Select
           label="Period"
-          data={periods.data.map(p => ({ value: p.id, label: p.status === 'Review' ? `${periodLabel(p)} (in review)` : periodLabel(p) }))}
+          data={periods.data.map(p => ({ value: p.id, label: p.status === 'Review' ? `${p.name} (in review)` : p.name }))}
           value={periodId}
           onChange={setPeriodId}
           allowDeselect={false}

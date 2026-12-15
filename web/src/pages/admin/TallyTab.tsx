@@ -4,9 +4,10 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconArrowsSort, IconDeviceFloppy, IconDownload, IconEdit, IconSearch, IconX } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
-import { api, DUTIES, type Duty, type OfficerStatus, type TallyRow } from '../../api'
+import { api, type OfficerStatus, type TallyRow } from '../../api'
 import { ErrorBox, Loading } from '../../components/common'
-import { DUTY_LABEL, notifyError, notifyOk } from '../../lib'
+import { notifyError, notifyOk } from '../../lib'
+import { useDuty } from '../../auth'
 
 type Sort = 'name' | 'total' | 'weekendHoliday'
 type Edit = { weekday: number; weekendHoliday: number; dayCallWeeks: number }
@@ -28,10 +29,8 @@ export function TallyTab() {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort>('name')
   const [edits, setEdits] = useState<Map<string, Edit> | null>(null)   // null = not editing
-  const [chosenDuty, setDuty] = useState<Duty | null>(null)
-  // Each rota is balanced on its own, so the tally shows one at a time.
-  const duties = DUTIES.filter(d => (tally.data ?? []).some(r => r.duty === d))
-  const duty = chosenDuty && duties.includes(chosenDuty) ? chosenDuty : duties[0]
+  // Each rota is balanced on its own, so the tally shows the one chosen in the header.
+  const { duty } = useDuty()
 
   const save = useMutation({
     mutationFn: () => api.admin.saveTally([...edits!].map(([personId, { dayCallWeeks, ...e }]) =>
@@ -75,10 +74,6 @@ export function TallyTab() {
             { value: 'OnCall', label: 'On call' }, { value: 'Excluded', label: 'Excluded' },
             { value: 'Left', label: 'Left' }, { value: 'All', label: 'All' },
           ]} />
-          {duties.length > 1 && (
-            <SegmentedControl value={duty} onChange={v => { setDuty(v as Duty); setEdits(null) }}
-              data={duties.map(d => ({ value: d, label: DUTY_LABEL[d] }))} />
-          )}
           {districts.length > 0 && <Select placeholder="All districts" clearable w={160} data={districts} value={district} onChange={setDistrict} />}
           <TextInput placeholder="Find name or code" leftSection={<IconSearch size={16} />} value={search}
             onChange={e => setSearch(e.currentTarget.value)} w={220} />

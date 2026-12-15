@@ -1,22 +1,32 @@
-import { ActionIcon, Alert, Group, Paper, Table, Text } from '@mantine/core'
+import { ActionIcon, Alert, Button, Group, Paper, Stack, Table, Text, TextInput } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { IconChevronLeft, IconChevronRight, IconInfoCircle } from '@tabler/icons-react'
-import { useState } from 'react'
-import { api, type Duty, type ShiftSlot, type TimetableCell } from '../api'
+import { IconChevronLeft, IconChevronRight, IconInfoCircle, IconPhone, IconSearch } from '@tabler/icons-react'
+import { useEffect, useRef, useState } from 'react'
+import { api, type Duty, type ShiftSlot, type TimetableCell, type TimetableDay } from '../api'
 import { useMe } from '../auth'
 import { ErrorBox, Loading, PageHeader } from '../components/common'
-import { dayOfMonth, formatDow, formatMonth, todayIso } from '../dates'
-import { isDayCall, DUTY_LABEL } from '../lib'
+import { dayOfMonth, dayOfWeek, formatDow, formatMonth, todayIso } from '../dates'
+import { DUTY_LABEL, isDayCall, usePhone } from '../lib'
 
-/** The timetable's columns, in the order of the department's printed sheet. */
-const COLUMNS: { duty: Duty; slot: ShiftSlot; label: string; hours: string }[] = [
-  { duty: 'Primary', slot: 'OnCall', label: '1st call (ED)', hours: '5pm–8am' },
-  { duty: 'Second', slot: 'DayCallOmfs', label: 'Day call OMFS', hours: '8am–5pm' },
-  { duty: 'Second', slot: 'DayCallPaeds', label: 'Day call Paeds', hours: '8am–5pm' },
-  { duty: 'Second', slot: 'OnCall', label: '2nd call (ward/OT)', hours: '5pm–8am' },
-  { duty: 'Dsa', slot: 'OnCall', label: 'DSA', hours: '5pm–8am' },
-  { duty: 'Specialist', slot: 'SpecialistOmfs', label: 'Specialist OMFS', hours: 'On call' },
-  { duty: 'Specialist', slot: 'SpecialistPaeds', label: 'Specialist Paeds', hours: 'On call' },
+type Column = { duty: Duty; slot: ShiftSlot; label: string; hours: string }
+
+/** The timetable's columns, grouped by rota, in the order of the department's printed sheet. */
+const GROUPS: { duty: Duty; title: string; columns: Column[] }[] = [
+  { duty: 'Primary', title: 'First caller (ED)', columns: [{ duty: 'Primary', slot: 'OnCall', label: 'On call', hours: '5pm–8am' }] },
+  {
+    duty: 'Second', title: 'Second caller (ward/OT)', columns: [
+      { duty: 'Second', slot: 'DayCallOmfs', label: 'Day call OMFS', hours: '8am–5pm' },
+      { duty: 'Second', slot: 'DayCallPaeds', label: 'Day call Paeds', hours: '8am–5pm' },
+      { duty: 'Second', slot: 'OnCall', label: 'On call', hours: '5pm–8am' },
+    ],
+  },
+  { duty: 'Dsa', title: 'DSA', columns: [{ duty: 'Dsa', slot: 'OnCall', label: 'On call', hours: '5pm–8am' }] },
+  {
+    duty: 'Specialist', title: 'Specialist', columns: [
+      { duty: 'Specialist', slot: 'SpecialistOmfs', label: 'OMFS', hours: 'On call' },
+      { duty: 'Specialist', slot: 'SpecialistPaeds', label: 'Paeds', hours: 'On call' },
+    ],
+  },
 ]
 
 const monthOf = (iso: string) => iso.slice(0, 7)
@@ -25,72 +35,128 @@ const shift = (month: string, by: number) => {
   d.setUTCMonth(d.getUTCMonth() + by)
   return d.toISOString().slice(0, 7)
 }
+const find = (cells: TimetableCell[], c: Column) => cells.find(x => x.duty === c.duty && x.slot === c.slot)
+// Day call is on working days only: blocked on weekends and public holidays (e.g. 25 Dec).
+const blocked = (d: TimetableDay, c: Column) => isDayCall(c.slot) && !d.cells.some(x => isDayCall(x.slot))
 
 /** Every rota's published on-call for one month, side by side, like the printed timetable. */
 export function TimetablePage() {
-  const [month, setMonth] = useState(() => monthOf(todayIso()))
+  const today = todayIso()
+  const [month, setMonth] = useState(() => monthOf(today))
+  const [search, setSearch] = useState('')
   const myId = useMe().data?.personId
+  const phone = usePhone()
   const data = useQuery({ queryKey: ['timetable', month], queryFn: () => api.timetable(month) })
 
-  const published = new Set(data.data?.duties.filter(d => d.periods.length > 0).map(d => d.duty))
-  const columns = COLUMNS.filter(c => published.has(c.duty))
-  const cell = (cells: TimetableCell[], c: (typeof COLUMNS)[number]) => cells.find(x => x.duty === c.duty && x.slot === c.slot)
-  const hasDayCall = (cells: TimetableCell[]) => cells.some(x => isDayCall(x.slot))
+  const groups = GROUPS.filter(g => data.data?.duties.some(d => d.duty === g.duty && d.periods.length > 0))
+  const needle = search.trim().toLowerCase()
+  const mark = (x: TimetableCell) => (x.personId && x.personId === myId ? 'mine' : needle && x.name?.toLowerCase().includes(needle) ? 'found' : '')
+
+  // Open on today's row in the current month.
+  const todayRow = useRef<HTMLElement | null>(null)
+  useEffect(() => { todayRow.current?.scrollIntoView({ block: 'center', inline: 'nearest' }) }, [data.data])
 
   return (
     <>
       <PageHeader title="Timetable" description="Every on-call rota for the month, from each rota's published period.">
         <Group gap="xs">
-          <ActionIcon variant="default" aria-label="Previous month" onClick={() => setMonth(m => shift(m, -1))}><IconChevronLeft size={16} /></ActionIcon>
-          <Text fw={500} w={140} ta="center">{formatMonth(`${month}-01`)}</Text>
-          <ActionIcon variant="default" aria-label="Next month" onClick={() => setMonth(m => shift(m, 1))}><IconChevronRight size={16} /></ActionIcon>
+          <TextInput size="sm" placeholder="Highlight a name" leftSection={<IconSearch size={14} />} w={180}
+            value={search} onChange={e => setSearch(e.currentTarget.value)} />
+          <ActionIcon variant="default" size="lg" aria-label="Previous month" onClick={() => setMonth(m => shift(m, -1))}><IconChevronLeft size={16} /></ActionIcon>
+          <Text fw={500} w={130} ta="center">{formatMonth(`${month}-01`)}</Text>
+          <ActionIcon variant="default" size="lg" aria-label="Next month" onClick={() => setMonth(m => shift(m, 1))}><IconChevronRight size={16} /></ActionIcon>
+          {month !== monthOf(today) && <Button variant="subtle" size="compact-sm" onClick={() => setMonth(monthOf(today))}>This month</Button>}
         </Group>
       </PageHeader>
       {data.isLoading && <Loading />}
       {data.error && <ErrorBox error={data.error} />}
-      {data.data && columns.length === 0 && (
+      {data.data && groups.length === 0 && (
         <Alert icon={<IconInfoCircle />} mt="md" title="Nothing published for this month">Each rota appears here once its period is published.</Alert>
       )}
-      {data.data && columns.length > 0 && (
-        <Paper className="panel" mt="md">
-          <Table.ScrollContainer minWidth={140 + columns.length * 150}>
-            <Table verticalSpacing={4} fz="sm" stickyHeader style={{ fontVariantNumeric: 'tabular-nums' }}>
+
+      {data.data && groups.length > 0 && phone && (
+        <Stack gap="sm" mt="md">
+          {data.data.days.map(d => (
+            <Paper key={d.date} className={`panel tt-daycard${d.date === today ? ' today' : ''}`} p="sm"
+              ref={d.date === today ? (el: HTMLDivElement | null) => { todayRow.current = el } : undefined}
+              bg={d.isWeekendHoliday ? 'var(--weekend-bg)' : undefined}>
+              <Group gap={6} mb={6}>
+                <Text fw={600}>{formatDow(d.date)} {dayOfMonth(d.date)}</Text>
+                {d.date === today && <Text size="xs" fw={600} c="var(--brand)">Today</Text>}
+                {d.holidayName && <Text size="xs" c="var(--holiday-text)">{d.holidayName}</Text>}
+              </Group>
+              <Stack gap={4}>
+                {groups.flatMap(g => g.columns.filter(c => !blocked(d, c)).map(c => {
+                  const x = find(d.cells, c)
+                  return (
+                    <Group key={c.duty + c.slot} justify="space-between" wrap="nowrap" gap="xs">
+                      <Text size="xs" c="var(--text-3)" w={120} style={{ flexShrink: 0 }}>{g.columns.length > 1 || g.duty === 'Second' ? `${DUTY_LABEL[g.duty]} ${c.label.toLowerCase()}` : g.title}</Text>
+                      <Text size="sm" fw={500} truncate className={x ? `tt-name ${mark(x)}` : undefined} style={{ flex: 1 }}>
+                        {x ? x.name ?? 'Unassigned' : '–'}
+                      </Text>
+                      {x?.phone && (
+                        <ActionIcon component="a" href={`tel:${x.phone.replace(/\s+/g, '')}`} variant="subtle" size="sm" aria-label={`Call ${x.name}`}>
+                          <IconPhone size={14} />
+                        </ActionIcon>
+                      )}
+                    </Group>
+                  )
+                }))}
+              </Stack>
+            </Paper>
+          ))}
+        </Stack>
+      )}
+
+      {data.data && groups.length > 0 && !phone && (
+        <Paper className="panel tt-panel" mt="md">
+          <Table.ScrollContainer minWidth={120 + groups.reduce((n, g) => n + g.columns.length, 0) * 150} type="native">
+            <Table className="tt-table" verticalSpacing={6} fz="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th fw={500} c="var(--text-2)" w={90}>Date</Table.Th>
-                  {columns.map(c => (
-                    <Table.Th key={c.duty + c.slot} fw={500} c="var(--text-2)">
-                      {c.label}<Text size="xs" c="dimmed">{c.hours}</Text>
-                    </Table.Th>
+                  <Table.Th rowSpan={2} className="tt-date tt-head">Date</Table.Th>
+                  {groups.map(g => (
+                    <Table.Th key={g.duty} colSpan={g.columns.length} className="tt-group tt-head">{g.title}</Table.Th>
                   ))}
+                </Table.Tr>
+                <Table.Tr>
+                  {groups.flatMap(g => g.columns.map((c, i) => (
+                    <Table.Th key={c.duty + c.slot} className={`tt-head tt-sub${i === 0 ? ' tt-start' : ''}`}>
+                      {c.label}<Text span size="xs" c="var(--text-3)" ml={6} fw={400}>{c.hours}</Text>
+                    </Table.Th>
+                  )))}
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
                 {data.data.days.map(d => (
-                  <Table.Tr key={d.date} bg={d.isWeekendHoliday ? 'var(--weekend-bg)' : undefined}>
-                    <Table.Td>
-                      <Text size="sm" fw={500} span>{dayOfMonth(d.date)}</Text>
-                      <Text size="xs" c="dimmed" span ml={6}>{formatDow(d.date)}</Text>
-                      {d.holidayName && <Text size="xs" c="var(--holiday-text)" truncate>{d.holidayName}</Text>}
+                  <Table.Tr key={d.date} ref={d.date === today ? (el: HTMLTableRowElement | null) => { todayRow.current = el } : undefined}
+                    className={[d.isWeekendHoliday && 'weekend', d.date === today && 'today', dayOfWeek(d.date) === 1 && 'week-start'].filter(Boolean).join(' ')}>
+                    <Table.Td className="tt-date">
+                      <Group gap={6} wrap="nowrap">
+                        <Text size="sm" fw={600} w={20} ta="right">{dayOfMonth(d.date)}</Text>
+                        <Text size="xs" c="var(--text-2)">{formatDow(d.date)}</Text>
+                        {d.date === today && <span className="tt-today-chip">Today</span>}
+                      </Group>
+                      {d.holidayName && <Text size="xs" c="var(--holiday-text)" truncate maw={110}>{d.holidayName}</Text>}
                     </Table.Td>
-                    {columns.map(c => {
-                      const x = cell(d.cells, c)
-                      // Day call is on working days only: blocked on weekends and public holidays (e.g. 25 Dec).
-                      if (!x && isDayCall(c.slot) && !hasDayCall(d.cells))
+                    {groups.flatMap(g => g.columns.map((c, i) => {
+                      const x = find(d.cells, c)
+                      const cls = i === 0 ? 'tt-start' : ''
+                      if (!x && blocked(d, c))
                         return (
-                          <Table.Td key={c.duty + c.slot} className="day-blocked">
-                            {d.holidayName && <Text size="xs" c="var(--holiday-text)">Public holiday</Text>}
+                          <Table.Td key={c.duty + c.slot} className={`day-blocked ${cls}`}>
+                            {d.holidayName && i === 0 && <Text size="xs" c="var(--holiday-text)">No day call</Text>}
                           </Table.Td>
                         )
-                      if (!x) return <Table.Td key={c.duty + c.slot} c="dimmed">–</Table.Td>
+                      if (!x) return <Table.Td key={c.duty + c.slot} className={cls} c="var(--text-3)">–</Table.Td>
                       return (
-                        <Table.Td key={c.duty + c.slot} fw={x.personId === myId ? 600 : undefined}
-                          bg={x.personId === myId ? 'var(--shift-bg)' : undefined}>
-                          {x.name ?? <Text span c="red" size="sm">Unassigned</Text>}
-                          {x.phone && <Text size="xs" c="dimmed">{x.phone}</Text>}
+                        <Table.Td key={c.duty + c.slot} className={cls} title={x.phone ?? undefined}>
+                          {x.name
+                            ? <span className={`tt-name ${mark(x)}`}>{x.personId === myId ? 'You' : x.name}</span>
+                            : <Text span c="var(--leave-text)" size="sm">Unassigned</Text>}
                         </Table.Td>
                       )
-                    })}
+                    }))}
                   </Table.Tr>
                 ))}
               </Table.Tbody>
@@ -98,9 +164,10 @@ export function TimetablePage() {
           </Table.ScrollContainer>
         </Paper>
       )}
-      {data.data && data.data.duties.some(d => d.periods.length > 0) && (
-        <Text size="xs" c="dimmed" mt="xs">
+      {data.data && groups.length > 0 && (
+        <Text size="xs" c="var(--text-3)" mt="xs">
           From {data.data.duties.filter(d => d.periods.length > 0).map(d => `${DUTY_LABEL[d.duty]}: ${d.periods.join(', ')}`).join('; ')}.
+          {!phone && ' Hover a name for their phone number.'}
         </Text>
       )}
     </>

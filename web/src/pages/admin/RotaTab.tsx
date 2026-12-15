@@ -10,13 +10,16 @@ import {
 import { useMemo, useState } from 'react'
 import { api, type Period, type RotaDay, type RunDetail } from '../../api'
 import { ErrorBox, Loading, StatusBadge } from '../../components/common'
-import { defaultPeriod, notifyError, notifyOk, periodLabel, pick, SLOT_LABEL } from '../../lib'
+import { defaultPeriod, DUTY_LABEL, notifyError, notifyOk, pick, SLOT_LABEL } from '../../lib'
 import { RotaCalendar } from '../../components/RotaCalendar'
 import { formatLong, formatWeekday } from '../../dates'
+import { useDuty } from '../../auth'
 
 export function RotaTab() {
   const qc = useQueryClient()
-  const periods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods })
+  const { duty } = useDuty()
+  const allPeriods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods })
+  const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty) }
   const [chosenPeriodId, setPeriodId] = useState<string | null>(null)
   const [chosenRunId, setRunId] = useState<string | null>(null)
   const [seed, setSeed] = useState<number | ''>('')
@@ -55,7 +58,7 @@ export function RotaTab() {
 
   if (periods.isLoading) return <Loading />
   if (periods.error) return <ErrorBox error={periods.error} />
-  if (!periods.data?.length) return <Alert title="No periods">Create a rota period on the “Periods & holidays” tab first.</Alert>
+  if (!periods.data?.length) return <Alert title="No periods">Create a {DUTY_LABEL[duty].toLowerCase()} period on the “Periods & holidays” tab first.</Alert>
 
   return (
     <Stack gap="md">
@@ -64,7 +67,7 @@ export function RotaTab() {
           <Group align="flex-end" wrap="wrap">
             <Select
               label="Rota period"
-              data={periods.data.map(p => ({ value: p.id, label: `${periodLabel(p)} (${p.status})` }))}
+              data={periods.data.map(p => ({ value: p.id, label: `${p.name} (${p.status})` }))}
               value={periodId}
               onChange={v => { setPeriodId(v); setRunId(null) }}
               allowDeselect={false}

@@ -1,6 +1,6 @@
-import { Anchor, Badge, Button, Group, Paper, SimpleGrid, Stack, Text, ThemeIcon, Title } from '@mantine/core'
+import { ActionIcon, Anchor, Avatar, Badge, Box, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
-import { IconArrowsExchange, IconCalendarUser, IconChevronRight, IconEye, IconPhone, IconPlus } from '@tabler/icons-react'
+import { IconArrowsExchange, IconCalendarUser, IconChevronRight, IconEye, IconPhone } from '@tabler/icons-react'
 import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Duty, type IsoDate, type Me, type ShiftSlot, type TimetableCell, type TimetableDay } from '../api'
@@ -14,7 +14,7 @@ const initials = (name: string) => name.replace(/^dr\.?\s+/i, '').split(/\s+/).f
 const ROLE_LABEL: Record<Me['role'], string> = { Officer: 'On call', Admin: 'Admin', Supervisor: 'Supervisor', Master: 'Master' }
 
 /** The on-call rotas shown on Home, in the order of the hierarchy: who the ED calls first, then who helps (specialists have their own card). */
-const DUTIES: { duty: Duty; title: string; help: string }[] = [
+const DUTIES: { duty: Duty; title: string; help: string}[] = [
   { duty: 'Primary', title: 'First caller', help: 'ED, from the clinics' },
   { duty: 'Second', title: 'Second caller', help: 'Ward and OT, OMFS or Paeds' },
   { duty: 'Dsa', title: 'DSA on call', help: 'Helps the first caller' },
@@ -54,10 +54,21 @@ export function HomePage() {
   const published = new Set((timetables.data ?? []).flatMap(t => t.duties).filter(d => d.periods.length > 0).map(d => d.duty))
   const cover = coverage(now, today, d => days.get(d))
   const cell = (date: IsoDate, duty: Duty, slot: ShiftSlot = 'OnCall') => days.get(date)?.cells.find(c => c.duty === duty && c.slot === slot)
-  // Second callers' day call, 08:00 to 17:00 on a working day.
-  const dayCallNow = now.getHours() >= 8 && now.getHours() < 17
-    ? (['DayCallOmfs', 'DayCallPaeds'] as const).map(s => cell(today, 'Second', s)).filter((c): c is TimetableCell => !!c)
-    : []
+  // Second callers' day call, 08:00 to 17:00 on working days: today's pair, or after 17:00 tomorrow's.
+  const dayCallOn = (date: IsoDate) => (['DayCallOmfs', 'DayCallPaeds'] as const).map(s => cell(date, 'Second', s)).filter((c): c is TimetableCell => !!c)
+  const dayCall = (() => {
+    const hour = now.getHours()
+    const date = hour >= 17 ? addDays(today, 1) : today
+    const cells = dayCallOn(date)
+    const when = date === today ? 'today' : 'tomorrow'
+    const day = days.get(date)
+    return {
+      cells,
+      live: hour >= 8 && hour < 17 && cells.length > 0,
+      hours: hour >= 8 && hour < 17 ? 'Until 17:00' : `08:00–17:00 ${when}`,
+      none: cells.length || !day ? null : `No day call ${when}${day.holidayName ? ` (${day.holidayName})` : day.isWeekendHoliday ? ' (weekend)' : ''}`,
+    }
+  })()
 
   // Specialists are on call around the clock: before 08:00 it is still yesterday's.
   const specialistDate = now.getHours() < 8 ? addDays(today, -1) : today
@@ -71,7 +82,6 @@ export function HomePage() {
   const review = (periods.data ?? []).find(p => p.status === 'Review')
   const reviewMine = mine.filter(s => s.periodId === review?.id && s.date >= today)
   const waiting = (swaps.data ?? []).filter(s => s.status === 'Pending' && s.toPersonId === me.personId)
-  const recordsCases = !!me.personId && me.duty !== 'Dsa'
   const firstName = (me.personName ?? '').split(/\s+/).find(w => !/^dr\.?$/i.test(w)) ?? ''
 
   return (
@@ -101,12 +111,6 @@ export function HomePage() {
             ) : <Text mt={4} c="var(--text-2)">No upcoming shift. <Anchor component={Link} to="/rota">View the rota</Anchor></Text>}
           </Paper>
           <Stack gap="sm">
-            {recordsCases && (
-              <Button component={Link} to="/cases/new" size="md" leftSection={<IconPlus size={18} />}
-                variant={cover.live && cell(cover.date, me.duty!)?.personId === me.personId ? 'filled' : 'light'}>
-                Record a case
-              </Button>
-            )}
             {waiting.length > 0 && (
               <Action to="/my-oncall" icon={<IconArrowsExchange size={18} />} color="orange"
                 title={`${waiting.length} swap ${waiting.length === 1 ? 'request' : 'requests'} waiting for you`} text="Accept or decline in My on-call." />
@@ -119,55 +123,46 @@ export function HomePage() {
               <Action to="/my-oncall" icon={<IconEye size={18} />} color="yellow" title={`${review.name} is in review`}
                 text={reviewMine.length ? `${reviewMine.length} ${reviewMine.length === 1 ? 'shift' : 'shifts'} for you, provisional${review.swapDeadline ? `: swaps until ${formatLong(review.swapDeadline)}` : ''}.` : 'No shifts for you.'} />
             )}
+            {!waiting.length && !leave && !review && (
+              <Paper className="panel" p="md" h="100%">
+                <Text size="sm" fw={600}>Nothing waiting for you</Text>
+                <Text size="xs" c="var(--text-2)">Swap requests, open leave and rotas in review show here.</Text>
+              </Paper>
+            )}
           </Stack>
         </SimpleGrid>
       )}
 
       <div>
         <Group justify="space-between" mb="xs">
-          <Title order={4} fw={500}>{cover.live ? 'On call now' : 'On call tonight'}</Title>
-          <Anchor component={Link} to="/timetable" size="sm">Timetable</Anchor>
+          <Title order={4} fw={500}>Who's on call</Title>
+          <Anchor component={Link} to="/timetable" size="sm">Full timetable</Anchor>
         </Group>
-        <SimpleGrid cols={{ base: 1, sm: 2, lg: 4 }}>
-          {DUTIES.map(d => {
-            const current = cell(cover.date, d.duty)
-            const after = cover.next && cell(cover.next.date, d.duty)
-            const empty = !published.has(d.duty)
-            return (
-              <Paper key={d.duty} className="panel" p="md">
-                <Text size="sm" fw={600} c="var(--brand)">{d.title}</Text>
-                <Text size="xs" c="var(--text-3)">{d.help}</Text>
-                {d.duty === 'Second' && dayCallNow.length > 0 && (
-                  <Stack gap={4} mt="sm" p="xs" bg="var(--surface)" style={{ borderRadius: 8 }}>
-                    <Text size="xs" fw={600} c="var(--text-2)">Day call until 17:00</Text>
-                    {dayCallNow.map(c => <Person key={c.slot} cell={c} me={me} label={SLOT_SHORT[c.slot]} small />)}
-                  </Stack>
-                )}
-                <Stack gap={4} mt="sm">
-                  {timetables.isLoading ? <Text size="sm" c="dimmed">Loading…</Text>
-                    : current ? <Person cell={current} me={me} />
-                    : <Text size="sm" c="dimmed">{empty ? 'No published rota this month' : 'No one assigned'}</Text>}
-                  {current && <Text size="xs" c="var(--text-2)">{cover.live && <span className="live-dot" />}{cover.hours}</Text>}
-                </Stack>
-                {after && (
-                  <Group gap={6} mt="sm" pt="xs" style={{ borderTop: '1px solid var(--line)' }} wrap="nowrap">
-                    <Badge size="xs" variant="light" color="gray">Next</Badge>
-                    <Text size="xs" c="var(--text-2)" truncate>{after.name ?? 'No one assigned'}, {cover.next!.hours.toLowerCase()}</Text>
-                  </Group>
-                )}
-              </Paper>
-            )
-          })}
-          <Paper className="panel" p="md">
-            <Text size="sm" fw={600} c="var(--brand)">Specialist on call</Text>
-            <Text size="xs" c="var(--text-3)">OMFS and Paeds, until 08:00</Text>
-            <Stack gap={4} mt="sm">
-              {timetables.isLoading ? <Text size="sm" c="dimmed">Loading…</Text>
-                : specialists.length ? specialists.map(c => <Person key={c.slot} cell={c} me={me} label={SLOT_SHORT[c.slot]} small />)
-                : <Text size="sm" c="dimmed">{published.has('Specialist') ? 'No one assigned' : 'No published rota this month'}</Text>}
-            </Stack>
-          </Paper>
-        </SimpleGrid>
+        <Stack gap="md">
+          <SimpleGrid cols={{ base: 1, sm: 3 }}>
+            {DUTIES.map(d => {
+              const current = cell(cover.date, d.duty)
+              const after = cover.next && cell(cover.next.date, d.duty)
+              return (
+                <DutyCard key={d.duty} title={d.title} help={d.help} hours={cover.hours} live={cover.live}
+                  loading={timetables.isLoading}
+                  empty={published.has(d.duty) ? 'No one assigned' : 'No published rota this month'}
+                  people={current ? [{ cell: current }] : []}
+                  next={after ? `${after.name ?? 'No one assigned'}, ${cover.next!.hours.toLowerCase()}` : null} me={me} />
+              )
+            })}
+          </SimpleGrid>
+          <SimpleGrid cols={{ base: 1, sm: 2 }}>
+            <DutyCard title="Day call" help="Second caller, OMFS and Paeds" hours={dayCall.hours} live={dayCall.live}
+              loading={timetables.isLoading} me={me}
+              empty={dayCall.none ?? (published.has('Second') ? 'No one assigned' : 'No published rota this month')}
+              people={dayCall.cells.map(c => ({ cell: c, label: SLOT_SHORT[c.slot] }))} next={null} />
+            <DutyCard title="Specialist on call" help="OMFS and Paeds" hours="Until 08:00" live
+              loading={timetables.isLoading} me={me}
+              empty={published.has('Specialist') ? 'No one assigned' : 'No published rota this month'}
+              people={specialists.map(c => ({ cell: c, label: SLOT_SHORT[c.slot] }))} next={null} />
+          </SimpleGrid>
+        </Stack>
       </div>
 
       {thisMonth.length > 0 && (
@@ -203,7 +198,7 @@ function NameCard({ me }: { me: Me }) {
   return (
     <Paper p="lg" radius="lg" style={{ background: 'linear-gradient(120deg, var(--brand-dark), var(--brand))', color: 'white', border: 0 }}>
       <Group wrap="nowrap" align="flex-start">
-        <ThemeIcon size={56} radius="xl" color="#99f6e4" c="var(--brand-dark)" fz={20} fw={700} aria-hidden>{initials(name)}</ThemeIcon>
+        <Avatar size={56} radius="xl" aria-hidden styles={{ placeholder: { background: '#99f6e4', color: 'var(--brand-dark)', fontSize: 20, fontWeight: 600 } }}>{initials(name)}</Avatar>
         <div style={{ minWidth: 0 }}>
           <Text fz={20} fw={600} lh={1.25}>{name}</Text>
           {position && <Text size="sm" opacity={0.9}>{position}</Text>}
@@ -217,18 +212,54 @@ function NameCard({ me }: { me: Me }) {
   )
 }
 
+/** One rota's card: who is on now (one or two people), the hours, and who takes over. */
+function DutyCard({ title, help, hours, live, loading, empty, people, next, me }: {
+  title: string; help: string; hours: string; live: boolean; loading: boolean; empty: string
+  people: { cell: TimetableCell; label?: string }[]; next: string | null; me: Me
+}) {
+  return (
+    <Paper className={`panel duty-card${live && people.length ? ' live' : ''}`} p="md">
+      <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+        <div style={{ minWidth: 0 }}>
+          <Text size="sm" fw={600} c="var(--ink)">{title}</Text>
+          <Text size="xs" c="var(--text-3)" truncate>{help}</Text>
+        </div>
+        {people.length > 0 && (
+          <Badge size="sm" variant="light" color={live ? 'teal' : 'gray'} tt="none" fw={500} style={{ flexShrink: 0 }}>
+            {live && <span className="live-dot" />}{hours}
+          </Badge>
+        )}
+      </Group>
+      <Stack gap={6} mt="sm">
+        {loading ? <Text size="sm" c="dimmed">Loading…</Text>
+          : people.length ? people.map(p => <Person key={p.cell.slot} cell={p.cell} me={me} label={p.label} small={people.length > 1} />)
+          : <Text size="sm" c="dimmed">{empty}</Text>}
+      </Stack>
+      {next && (
+        <Group gap={6} mt="sm" pt="xs" style={{ borderTop: '1px solid var(--line)' }} wrap="nowrap">
+          <Badge size="xs" variant="light" color="gray">Next</Badge>
+          <Text size="xs" c="var(--text-2)" truncate>{next}</Text>
+        </Group>
+      )}
+    </Paper>
+  )
+}
+
 function Person({ cell, me, label, small }: { cell: TimetableCell; me: Me; label?: string; small?: boolean }) {
   const you = cell.personId === me.personId
+  const name = cell.name ?? 'No one assigned'
   return (
-    <Group gap={6} justify="space-between" wrap="nowrap">
-      <Text size={small ? 'sm' : 'lg'} fw={600} c={you ? 'var(--shift-text)' : 'var(--ink)'} truncate>
-        {label && <Text span size="xs" c="var(--text-3)" fw={500} mr={6}>{label}</Text>}
-        {you ? 'You' : cell.name ?? 'No one assigned'}
-      </Text>
+    <Group gap="sm" wrap="nowrap">
+      <Avatar size={small ? 32 : 40} radius="xl" color={you ? 'cyan' : 'gray'} variant={you ? 'filled' : 'light'}>{cell.name ? initials(cell.name) : '?'}</Avatar>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {label && <Text size="xs" c="var(--text-3)" fw={600} lh={1.2}>{label}</Text>}
+        <Text size={small ? 'sm' : 'md'} fw={600} c={you ? 'var(--shift-text)' : 'var(--ink)'} truncate lh={1.3}>{you ? 'You' : name}</Text>
+      </div>
       {cell.phone && !you && (
-        <Anchor href={`tel:${cell.phone.replace(/\s+/g, '')}`} size="xs" aria-label={`Call ${cell.name}`}>
-          <Group gap={2} wrap="nowrap"><IconPhone size={14} />{cell.phone}</Group>
-        </Anchor>
+        <ActionIcon component="a" href={`tel:${cell.phone.replace(/\s+/g, '')}`} variant="light" radius="xl" size="lg"
+          aria-label={`Call ${cell.name}, ${cell.phone}`} title={cell.phone}>
+          <IconPhone size={16} />
+        </ActionIcon>
       )}
     </Group>
   )
@@ -238,7 +269,7 @@ function Action({ to, icon, color, title, text }: { to: string; icon: ReactNode;
   return (
     <Paper component={Link} to={to} className="panel" p="sm" style={{ textDecoration: 'none', color: 'inherit' }}>
       <Group wrap="nowrap">
-        <ThemeIcon variant="light" color={color} size={36} radius="md">{icon}</ThemeIcon>
+        <Box c={color === 'orange' ? 'var(--peak-text)' : 'var(--brand)'} style={{ display: 'flex' }}>{icon}</Box>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Text size="sm" fw={600}>{title}</Text>
           <Text size="xs" c="var(--text-2)">{text}</Text>

@@ -27,7 +27,7 @@ public sealed record RotaDayDto(
 
 // ---------------- public ----------------
 
-public sealed record PersonSummaryDto(Guid Id, string Code, string Name);
+public sealed record PersonSummaryDto(Guid Id, string Code, string Name, Duty Duty = Duty.Primary);
 
 public sealed record PersonProfileDto(Guid Id, string Code, string Name, TotalsDto Totals, bool TotalsKnown,
     IReadOnlyList<int> BlockedWeekdays, string? BlockedReason, IReadOnlyList<ClinicBlockedDayDto>? ClinicBlockedDays = null);

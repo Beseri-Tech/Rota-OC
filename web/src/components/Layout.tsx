@@ -15,6 +15,7 @@ import { FeedbackButton, FeedbackModal } from './FeedbackButton'
 import { APP_VERSION } from '../changelog'
 import { setWeekendDays } from '../dates'
 import { NotificationBell } from './NotificationBell'
+import { DutySwitcher } from './DutySwitcher'
 
 const HospitalsPage = lazy(() => import('../pages/HospitalsPage').then(m => ({ default: m.HospitalsPage })))
 
@@ -124,6 +125,7 @@ export function Layout() {
             </Link>
           </Group>
           <Group gap={4} wrap="nowrap">
+            {!allHospitals && <Box visibleFrom={SIDE_BELOW}><DutySwitcher /></Box>}
             {master && <Box visibleFrom={SIDE_BELOW}><FacilitySwitcher /></Box>}
             <FeedbackButton onClick={() => setFeedback(true)} />
             <NotificationBell />
@@ -156,6 +158,7 @@ export function Layout() {
         <ScrollArea style={{ flex: 1 }} type="auto">
           <div className="side-list">
             {master && <Box hiddenFrom={SIDE_BELOW} pb="xs"><FacilitySwitcher w="100%" /></Box>}
+            {!allHospitals && <Box hiddenFrom={SIDE_BELOW} pb="xs"><DutySwitcher w="100%" /></Box>}
             {groups.map((g, i) => (
               <div key={g.heading ?? i} className="side-group">
                 {g.heading && <Text className="side-heading">{g.heading}</Text>}

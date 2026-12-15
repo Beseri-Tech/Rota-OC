@@ -15,6 +15,7 @@ import { ErrorBox, Loading, StatusBadge } from '../../components/common'
 import { DUTY_LABEL, notifyError, notifyOk } from '../../lib'
 import { useMe } from '../../auth'
 import { formatLong, formatMoment, formatWeekday, isFuture, todayIso } from '../../dates'
+import { useDuty } from '../../auth'
 
 export function PeriodsTab() {
   return (
@@ -30,11 +31,12 @@ export function PeriodsTab() {
 
 function Periods() {
   const qc = useQueryClient()
-  const periods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods })
+  const { duty } = useDuty()
+  const allPeriods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods })
+  const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty) }
   const [editing, setEditing] = useState<{ id: string | null; value: UpsertPeriod } | null>(null)
   const [pointsFor, setPointsFor] = useState<Period | null>(null)
   const [daysFor, setDaysFor] = useState<Period | null>(null)
-  const me = useMe().data
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['admin', 'periods'] })
@@ -54,13 +56,12 @@ function Periods() {
 
   if (periods.isLoading) return <Loading />
   if (periods.error) return <ErrorBox error={periods.error} />
-  const multi = (me?.duties ?? DUTIES).length > 1
 
   return (
     <Paper className="panel" p="md">
       <Group justify="space-between" mb="sm">
-        <Title order={4}>Rota periods</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ id: null, value: { ...nextPeriod(periods.data!), duty: (me?.duties ?? DUTIES)[0] } })}>
+        <Title order={4}>{DUTY_LABEL[duty]} periods</Title>
+        <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ id: null, value: { ...nextPeriod(periods.data!), duty } })}>
           New period
         </Button>
       </Group>
@@ -81,7 +82,7 @@ function Periods() {
         <Table.Tbody>
           {periods.data!.map(p => (
             <Table.Tr key={p.id}>
-              <Table.Td fw={500}>{p.name}{multi && <Badge size="xs" variant="light" ml={6}>{DUTY_LABEL[p.duty]}</Badge>}</Table.Td>
+              <Table.Td fw={500}>{p.name}</Table.Td>
               <Table.Td>{formatLong(p.startDate)} – {formatLong(p.endDate)}</Table.Td>
               <Table.Td c={p.leaveDeadline && p.leaveDeadline < todayIso() ? 'red' : undefined}>
                 {p.leaveDeadline ? formatLong(p.leaveDeadline) : '–'}

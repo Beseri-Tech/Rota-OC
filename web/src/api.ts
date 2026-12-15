@@ -37,7 +37,7 @@ export interface RotaDay {
   slot: ShiftSlot
 }
 
-export interface PersonSummary { id: string; code: string; name: string }
+export interface PersonSummary { id: string; code: string; name: string; duty: Duty }
 export interface PersonProfile {
   id: string; code: string; name: string; totals: Totals; totalsKnown: boolean
   /** Weekdays (0 = Sunday ... 6 = Saturday) the officer can never be on call, with the admin's reason. */
