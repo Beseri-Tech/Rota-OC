@@ -69,16 +69,6 @@ export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
   )
 }
 
-/** A card's rota name as a pill: a dot and the name in the rota's colour, on a deeper wash of it, so it stands out from the tint. */
-export function RotaTitle({ title, fg, size }: { title: string; fg: string; size: number }) {
-  return (
-    <View style={[styles.titlePill, { backgroundColor: `${fg}1f` }]} accessibilityRole="header">
-      <View style={[styles.titleDot, { backgroundColor: fg }]} />
-      <Text style={{ fontSize: size, fontWeight: '700', color: fg }} numberOfLines={1}>{title}</Text>
-    </View>
-  )
-}
-
 type Tile = { date: IsoDate; duty: Duty; slot: ShiftSlot; title: string; hours: string | null }
 
 function RotaTile({ tile, cell, myId }: { tile: Tile; cell: TimetableCell; myId: string | null }) {
@@ -92,7 +82,8 @@ function RotaTile({ tile, cell, myId }: { tile: Tile; cell: TimetableCell; myId:
       onPress={() => router.push({ pathname: '/day/[date]', params: { date: tile.date, duty: tile.duty, slot: tile.slot } })}
       accessibilityRole="button" accessibilityLabel={`${tile.title}: ${mine ? 'You' : name}`} accessibilityHint="Shows the officer, with call and WhatsApp"
       style={({ pressed }) => [styles.tile, { backgroundColor: tone.bg, borderColor: tone.line }, pressed && { opacity: 0.85 }]}>
-      <RotaTitle title={tile.title} fg={tone.fg} size={12} />
+      <View style={[styles.tileTop, { backgroundColor: tone.fg }]} />
+      <Text style={[styles.tileTitle, { color: tone.fg }]} numberOfLines={1}>{tile.title}</Text>
       <Avatar name={name} mine={mine} size={30} tone={tone.avatar} />
       <Text style={[styles.tileName, { color: t.ink }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
       {tile.hours ? <Text style={[styles.tileHours, { color: tone.fg }]} numberOfLines={1}>{tile.hours}</Text> : null}
@@ -113,8 +104,8 @@ export const CARD_SHADOW = '0 3px 10px -2px rgba(15, 23, 42, 0.12)'
 const styles = StyleSheet.create({
   tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   tile: { flexGrow: 1, flexBasis: '45%', minHeight: 124, borderRadius: 16, borderWidth: 1, padding: 12, gap: 8, boxShadow: CARD_SHADOW },
-  titlePill: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, maxWidth: '100%', borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
-  titleDot: { width: 7, height: 7, borderRadius: 4 },
+  tileTop: { width: 28, height: 4, borderRadius: 2, opacity: 0.6 },
+  tileTitle: { fontSize: 12, fontWeight: '700' },
   tileName: { fontSize: 14, fontWeight: '700', lineHeight: 18 },
   tileHours: { fontSize: 11.5, fontWeight: '500', marginTop: -4 },
 })
