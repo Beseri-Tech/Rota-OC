@@ -122,10 +122,24 @@ function CaseForm({ editing, initial, onAdded, onSaved, onCancel }: {
   const officer = editing ? editing.officer : me?.personName
   const canRecord = !!editing || (!!me?.personId && me.duty !== 'Dsa')
   // A new case names the DSA on the published DSA rota for the shift, until the officer types another.
-  const timetable = useQuery({ queryKey: ['timetable', shift.slice(0, 7)], queryFn: () => api.timetable(shift.slice(0, 7)), enabled: !editing })
+  const timetable = useQuery({ queryKey: ['timetable', shift.slice(0, 7)], queryFn: () => api.timetable(shift.slice(0, 7)) })
   const rotaDsa = timetable.data?.days.find(d => d.date === shift)?.cells.find(c => c.duty === 'Dsa')?.name?.toUpperCase() ?? null
   const [dsaTyped, setDsaTyped] = useState(!!editing || !!initial?.dsaName)
   const dsaName = dsaTyped ? v.dsaName : rotaDsa
+
+  // Spoken to / Seen by: second callers and specialists, with the ones on call for this shift first (recommended).
+  const people = useQuery({ queryKey: ['people', 'seniors'], queryFn: api.seniors })
+  const onShift = (timetable.data?.days.find(d => d.date === shift)?.cells ?? [])
+    .filter(c => c.name && ((c.duty === 'Second' && c.slot === 'OnCall') || c.duty === 'Specialist'))
+    .map(c => c.name!.toUpperCase())
+  const recommended = [...new Set(onShift)]
+  const pool = (duty: 'Second' | 'Specialist') => [...new Set((people.data ?? []).filter(p => p.duty === duty).map(p => p.name.toUpperCase()))]
+    .filter(n => !recommended.includes(n)).sort()
+  const seniors = [
+    ...(recommended.length ? [{ group: 'On call this shift (recommended)', items: recommended }] : []),
+    { group: 'Second callers', items: pool('Second') },
+    { group: 'Specialists', items: pool('Specialist') },
+  ].filter(g => g.items.length)
 
   // A case starting before 08:00 is usually after midnight, on the day after the shift date; the officer can change it.
   const setStart = (t: string) => setV(s => ({ ...s, timeStart: t, date: t && t < '08:00' ? addDays(s.onCallDate ?? s.date, 1) : (s.onCallDate ?? s.date) }))
@@ -226,10 +240,12 @@ function CaseForm({ editing, initial, onAdded, onSaved, onCancel }: {
                 </Grid.Col>
               )}
               <Grid.Col span={{ base: 12, sm: 6, md: fromEd ? 3 : 4 }}>
-                <TextInput label="Spoken to (S/T)" placeholder="e.g. DR RIDWAN" value={v.spokenTo ?? ''} maxLength={200} onChange={upper('spokenTo')} />
+                <Autocomplete label="Spoken to (S/T)" placeholder="Pick or type a name" data={seniors} value={v.spokenTo ?? ''} maxLength={200}
+                  onChange={x => set('spokenTo', x.toUpperCase() || null)} openOnFocus comboboxProps={{ withinPortal: true }} />
               </Grid.Col>
               <Grid.Col span={{ base: 12, sm: 6, md: fromEd ? 3 : 4 }}>
-                <TextInput label="Seen by (S/B)" placeholder="e.g. DR KHONG" value={v.seenBy ?? ''} maxLength={200} onChange={upper('seenBy')} />
+                <Autocomplete label="Seen by (S/B)" placeholder="Pick or type a name" data={seniors} value={v.seenBy ?? ''} maxLength={200}
+                  onChange={x => set('seenBy', x.toUpperCase() || null)} openOnFocus comboboxProps={{ withinPortal: true }} />
               </Grid.Col>
               <Grid.Col span={{ base: 12, md: 8 }}>
                 <TextInput label="Patient name" required placeholder="e.g. MUHAMMAD HAZRIL BIN SYAMZUFARI" value={v.patientName} maxLength={200}

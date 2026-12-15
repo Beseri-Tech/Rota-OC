@@ -378,6 +378,8 @@ const q = (params: Record<string, string | undefined>) => {
 
 export const api = {
   people: () => get<PersonSummary[]>('/api/people'),
+  /** Second callers and specialists, for a case's Spoken to / Seen by. */
+  seniors: () => get<PersonSummary[]>('/api/people/seniors'),
   person: (id: string) => get<PersonProfile>(`/api/people/${id}`),
   shifts: (personId: string) => get<Shift[]>(`/api/people/${personId}/shifts`),
   periods: (status?: PeriodStatus) => get<Period[]>(`/api/periods${q({ status })}`),

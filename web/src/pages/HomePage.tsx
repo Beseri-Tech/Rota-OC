@@ -14,11 +14,13 @@ const initials = (name: string) => name.replace(/^dr\.?\s+/i, '').split(/\s+/).f
 const ROLE_LABEL: Record<Me['role'], string> = { Officer: 'On call', Admin: 'Admin', Supervisor: 'Supervisor', Master: 'Master' }
 
 /** The on-call rotas shown on Home, in the order of the hierarchy: who the ED calls first, then who helps (specialists have their own card). */
-const DUTIES: { duty: Duty; title: string; help: string}[] = [
-  { duty: 'Primary', title: 'First caller', help: 'ED, from the clinics' },
-  { duty: 'Second', title: 'Second caller', help: 'Ward and OT, OMFS or Paeds' },
-  { duty: 'Dsa', title: 'DSA on call', help: 'Helps the first caller' },
+const DUTIES: { duty: Duty; title: string; help: string; tone: Tone }[] = [
+  { duty: 'Primary', title: 'First caller', help: 'ED, from the clinics', tone: 'primary' },
+  { duty: 'Second', title: 'Second caller', help: 'Ward and OT, OMFS or Paeds', tone: 'second' },
+  { duty: 'Dsa', title: 'DSA on call', help: 'Helps the first caller', tone: 'dsa' },
 ]
+/** Each rota's card header colour (styles.css .duty-head.*). */
+type Tone = 'primary' | 'second' | 'dsa' | 'daycall' | 'specialist'
 
 /**
  * Who covers now, as on the phone app's Home: on-call runs 17:00 to 08:00 on working days and 08:00 to 08:00 on weekends and
@@ -144,7 +146,7 @@ export function HomePage() {
               const current = cell(cover.date, d.duty)
               const after = cover.next && cell(cover.next.date, d.duty)
               return (
-                <DutyCard key={d.duty} title={d.title} help={d.help} hours={cover.hours} live={cover.live}
+                <DutyCard key={d.duty} tone={d.tone} title={d.title} help={d.help} hours={cover.hours} live={cover.live}
                   loading={timetables.isLoading}
                   empty={published.has(d.duty) ? 'No one assigned' : 'No published rota this month'}
                   people={current ? [{ cell: current }] : []}
@@ -153,11 +155,11 @@ export function HomePage() {
             })}
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <DutyCard title="Day call" help="Second caller, OMFS and Paeds" hours={dayCall.hours} live={dayCall.live}
+            <DutyCard tone="daycall" title="Day call" help="Second caller, OMFS and Paeds" hours={null} live={dayCall.live}
               loading={timetables.isLoading} me={me}
               empty={dayCall.none ?? (published.has('Second') ? 'No one assigned' : 'No published rota this month')}
               people={dayCall.cells.map(c => ({ cell: c, label: SLOT_SHORT[c.slot] }))} next={null} />
-            <DutyCard title="Specialist on call" help="OMFS and Paeds" hours="Until 08:00" live
+            <DutyCard tone="specialist" title="Specialist on call" help="OMFS and Paeds" hours={null} live
               loading={timetables.isLoading} me={me}
               empty={published.has('Specialist') ? 'No one assigned' : 'No published rota this month'}
               people={specialists.map(c => ({ cell: c, label: SLOT_SHORT[c.slot] }))} next={null} />
@@ -213,30 +215,30 @@ function NameCard({ me }: { me: Me }) {
 }
 
 /** One rota's card: who is on now (one or two people), the hours, and who takes over. */
-function DutyCard({ title, help, hours, live, loading, empty, people, next, me }: {
-  title: string; help: string; hours: string; live: boolean; loading: boolean; empty: string
+function DutyCard({ tone, title, help, hours, live, loading, empty, people, next, me }: {
+  tone: Tone; title: string; help: string; hours: string | null; live: boolean; loading: boolean; empty: string
   people: { cell: TimetableCell; label?: string }[]; next: string | null; me: Me
 }) {
   return (
-    <Paper className={`panel duty-card${live && people.length ? ' live' : ''}`} p="md">
-      <Group justify="space-between" align="flex-start" wrap="nowrap" gap="xs">
+    <Paper className="panel duty-card">
+      <Group className={`duty-head ${tone}`} justify="space-between" align="center" wrap="nowrap" gap="xs" px="md" py="sm">
         <div style={{ minWidth: 0 }}>
-          <Text size="sm" fw={600} c="var(--ink)">{title}</Text>
-          <Text size="xs" c="var(--text-3)" truncate>{help}</Text>
+          <Text size="sm" fw={600} c="inherit">{title}</Text>
+          <Text size="xs" c="inherit" opacity={0.8} truncate>{help}</Text>
         </div>
-        {people.length > 0 && (
-          <Badge size="sm" variant="light" color={live ? 'teal' : 'gray'} tt="none" fw={500} style={{ flexShrink: 0 }}>
+        {hours && people.length > 0 && (
+          <Badge size="sm" variant="white" color="dark" tt="none" fw={500} style={{ flexShrink: 0 }}>
             {live && <span className="live-dot" />}{hours}
           </Badge>
         )}
       </Group>
-      <Stack gap={6} mt="sm">
+      <Stack gap={6} px="md" pt="sm" pb={next ? 0 : 'md'}>
         {loading ? <Text size="sm" c="dimmed">Loading…</Text>
           : people.length ? people.map(p => <Person key={p.cell.slot} cell={p.cell} me={me} label={p.label} small={people.length > 1} />)
           : <Text size="sm" c="dimmed">{empty}</Text>}
       </Stack>
       {next && (
-        <Group gap={6} mt="sm" pt="xs" style={{ borderTop: '1px solid var(--line)' }} wrap="nowrap">
+        <Group gap={6} mt="sm" mx="md" py="xs" style={{ borderTop: '1px solid var(--line)' }} wrap="nowrap">
           <Badge size="xs" variant="light" color="gray">Next</Badge>
           <Text size="xs" c="var(--text-2)" truncate>{next}</Text>
         </Group>

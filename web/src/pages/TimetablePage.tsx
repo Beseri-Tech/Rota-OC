@@ -110,8 +110,7 @@ export function TimetablePage() {
 
       {data.data && groups.length > 0 && !phone && (
         <Paper className="panel tt-panel" mt="md">
-          <Table.ScrollContainer minWidth={120 + groups.reduce((n, g) => n + g.columns.length, 0) * 150} type="native">
-            <Table className="tt-table" verticalSpacing={6} fz="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>
+            <Table className="tt-table" verticalSpacing={6} fz="sm" layout="fixed" style={{ fontVariantNumeric: 'tabular-nums' }}>
               <Table.Thead>
                 <Table.Tr>
                   <Table.Th rowSpan={2} className="tt-date tt-head">Date</Table.Th>
@@ -122,7 +121,7 @@ export function TimetablePage() {
                 <Table.Tr>
                   {groups.flatMap(g => g.columns.map((c, i) => (
                     <Table.Th key={c.duty + c.slot} className={`tt-head tt-sub${i === 0 ? ' tt-start' : ''}`}>
-                      {c.label}<Text span size="xs" c="var(--text-3)" ml={6} fw={400}>{c.hours}</Text>
+                      {c.label}<Text size="xs" c="var(--text-3)" fw={400}>{c.hours}</Text>
                     </Table.Th>
                   )))}
                 </Table.Tr>
@@ -161,7 +160,6 @@ export function TimetablePage() {
                 ))}
               </Table.Tbody>
             </Table>
-          </Table.ScrollContainer>
         </Paper>
       )}
       {data.data && groups.length > 0 && (

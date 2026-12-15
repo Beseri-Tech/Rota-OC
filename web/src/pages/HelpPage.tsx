@@ -362,6 +362,7 @@ export function HelpPage() {
             <List.Item><b>Department and case type come first</b> and are required: the patient and clinical details open once they are chosen. Department is what the ETAP form shows under Catatan. For an ED referral, choose the zone (green, yellow or red).</List.Item>
             <List.Item><b>Trauma</b> cases are written as <i>presented with</i> (P/W), <b>non-trauma</b> cases as <i>complaint of</i> (C/O). Add investigations (Ix), diagnosis (Dx), management (Mx), prescription (Rx) and plan. Each field shows an example.</List.Item>
             <List.Item><b>You are the officer in charge.</b> Type taggers separately, and always name the <b>DSA on call</b> with their status.</List.Item>
+            <List.Item><b>Spoken to</b> and <b>Seen by</b> list the second callers and specialists, with the ones on call for that shift first. Pick one or type another name.</List.Item>
             <List.Item>The start and finish times set how long the patient took. The ETAP claim uses it (see below).</List.Item>
             <List.Item>Tick <b>Confidential</b> to leave the patient's name and registration number off the ETAP form.</List.Item>
             <List.Item>After a case, the shift, taggers and DSA stay filled in for your next patient, and the app offers the WhatsApp passover.</List.Item>

@@ -85,6 +85,10 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal(Duty.Dsa, me.Duty);
         Assert.NotNull(me.Card);
         Assert.Equal(HttpStatusCode.Forbidden, (await dsaClient.GetAsync("/api/etap?month=2026-12")).StatusCode);
+        // Anyone can pick a second caller or specialist for a case's Spoken to / Seen by, whatever their own rota.
+        var seniors = await Read<List<PersonSummaryDto>>(await dsaClient.GetAsync("/api/people/seniors"));
+        Assert.Contains(seniors, p => p.Name == "Dr Hafiz" && p.Duty == Duty.Second);
+        Assert.DoesNotContain(seniors, p => p.Name == "Rosnah");
 
         var secondClient = await ApiFixture.OfficerClientAsync(app, admin, second.Id);
         Assert.Equal(Department.Paeds, (await Read<MeDto>(await secondClient.GetAsync("/api/auth/me"))).Card!.Department);

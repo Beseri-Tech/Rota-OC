@@ -16,6 +16,19 @@ public static class PublicEndpoints
     {
         var api = app.MapGroup("/api").WithTags("Public");
 
+        // Second callers and specialists of the hospital, for a case's Spoken to / Seen by: every officer picks from them,
+        // whatever rota they're on (their names are on the shared timetable anyway).
+        api.MapGet("/people/seniors", async (RotaDbContext db, CancellationToken ct) =>
+        {
+            var facility = db.FacilityId;
+            return await db.People.IgnoreQueryFilters()
+                .Where(p => (facility == null || p.FacilityId == facility) && p.Status == OfficerStatus.OnCall &&
+                            (p.Role == AccountRole.Officer || p.Role == AccountRole.Admin) && (p.Duty == Duty.Second || p.Duty == Duty.Specialist))
+                .OrderBy(p => p.Name)
+                .Select(p => new PersonSummaryDto(p.Id, p.Code, p.Name, p.Duty))
+                .ToListAsync(ct);
+        });
+
         api.MapGet("/people", async (RotaDbContext db, CancellationToken ct) =>
             await db.Officers.Where(p => p.Status == OfficerStatus.OnCall)
                 .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
