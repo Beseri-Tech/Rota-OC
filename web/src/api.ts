@@ -33,7 +33,7 @@ export interface ConfirmedLeave { id: string; startDate: IsoDate; endDate: IsoDa
 export interface RotaDay {
   date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null
   personId: string | null; personName: string | null; isManual: boolean
-  /** Several rows share a date in a second-caller rota (day call OMFS / Paeds and the on-call). */
+  /** Several rows share a date in a second-caller rota (day call OMFS / PAEDS and the on-call). */
   slot: ShiftSlot
 }
 

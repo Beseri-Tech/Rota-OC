@@ -117,7 +117,7 @@ public enum Duty
 {
     /// <summary>First caller (1st call / ED), from the primary clinics.</summary>
     Primary = 1,
-    /// <summary>Second caller (1st call ward / OT): OMFS and Paeds officers, with day call on working days.</summary>
+    /// <summary>Second caller (1st call ward / OT): OMFS and PAEDS officers, with day call on working days.</summary>
     Second = 2,
     Specialist = 4,
     /// <summary>Dental surgery assistant.</summary>

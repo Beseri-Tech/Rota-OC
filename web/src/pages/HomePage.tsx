@@ -16,7 +16,7 @@ const ROLE_LABEL: Record<Me['role'], string> = { Officer: 'On call', Admin: 'Adm
 /** The on-call rotas shown on Home, in the order of the hierarchy: who the ED calls first, then who helps (specialists have their own card). */
 const DUTIES: { duty: Duty; title: string; help: string; tone: Tone }[] = [
   { duty: 'Primary', title: 'First caller', help: 'ED, from the clinics', tone: 'primary' },
-  { duty: 'Second', title: 'Second caller', help: 'Ward and OT, OMFS or Paeds', tone: 'second' },
+  { duty: 'Second', title: 'Second caller', help: 'Ward and OT, OMFS or PAEDS', tone: 'second' },
   { duty: 'Dsa', title: 'DSA on call', help: 'Helps the first caller', tone: 'dsa' },
 ]
 /** Each rota's card header colour (styles.css .duty-head.*). */
@@ -155,11 +155,11 @@ export function HomePage() {
             })}
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <DutyCard tone="daycall" title="Day call" help="Second caller, OMFS and Paeds" hours={null} live={dayCall.live}
+            <DutyCard tone="daycall" title="Day call" help="Second caller, OMFS and PAEDS" hours={null} live={dayCall.live}
               loading={timetables.isLoading} me={me}
               empty={dayCall.none ?? (published.has('Second') ? 'No one assigned' : 'No published rota this month')}
               people={dayCall.cells.map(c => ({ cell: c, label: SLOT_SHORT[c.slot] }))} next={null} />
-            <DutyCard tone="specialist" title="Specialist on call" help="OMFS and Paeds" hours={null} live
+            <DutyCard tone="specialist" title="Specialist on call" help="OMFS and PAEDS" hours={null} live
               loading={timetables.isLoading} me={me}
               empty={published.has('Specialist') ? 'No one assigned' : 'No published rota this month'}
               people={specialists.map(c => ({ cell: c, label: SLOT_SHORT[c.slot] }))} next={null} />

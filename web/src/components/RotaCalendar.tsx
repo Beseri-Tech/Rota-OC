@@ -20,7 +20,7 @@ interface Props {
 export function RotaCalendar({ days: all, highlightPersonId, onDayClick, fillMonths, holidays }: Props) {
   const phone = usePhone()
   const today = todayIso()
-  // A specialist rota has no single on-call: OMFS is the day's main line, Paeds sits under it.
+  // A specialist rota has no single on-call: OMFS is the day's main line, PAEDS sits under it.
   const main = all.some(d => d.slot === 'OnCall') ? 'OnCall' : 'SpecialistOmfs'
   const days = all.filter(d => d.slot === main)
   const dayCalls = dayCallsByDate(all, main)
@@ -94,7 +94,7 @@ const dayCallsByDate = (days: RotaDay[], main: RotaDay['slot']) => {
   return map
 }
 
-/** The day's other slots under its main line (second callers' day call, the Paeds specialist); each line opens its own slot. */
+/** The day's other slots under its main line (second callers' day call, the PAEDS specialist); each line opens its own slot. */
 function DayCalls({ days, highlightPersonId, onDayClick }: { days?: RotaDay[] } & Pick<Props, 'highlightPersonId' | 'onDayClick'>) {
   if (!days) return null
   return days.map(d => (

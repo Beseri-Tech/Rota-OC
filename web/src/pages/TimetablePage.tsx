@@ -19,7 +19,7 @@ const GROUPS: { duty: Duty; title: string; columns: Column[] }[] = [
   {
     duty: 'Second', title: 'Second caller (ward/OT)', columns: [
       { duty: 'Second', slot: 'DayCallOmfs', label: 'Day call OMFS', hours: '8am–5pm' },
-      { duty: 'Second', slot: 'DayCallPaeds', label: 'Day call Paeds', hours: '8am–5pm' },
+      { duty: 'Second', slot: 'DayCallPaeds', label: 'Day call PAEDS', hours: '8am–5pm' },
       { duty: 'Second', slot: 'OnCall', label: 'On call', hours: '5pm–8am' },
     ],
   },
@@ -27,7 +27,7 @@ const GROUPS: { duty: Duty; title: string; columns: Column[] }[] = [
   {
     duty: 'Specialist', title: 'Specialist', columns: [
       { duty: 'Specialist', slot: 'SpecialistOmfs', label: 'OMFS', hours: 'On call' },
-      { duty: 'Specialist', slot: 'SpecialistPaeds', label: 'Paeds', hours: 'On call' },
+      { duty: 'Specialist', slot: 'SpecialistPaeds', label: 'PAEDS', hours: 'On call' },
     ],
   },
 ]

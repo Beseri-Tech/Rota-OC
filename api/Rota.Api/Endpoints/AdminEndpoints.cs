@@ -252,10 +252,10 @@ public static class AdminEndpoints
 
         if (req.WeekendWeight is < 1 or > 5) errors["weekendWeight"] = ["Weekend weight must be 1-5."];
 
-        // Duties: one rota each; second callers and specialists belong to OMFS or Paeds.
+        // Duties: one rota each; second callers and specialists belong to OMFS or PAEDS.
         if (!Enum.IsDefined(req.Duty)) errors["duty"] = ["Unknown duty."];
         else if (req.Duty is Duty.Second or Duty.Specialist && req.Department is null)
-            errors["department"] = ["Choose OMFS or Paeds."];
+            errors["department"] = ["Choose OMFS or PAEDS."];
         var mine = http.User.DutyMask();
         if (mine is { } m)
         {

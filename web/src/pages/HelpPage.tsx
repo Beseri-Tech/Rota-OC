@@ -122,9 +122,9 @@ export function HelpPage() {
             Each on-call duty has <b>its own rota</b>: first caller (ED), second caller (ward/OT) and DSA. Each has its own periods,
             leave, points, swaps and publish date, and you only see your own. <b>Timetable</b> puts every published rota for a month side by side.
           </Text>
-          <Text size="sm" fw={600} mt="xs">Second caller (OMFS and Paeds officers)</Text>
+          <Text size="sm" fw={600} mt="xs">Second caller (OMFS and PAEDS officers)</Text>
           <Items>
-            <List.Item><b>Day call, 8am–5pm, Monday to Friday:</b> one OMFS and one Paeds officer each working day, for a whole week at a time. Weekends and public holidays have no day call.</List.Item>
+            <List.Item><b>Day call, 8am–5pm, Monday to Friday:</b> one OMFS and one PAEDS officer each working day, for a whole week at a time. Weekends and public holidays have no day call.</List.Item>
             <List.Item><b>On call, 5pm–8am, every day:</b> one second caller from either department, shared out by the same rules as the first caller.</List.Item>
             <List.Item><b>Never on call on your own day-call day.</b></List.Item>
             <List.Item><b>Day call is shared out in weeks, not days:</b> each week is one turn, even a short one with a public holiday, and turns even out within each department over time. On-call shifts even out across all second callers.</List.Item>
@@ -139,7 +139,7 @@ export function HelpPage() {
           </Items>
           <Text size="sm" fw={600} mt="xs">Specialist</Text>
           <Items>
-            <List.Item>One OMFS and one Paeds specialist on call every day, on their own specialist rota.</List.Item>
+            <List.Item>One OMFS and one PAEDS specialist on call every day, on their own specialist rota.</List.Item>
             <List.Item>For now the admin enters specialists by hand: <b>Start blank draft</b>, then click a day, pick the specialist and give an <b>Until</b> date to fill their whole block at once.</List.Item>
             <List.Item>The app warns if a specialist is on leave, in the other department, or already on call for the other department that day.</List.Item>
           </Items>
@@ -511,7 +511,7 @@ export function HelpPage() {
           <List.Item>Status: <b>On call</b>, <b>Excluded</b> (temporarily out) or <b>Left</b> (hidden, history kept). Also set blocked weekdays, extra shift and weekend preference here.</List.Item>
           <List.Item><b>Moving to another hospital</b> that uses Rota-OC: use <b>Transfer to another hospital</b> on their row, not Left. They keep their sign-in, phone and ETAP profile at the new hospital, start its tally at zero, and stay here as Left (PINDAH) so this hospital's history keeps their name. It also works for someone already marked as left. The new hospital can't add them by email while they're still here: it asks for the transfer instead.</List.Item>
           <List.Item><b>CSV import</b> needs an Email on every row and accepts the Supervisor role.</List.Item>
-          <List.Item><b>Rota:</b> each person is on one rota (first caller, second caller, specialist or DSA); second callers and specialists also have a department (OMFS or Paeds). For now, people on a rota other than the first caller's can be added without an email: they can't sign in, and you enter their leave.</List.Item>
+          <List.Item><b>Rota:</b> each person is on one rota (first caller, second caller, specialist or DSA); second callers and specialists also have a department (OMFS or PAEDS). For now, people on a rota other than the first caller's can be added without an email: they can't sign in, and you enter their leave.</List.Item>
           <List.Item><b>Admins per rota:</b> an admin runs their own rota. A supervisor or master can tick extra rotas for them (for example the DSA admin runs only the DSA rota). An admin sees and changes only those rotas' periods, people and tally. A supervisor with none ticked runs every rota.</List.Item>
           <List.Item><b>Periods</b> belong to one rota. Periods of different rotas may cover the same dates and open and publish on their own.</List.Item>
           <List.Item><b>Clinics tab:</b> pick a state or district, search, and add, rename or remove clinics. Clinic event days block a date for the whole clinic.</List.Item>

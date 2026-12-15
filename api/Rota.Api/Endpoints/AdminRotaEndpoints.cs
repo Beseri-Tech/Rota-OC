@@ -32,14 +32,14 @@ public static class AdminRotaEndpoints
             if (input.People.Count == 0)
                 return Results.Problem("There are no active people.", statusCode: StatusCodes.Status409Conflict);
 
-            // Second callers also get day call (weekly OMFS + Paeds blocks); every other duty is one on-call a day.
+            // Second callers also get day call (weekly OMFS + PAEDS blocks); every other duty is one on-call a day.
             List<DayCall> dayCalls = [];
             RotaResult result;
             if (period.Duty == Duty.Second)
             {
                 var callers = await SecondCallersAsync(db, period, input, ct);
                 if (callers is null)
-                    return Results.Problem("Give every second caller a department (OMFS or Paeds) first.", statusCode: StatusCodes.Status409Conflict);
+                    return Results.Problem("Give every second caller a department (OMFS or PAEDS) first.", statusCode: StatusCodes.Status409Conflict);
                 var (carryOver, carryWarning) = await CarryOverAsync(db, period, ct);
                 var second = await Task.Run(() => SecondCallPlanner.Generate(input, callers, carryOver, ct), ct);
                 (result, dayCalls) = (carryWarning is null ? second.OnCall : second.OnCall with { Warnings = [carryWarning, .. second.OnCall.Warnings] },
@@ -406,7 +406,7 @@ public static class AdminRotaEndpoints
         if (run.Period is { } period && person.Duty != period.Duty)
             warnings.Add($"{person.Name} is not on the {DutyText.Name(period.Duty)} rota.");
         if (slot.Department() is { } dept && person.Department != dept)
-            warnings.Add($"{person.Name} is not in {(dept == Department.Omfs ? "OMFS" : "Paeds")}.");
+            warnings.Add($"{person.Name} is not in {(dept == Department.Omfs ? "OMFS" : "PAEDS")}.");
         // Day call and the on-call that evening are never the same officer; nor is one specialist on call for both departments.
         if (run.Assignments.Any(a => a.PersonId == person.Id && a.Date == date && a.Slot != slot && !ignoreDates.Contains(a.Date)))
             warnings.Add($"{person.Name} already has {(slot == ShiftSlot.OnCall ? "day call" : slot.IsDayCall() ? "the on-call" : "the other department")} on {LeaveText.Format(date)}.");
@@ -496,7 +496,7 @@ public static class AdminRotaEndpoints
         return (carry, null);
     }
 
-    /// <summary>A specialist rota to fill in by hand: an OMFS and a Paeds slot every day, nobody assigned yet.</summary>
+    /// <summary>A specialist rota to fill in by hand: an OMFS and a PAEDS slot every day, nobody assigned yet.</summary>
     private static async Task<RunDetailDto> BlankSpecialistRunAsync(RotaDbContext db, RotaPeriod period, HttpContext http, CancellationToken ct)
     {
         var holidays = (await Mapping.HolidaysAsync(db, period.Id, ct)).Keys.ToHashSet();

@@ -27,7 +27,7 @@ const daysUntil = (iso: string) => differenceInCalendarDays(parseISO(iso), new D
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`)
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 const SLOT_TEXT: Partial<Record<ShiftSlot, string>> = {
-  DayCallOmfs: 'Day call OMFS, 8am–5pm', DayCallPaeds: 'Day call Paeds, 8am–5pm', SpecialistOmfs: 'Specialist OMFS', SpecialistPaeds: 'Specialist Paeds',
+  DayCallOmfs: 'Day call OMFS, 8am–5pm', DayCallPaeds: 'Day call PAEDS, 8am–5pm', SpecialistOmfs: 'Specialist OMFS', SpecialistPaeds: 'Specialist PAEDS',
 }
 
 export function Home() {
@@ -44,7 +44,7 @@ export function Home() {
 
   // The user's own rota's periods (an admin running several sees only their own here; the other rotas come from the timetable).
   const own = me.data?.duty ?? 'Primary'
-  const tone = useRotaTone(own)
+  const tone = useRotaTone(own, undefined, true)
   const mine = (periods.data ?? []).filter(p => (p.duty ?? 'Primary') === own)
   // Who's covering right now (before 08:00 that is yesterday's officer), from the rota of the period holding each day.
   const yesterday = format(addDays(parseISO(today), -1), 'yyyy-MM-dd')

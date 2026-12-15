@@ -81,7 +81,7 @@ public class SecondCallPlannerTests
         var behind = people[2].Id;
         var result = SecondCallPlanner.Generate(input, people.Select((p, i) => new SecondCaller(p.Id, Omfs: i < 2, p.Id == behind ? 0 : 3)).ToList());
         Assert.Equal(4, WeeksPerOfficer(result, omfs: false)[behind]);
-        Assert.Contains("Day call Paeds per officer: 1-4 week(s).", result.OnCall.Warnings);
+        Assert.Contains("Day call PAEDS per officer: 1-4 week(s).", result.OnCall.Warnings);
     }
 
     [Fact]

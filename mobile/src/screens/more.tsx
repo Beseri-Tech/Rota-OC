@@ -24,7 +24,7 @@ const MODES: { mode: AppearanceMode; label: string; icon: IconName }[] = [
 const MINT = '#99f6e4'
 
 const ROTA: Record<Duty, string> = { Primary: 'First caller', Second: 'Second caller', Specialist: 'Specialist', Dsa: 'DSA' }
-const DEPT: Record<Department, string> = { Omfs: 'OMFS', Paeds: 'Paeds' }
+const DEPT: Record<Department, string> = { Omfs: 'OMFS', Paeds: 'PAEDS' }
 /** The name card's tags: position and grade (from the ETAP profile), rota and department (or the admin role), clinic, hospital. */
 const identity = (me: Me) => [
   [me.card?.position, me.card?.grade && `Gred ${me.card.grade}`].filter(Boolean).join(', '),

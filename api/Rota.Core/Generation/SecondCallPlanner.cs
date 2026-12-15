@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Rota.Core.Generation;
 
-/// <param name="Omfs">OMFS (true) or Paeds (false): day call needs one of each.</param>
+/// <param name="Omfs">OMFS (true) or PAEDS (false): day call needs one of each.</param>
 /// <param name="PriorDayCallWeeks">Day-call week blocks done before this rota; null = unknown (the department's average is used).</param>
 public sealed record SecondCaller(Guid Id, bool Omfs, int? PriorDayCallWeeks = null);
 
@@ -12,7 +12,7 @@ public sealed record DayCall(DateOnly Date, bool Omfs, Guid? PersonId);
 public sealed record SecondCallResult(RotaResult OnCall, IReadOnlyList<DayCall> DayCalls);
 
 /// <summary>
-/// Second-caller rota: day call (8am-5pm on working days, one OMFS and one Paeds officer) and the 5pm-8am on-call.
+/// Second-caller rota: day call (8am-5pm on working days, one OMFS and one PAEDS officer) and the 5pm-8am on-call.
 ///
 ///  - Day call goes in weekly blocks: the same officer covers every working day of a week, as the department plans it.
 ///    Each week goes to the free officer of that department with the fewest day-call weeks so far (history + this rota):
@@ -30,7 +30,7 @@ public static class SecondCallPlanner
     public static int WeekOf(DateOnly d) => d.DayNumber - ((int)d.DayOfWeek + 6) % 7;
 
     /// <param name="carryOver">
-    /// Who had day call earlier in the week the rota starts in, from the previous rota: OMFS (true) and Paeds (false).
+    /// Who had day call earlier in the week the rota starts in, from the previous rota: OMFS (true) and PAEDS (false).
     /// </param>
     public static SecondCallResult Generate(RotaInput input, IReadOnlyList<SecondCaller> callers,
         IReadOnlyDictionary<bool, Guid>? carryOver = null, CancellationToken ct = default)
@@ -65,7 +65,7 @@ public static class SecondCallPlanner
     private static List<DayCall> PlanDepartment(List<SecondCaller> dept, bool omfs, List<DateOnly> workingDays,
         Dictionary<Guid, RotaPerson> byId, Guid? carried, int firstWeek, List<string> warnings)
     {
-        string name = omfs ? "OMFS" : "Paeds";
+        string name = omfs ? "OMFS" : "PAEDS";
         var result = new List<DayCall>();
         if (workingDays.Count == 0) return result;
         if (dept.Count == 0)

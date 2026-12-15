@@ -25,7 +25,7 @@ const blank: UpsertPerson = {
   blockedWeekdays: [], blockedReason: null, duty: 'Primary', department: null, managesDuties: [],
 }
 
-/** Second callers and specialists are OMFS or Paeds. */
+/** Second callers and specialists are OMFS or PAEDS. */
 const hasDepartment = (d: Duty) => d === 'Second' || d === 'Specialist'
 /** People on a rota other than the first caller's may be added without a sign-in (e.g. DSAs during the trial). */
 const loginOptional = (v: { duty: Duty; role: AccountRole }) => v.duty !== 'Primary' && v.role === 'Officer'
@@ -551,7 +551,7 @@ function PersonModal({ editing, clinics, onClose, onSaved, onInvited }: {
                 <Stack gap={4}>
                   <Text fw={500} size="sm">Department</Text>
                   <SegmentedControl value={v.department ?? ''} onChange={x => set('department', x as Department)}
-                    data={[{ value: 'Omfs', label: 'OMFS' }, { value: 'Paeds', label: 'Paeds' }]} />
+                    data={[{ value: 'Omfs', label: 'OMFS' }, { value: 'Paeds', label: 'PAEDS' }]} />
                 </Stack>
               )}
             </SimpleGrid>

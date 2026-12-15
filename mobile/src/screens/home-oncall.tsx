@@ -11,9 +11,9 @@ import { onCallNow } from '@/utils/on-call-now'
 /** A rota slot's name, for these cards and the day sheet. */
 export const SLOT_ROLE: Record<Duty, Partial<Record<ShiftSlot, string>>> = {
   Primary: { OnCall: 'First caller' },
-  Second: { OnCall: 'Second caller', DayCallOmfs: 'Day call · OMFS', DayCallPaeds: 'Day call · Paeds' },
+  Second: { OnCall: 'Second caller', DayCallOmfs: 'Day call · OMFS', DayCallPaeds: 'Day call · PAEDS' },
   Dsa: { OnCall: 'DSA on call' },
-  Specialist: { SpecialistOmfs: 'Specialist · OMFS', SpecialistPaeds: 'Specialist · Paeds' },
+  Specialist: { SpecialistOmfs: 'Specialist · OMFS', SpecialistPaeds: 'Specialist · PAEDS' },
 }
 
 /** Each rota's colour, as the web's --rota-* (light), with the deep shade as background in dark mode. */
@@ -23,15 +23,21 @@ const ROTA_TONE: Record<Duty, { title: string; light: [string, string]; dark: [s
   Dsa: { title: 'DSA on call', light: ['#e2e8f0', '#334155'], dark: ['#334155', '#e2e8f0'] },
   Specialist: { title: 'Specialist on call', light: ['#ffedd5', '#9a3412'], dark: ['#431407', '#ffedd5'] },
 }
+/** The PAEDS specialist's own colour (violet), so the two specialist tiles tell apart; OMFS keeps the specialist orange. */
+const PAEDS_TONE: { light: [string, string]; dark: [string, string] } = { light: ['#ede9fe', '#5b21b6'], dark: ['#2e1065', '#ede9fe'] }
+
+/** Half way from a #rrggbb colour to white: the user's own on-call card wears a softer shade of its rota's tint. */
+const soften = (hex: string) => '#' + [1, 3, 5].map(i => Math.round((parseInt(hex.slice(i, i + 2), 16) + 255) / 2).toString(16).padStart(2, '0')).join('')
 
 /**
  * A Home on-call card's tint (the whole card in the rota's pale colour): background, text, hairlines and pressed
  * wash in the rota's own colour, and a light avatar disc.
  */
-export function useRotaTone(duty: Duty) {
+export function useRotaTone(duty: Duty, slot?: ShiftSlot, soft = false) {
   const dark = useColorScheme() === 'dark'
   const tone = ROTA_TONE[duty]
-  const [bg, fg] = tone[dark ? 'dark' : 'light']
+  const [tint, fg] = (slot === 'SpecialistPaeds' ? PAEDS_TONE : tone)[dark ? 'dark' : 'light']
+  const bg = soft && !dark ? soften(tint) : tint
   return { title: tone.title, bg, fg, line: `${fg}26`, press: `${fg}14`, avatar: { bg: dark ? `${fg}26` : 'rgba(255,255,255,0.75)', fg } }
 }
 
@@ -73,7 +79,7 @@ type Tile = { date: IsoDate; duty: Duty; slot: ShiftSlot; title: string; hours: 
 
 function RotaTile({ tile, cell, myId }: { tile: Tile; cell: TimetableCell; myId: string | null }) {
   const t = useTheme()
-  const tone = useRotaTone(tile.duty)
+  const tone = useRotaTone(tile.duty, tile.slot)
   const router = useRouter()
   const mine = !!myId && cell.personId === myId
   const name = cell.name!
