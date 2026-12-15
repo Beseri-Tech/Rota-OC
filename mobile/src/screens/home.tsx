@@ -9,7 +9,7 @@ import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period, ShiftSlot } from '@/api/types'
 import { ActionCard, Avatar, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
-import { OtherRotas } from '@/screens/home-oncall'
+import { OtherRotas, RotaBand } from '@/screens/home-oncall'
 import { SwapCard, useWaitingSwaps } from '@/screens/swaps/home-card'
 import { SmallButton } from '@/screens/swaps/confirm-sheet'
 import { radius, space, type Theme, useTheme } from '@/theme'
@@ -169,6 +169,7 @@ export function Home() {
           {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
           <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
             <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
+              <RotaBand duty={own} />
               {/* Zone 1: the officer on call. The name gets the full width (two lines); status and Call sit below it. */}
               <Pressable
                 onPress={cover.day?.personName ? () => openDay(cover.date) : toRota}

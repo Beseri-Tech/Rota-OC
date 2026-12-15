@@ -1,6 +1,6 @@
 import { addDays, format } from 'date-fns'
 import { useRouter } from 'expo-router'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native'
 
 import { useTimetable } from '@/api/queries'
 import type { Duty, IsoDate, ShiftSlot, TimetableCell } from '@/api/types'
@@ -14,6 +14,25 @@ export const SLOT_ROLE: Record<Duty, Partial<Record<ShiftSlot, string>>> = {
   Second: { OnCall: 'Second caller', DayCallOmfs: 'Day call · OMFS', DayCallPaeds: 'Day call · Paeds' },
   Dsa: { OnCall: 'DSA on call' },
   Specialist: { SpecialistOmfs: 'Specialist · OMFS', SpecialistPaeds: 'Specialist · Paeds' },
+}
+
+/** Each rota's colour, as the web's --rota-* (light), with the deep shade as background in dark mode. */
+const ROTA_TONE: Record<Duty, { title: string; light: [string, string]; dark: [string, string] }> = {
+  Primary: { title: 'First caller', light: ['#ccfbf1', '#115e59'], dark: ['#134e4a', '#ccfbf1'] },
+  Second: { title: 'Second caller', light: ['#dbeafe', '#1e40af'], dark: ['#1e3a8a', '#dbeafe'] },
+  Dsa: { title: 'DSA on call', light: ['#e2e8f0', '#334155'], dark: ['#334155', '#e2e8f0'] },
+  Specialist: { title: 'Specialist on call', light: ['#ffedd5', '#9a3412'], dark: ['#431407', '#ffedd5'] },
+}
+
+/** The coloured strip on top of a Home on-call card, naming its rota. */
+export function RotaBand({ duty }: { duty: Duty }) {
+  const tone = ROTA_TONE[duty]
+  const [bg, fg] = tone[useColorScheme() === 'dark' ? 'dark' : 'light']
+  return (
+    <View style={[styles.band, { backgroundColor: bg }]}>
+      <Text style={[styles.bandText, { color: fg }]} accessibilityRole="header">{tone.title}</Text>
+    </View>
+  )
 }
 
 type Row = { date: IsoDate; duty: Duty; slot: ShiftSlot; cell: TimetableCell | undefined; label: string; next?: boolean }
@@ -37,11 +56,11 @@ export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
   const after = nextOnCall(cover, today, tomorrow, dayOf)
 
   const onCall = (duty: Duty): Row[] => [
-    { date: cover.date, duty, slot: 'OnCall', cell: cell(cover.date, duty, 'OnCall'), label: `${SLOT_ROLE[duty].OnCall} · ${cover.hours}` },
+    { date: cover.date, duty, slot: 'OnCall', cell: cell(cover.date, duty, 'OnCall'), label: cover.hours },
     ...(after ? [{ date: after.date, duty, slot: 'OnCall' as const, cell: cell(after.date, duty, 'OnCall'), label: after.hours, next: true }] : []),
   ]
   const pair = (date: IsoDate, duty: Duty, slots: ShiftSlot[]): Row[] =>
-    slots.map(slot => ({ date, duty, slot, cell: cell(date, duty, slot), label: SLOT_ROLE[duty][slot]! }))
+    slots.map(slot => ({ date, duty, slot, cell: cell(date, duty, slot), label: SLOT_ROLE[duty][slot]!.replace(/^.* · /, '') }))
 
   const cards: { duty: Duty; onCall: boolean; rows: Row[] }[] = [
     { duty: 'Primary', onCall: true, rows: onCall('Primary') },
@@ -54,15 +73,16 @@ export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
     .filter(c => !(c.onCall && c.duty === own))
     .map(c => ({ ...c, rows: c.rows.filter(r => r.cell?.name) }))
     .filter(c => c.rows.length && !c.rows[0].next)
-  return <>{shown.map(c => <CoverCard key={`${c.duty}${c.rows[0].slot}`} rows={c.rows} myId={myId} />)}</>
+  return <>{shown.map(c => <CoverCard key={`${c.duty}${c.rows[0].slot}`} duty={c.duty} rows={c.rows} myId={myId} />)}</>
 }
 
-function CoverCard({ rows, myId }: { rows: Row[]; myId: string | null }) {
+function CoverCard({ duty, rows, myId }: { duty: Duty; rows: Row[]; myId: string | null }) {
   const t = useTheme()
   const router = useRouter()
   const open = (r: Row) => router.push({ pathname: '/day/[date]', params: { date: r.date, duty: r.duty, slot: r.slot } })
   return (
     <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
+      <RotaBand duty={duty} />
       {rows.map((r, i) => {
         const name = r.cell!.name!
         const mine = !!myId && r.cell?.personId === myId
@@ -108,6 +128,8 @@ export function useTimetableCell(date: IsoDate, duty: Duty | undefined, slot: Sh
 
 // Copied from Home's own on-call card, so these read as the same card.
 const styles = StyleSheet.create({
+  band: { paddingHorizontal: 16, paddingVertical: 8 },
+  bandText: { fontSize: 13, fontWeight: '700' },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
