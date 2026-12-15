@@ -11,6 +11,9 @@ import { DUTY_LABEL, isDayCall, usePhone } from '../lib'
 type Column = { duty: Duty; slot: ShiftSlot; label: string; hours: string }
 
 /** The timetable's columns, grouped by rota, in the order of the department's printed sheet. */
+/** Each rota's colour (styles.css --rota-*). */
+const TONE: Record<Duty, string> = { Primary: 'primary', Second: 'second', Dsa: 'dsa', Specialist: 'specialist' }
+
 const GROUPS: { duty: Duty; title: string; columns: Column[] }[] = [
   { duty: 'Primary', title: 'First caller (ED)', columns: [{ duty: 'Primary', slot: 'OnCall', label: 'On call', hours: '5pm–8am' }] },
   {
@@ -115,7 +118,7 @@ export function TimetablePage() {
                 <Table.Tr>
                   <Table.Th rowSpan={2} className="tt-date tt-head">Date</Table.Th>
                   {groups.map(g => (
-                    <Table.Th key={g.duty} colSpan={g.columns.length} className="tt-group tt-head">{g.title}</Table.Th>
+                    <Table.Th key={g.duty} colSpan={g.columns.length} className={`tt-head tt-group ${TONE[g.duty]}`}>{g.title}</Table.Th>
                   ))}
                 </Table.Tr>
                 <Table.Tr>
