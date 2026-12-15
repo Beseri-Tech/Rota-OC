@@ -16,15 +16,12 @@ export const SLOT_ROLE: Record<Duty, Partial<Record<ShiftSlot, string>>> = {
   Specialist: { SpecialistOmfs: 'Specialist · OMFS', SpecialistPaeds: 'Specialist · Paeds' },
 }
 
-/**
- * Each rota's colour: four shades of the brand's teal, from deep to grey-green, with the deep shade as background in
- * dark mode. (The web's --rota-* set is the multi-colour one.)
- */
+/** Each rota's colour, as the web's --rota-* (light), with the deep shade as background in dark mode. */
 const ROTA_TONE: Record<Duty, { title: string; light: [string, string]; dark: [string, string] }> = {
-  Primary: { title: 'First caller', light: ['#99f6e4', '#134e4a'], dark: ['#134e4a', '#ccfbf1'] },
-  Second: { title: 'Second caller', light: ['#cffafe', '#155e75'], dark: ['#164e63', '#cffafe'] },
-  Dsa: { title: 'DSA on call', light: ['#e3f1ef', '#2c5d57'], dark: ['#1f3a37', '#e3f1ef'] },
-  Specialist: { title: 'Specialist on call', light: ['#d1fae5', '#065f46'], dark: ['#064e3b', '#d1fae5'] },
+  Primary: { title: 'First caller', light: ['#ccfbf1', '#115e59'], dark: ['#134e4a', '#ccfbf1'] },
+  Second: { title: 'Second caller', light: ['#dbeafe', '#1e40af'], dark: ['#1e3a8a', '#dbeafe'] },
+  Dsa: { title: 'DSA on call', light: ['#e2e8f0', '#334155'], dark: ['#334155', '#e2e8f0'] },
+  Specialist: { title: 'Specialist on call', light: ['#ffedd5', '#9a3412'], dark: ['#431407', '#ffedd5'] },
 }
 
 /**
