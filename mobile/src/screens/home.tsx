@@ -1,20 +1,21 @@
-import { differenceInCalendarDays, format, parseISO } from 'date-fns'
+import { addDays, differenceInCalendarDays, format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import { type ReactNode, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { queryClient } from '@/api/cache'
-import { useMe, usePeriods, useShifts } from '@/api/queries'
-import type { Department, Duty, Me, Period, ShiftSlot } from '@/api/types'
-import { ActionCard, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
+import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
+import type { Period, ShiftSlot } from '@/api/types'
+import { ActionCard, Avatar, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
-import { OnCallCards } from '@/screens/home-oncall'
+import { OtherRotas } from '@/screens/home-oncall'
 import { SwapCard, useWaitingSwaps } from '@/screens/swaps/home-card'
 import { SmallButton } from '@/screens/swaps/confirm-sheet'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { leavePhase } from '@/utils/leave-phase'
+import { nextOnCall, onCallNow } from '@/utils/on-call-now'
 import { usePullRefresh } from '@/utils/pull-refresh'
 
 /** A leave deadline this close turns amber (design review: amber only when it needs attention soon). */
@@ -25,14 +26,6 @@ const greeting = (hour: number) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Go
 const daysUntil = (iso: string) => differenceInCalendarDays(parseISO(iso), new Date())
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`)
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
-const ROTA: Record<Duty, string> = { Primary: 'First caller', Second: 'Second caller', Specialist: 'Specialist', Dsa: 'DSA' }
-const DEPT: Record<Department, string> = { Omfs: 'OMFS', Paeds: 'Paeds' }
-/** The name card's tags: position, rota (and department), hospital. */
-const identity = (me: Me) => [
-  [me.card?.position, me.card?.grade && `Gred ${me.card.grade}`].filter(Boolean).join(', '),
-  me.duty ? `${ROTA[me.duty]}${me.card?.department ? ` ${DEPT[me.card.department]}` : ''}` : me.role === 'Officer' ? '' : me.role,
-  me.facility?.name ?? '',
-].filter(Boolean)
 const SLOT_TEXT: Partial<Record<ShiftSlot, string>> = {
   DayCallOmfs: 'Day call OMFS, 8am–5pm', DayCallPaeds: 'Day call Paeds, 8am–5pm', SpecialistOmfs: 'Specialist OMFS', SpecialistPaeds: 'Specialist Paeds',
 }
@@ -49,17 +42,36 @@ export function Home() {
   const today = todayIso()
   const month = today.slice(0, 7)
 
+  // The user's own rota's periods (an admin running several sees only their own here; the other rotas come from the timetable).
+  const own = me.data?.duty ?? 'Primary'
+  const mine = (periods.data ?? []).filter(p => (p.duty ?? 'Primary') === own)
+  // Who's covering right now (before 08:00 that is yesterday's officer), from the rota of the period holding each day.
+  const yesterday = format(addDays(parseISO(today), -1), 'yyyy-MM-dd')
+  const tomorrow = format(addDays(parseISO(today), 1), 'yyyy-MM-dd')
+  const periodOf = (date: string) => mine.find(p => p.startDate <= date && date <= p.endDate)
+  const visible = (p: Period | undefined) => p?.status === 'Published' || p?.status === 'Review'
+  const todayPeriod = periodOf(today)
+  const yesterdayPeriod = periodOf(yesterday)
+  const todayRota = useRota(visible(todayPeriod) ? todayPeriod!.id : undefined)
+  const yesterdayRota = useRota(visible(yesterdayPeriod) && yesterdayPeriod!.id !== todayPeriod?.id ? yesterdayPeriod!.id : undefined)
+  const tomorrowPeriod = periodOf(tomorrow)
+  const tomorrowRota = useRota(visible(tomorrowPeriod) && tomorrowPeriod!.id !== todayPeriod?.id ? tomorrowPeriod!.id : undefined)
+  const dayOf = (date: string) => [todayRota.data, yesterdayRota.data, tomorrowRota.data].flatMap(r => r?.days ?? []).find(d => d.date === date)
+  // ponytail: worked out on render (focus, refresh, data change), not on a timer; a ticking clock if 08:00/17:00 handovers matter live.
+  const cover = onCallNow(now, today, yesterday, dayOf)
+  const coverPeriod = periodOf(cover.date)
+  const after = nextOnCall(cover, today, tomorrow, dayOf)
   const myId = me.data?.personId
 
   const all = [...(shifts.data ?? [])].sort((a, b) => a.date.localeCompare(b.date))
   const next = all.find(s => s.date >= today)
   const thisMonth = all.filter(s => s.date.startsWith(month))
   // The period whose leave entry is coming, open or closed: it stays on Home until its rota goes to review.
-  const leavePeriod = (periods.data ?? [])
+  const leavePeriod = mine
     .filter(p => p.status === 'Open' || p.status === 'Locked')
     .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
   // A rota in review: my provisional dates in it, so they can be checked (and swapped) before it is published.
-  const review = (periods.data ?? []).filter(p => p.status === 'Review').sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+  const review = mine.filter(p => p.status === 'Review').sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
   const reviewMine = all.filter(s => s.periodId === review?.id && s.date >= today)
   const [showAllReview, setShowAllReview] = useState(false)
   // Cards waiting for my reply go first, under the main card, in one labelled group.
@@ -73,6 +85,12 @@ export function Home() {
   const loading = !shifts.data && (me.isLoading || shifts.isLoading)
   const toRota = () => router.navigate('/(tabs)/(rota)')
 
+  // The coverage as words: a name, "You", or why there is none.
+  const coverMe = !!myId && cover.day?.personId === myId
+  const nameOf = (d: typeof cover.day) => (d?.personId && d.personId === myId ? 'You' : d?.personName ?? 'No one assigned')
+  const openDay = (date: string) => router.push({ pathname: '/day/[date]', params: { date, periodId: periodOf(date)!.id } })
+  const coverName = coverMe ? 'You'
+    : cover.day?.personName ?? (cover.day ? 'No one assigned' : coverPeriod && !visible(coverPeriod) ? "The rota isn't published yet" : 'No rota covers this day')
 
   return (
     <View style={{ flex: 1, backgroundColor: t.appBg }}>
@@ -85,16 +103,6 @@ export function Home() {
         <View style={{ flex: 1, gap: space.xs }}>
           <Text style={[ui.meta, { color: t.text2 }]}>{format(now, 'EEEE, d MMMM')}</Text>
           <Text style={[styles.greeting, { color: t.ink }]}>{greeting(now.getHours())}{firstName ? `, ${firstName}` : ''}</Text>
-          {/* Who is signed in: position, rota and hospital (the full card is on More). */}
-          {me.data ? (
-            <View style={styles.tags}>
-              {identity(me.data).map(tag => (
-                <View key={tag} style={[styles.tag, { backgroundColor: t.surface }]}>
-                  <Text style={[styles.tagText, { color: t.text2 }]} numberOfLines={1}>{tag}</Text>
-                </View>
-              ))}
-            </View>
-          ) : null}
         </View>
         <View style={[styles.logoFrame, { backgroundColor: t.card, borderColor: t.line }]}>
           <Logo size={28} />
@@ -155,9 +163,61 @@ export function Home() {
             </Section>
           ) : null}
 
-          {/* Who is on call on every rota right now, as on the web's Home. */}
-          <Section title="Who's on call">
-            <OnCallCards myId={myId ?? null} />
+          {/* Quick entry for a patient seen on call: solid teal while you are the one on call. */}
+          {myId ? <RecordCase t={t} live={coverMe && cover.status === 'now'} onPress={() => router.push('/(tabs)/(more)/cases/new')} /> : null}
+
+          {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
+          <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
+            <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
+              {/* Zone 1: the officer on call. The name gets the full width (two lines); status and Call sit below it. */}
+              <Pressable
+                onPress={cover.day?.personName ? () => openDay(cover.date) : toRota}
+                accessibilityRole="button"
+                accessibilityHint={cover.day?.personName ? 'Shows the officer, with call and WhatsApp' : 'Opens the rota'}
+                style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: t.surface }]}>
+                {cover.day?.personName ? (
+                  <Avatar name={cover.day.personName} mine={coverMe} size={42} />
+                ) : (
+                  <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
+                    <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
+                  </View>
+                )}
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.coverName, { color: t.ink }]} numberOfLines={2}>{coverName}</Text>
+                  {cover.day ? (
+                    <View style={[styles.hoursRow, styles.coverStatus]}>
+                      {cover.status === 'now' ? <View style={[styles.liveDot, { backgroundColor: t.okText }]} /> : null}
+                      <Text style={[styles.metaText, { color: t.text2 }]}>{cover.hours}</Text>
+                    </View>
+                  ) : null}
+                </View>
+                <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+              </Pressable>
+
+              {/* Zone 2: who takes over, quieter, on a tinted strip. */}
+              {after?.day ? (
+                <Pressable
+                  onPress={after.day.personName ? () => openDay(after.date) : toRota}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Next on call: ${nameOf(after.day)}, ${after.hours}`}
+                  accessibilityHint="Shows the officer, with call and WhatsApp"
+                  style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
+                  {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <View style={styles.nextMeta}>
+                      <View style={[styles.nextBadge, { backgroundColor: t.line }]}>
+                        <Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text>
+                      </View>
+                      <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
+                    </View>
+                    <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{nameOf(after.day)}</Text>
+                  </View>
+                  <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+                </Pressable>
+              ) : null}
+            </View>
+            {/* The other rotas (second caller, DSA, day call, specialist), in the same card: each opens the same day sheet. */}
+            <OtherRotas own={own} myId={myId ?? null} />
           </Section>
 
           {review ? (
@@ -269,6 +329,19 @@ function Skyline({ t }: { t: Theme }) {
 }
 
 /** The deep teal main card: text on the left, the calendar-and-moon art on the right (it shrinks for long names). */
+function RecordCase({ t, live, onPress }: { t: Theme; live: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel="Record a case"
+      style={({ pressed }) => [styles.record, { backgroundColor: live ? t.brand : 'transparent', borderColor: t.brand, opacity: pressed ? 0.8 : 1 }]}>
+      <Icon name={{ ios: 'plus', md: 'add' }} color={live ? t.onBrand : t.brand} size={20} />
+      <Text style={[ui.body, { color: live ? t.onBrand : t.brand, fontWeight: '600' }]}>{live ? 'Record a case · on call now' : 'Record a case'}</Text>
+    </Pressable>
+  )
+}
+
 function HeroCard({ t, label, date, children }: { t: Theme; label: string; date: string; children: ReactNode }) {
   return (
     // Gentle light source: deep teal behind the text, brightening diagonally toward the artwork.
@@ -410,9 +483,6 @@ const styles = StyleSheet.create({
   // Every card under the main one: same radius, border and padding, so the page reads as one system.
   secondary: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 76, borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, paddingVertical: space.sm + 6, paddingHorizontal: space.md },
   // Handoff: two-zone on-call card, names up to two lines, nothing inline beside them.
-  tags: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2, marginTop: space.xs },
-  tag: { borderRadius: radius.pill, paddingHorizontal: space.sm + 2, paddingVertical: 3, maxWidth: '100%' },
-  tagText: { fontSize: 12, fontWeight: '600' },
   greeting: { fontSize: 24, fontWeight: '700', letterSpacing: -0.5, lineHeight: 30 },
   logoFrame: { width: 44, height: 44, borderRadius: 12, borderWidth: 1, alignItems: 'center', justifyContent: 'center', boxShadow: '0 2px 6px rgba(15, 23, 42, 0.05)' },
   sectionTitle: { fontSize: 14, fontWeight: '600' },

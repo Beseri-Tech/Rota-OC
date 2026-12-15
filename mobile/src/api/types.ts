@@ -8,6 +8,8 @@ export interface Period {
   id: string; name: string; startDate: IsoDate; endDate: IsoDate; leaveDeadline: IsoDate | null
   status: PeriodStatus; isEditable: boolean; pointsBudget: number | null; swapDeadline: IsoDate | null
   opensAt?: string | null
+  /** Which rota it belongs to (Primary when missing). */
+  duty?: Duty
 }
 export interface RotaDay {
   date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null

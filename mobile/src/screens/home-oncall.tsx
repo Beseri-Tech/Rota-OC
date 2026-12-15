@@ -1,154 +1,122 @@
 import { addDays, format } from 'date-fns'
-import { Linking, Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
 
 import { useTimetable } from '@/api/queries'
 import type { Duty, IsoDate, ShiftSlot, TimetableCell } from '@/api/types'
 import { Avatar, Icon } from '@/components/ui'
-import { radius, space, useTheme } from '@/theme'
+import { useTheme } from '@/theme'
 import { nextOnCall, onCallNow } from '@/utils/on-call-now'
-import { telUrl } from '@/utils/phone'
 
-/** Each rota's header colour, light and dark (the web's Home cards use the same light set). */
-const TONES = {
-  primary: { light: ['#cffafe', '#155e75'], dark: ['#164e63', '#cffafe'] },
-  second: { light: ['#e0e7ff', '#3730a3'], dark: ['#312e81', '#e0e7ff'] },
-  dsa: { light: ['#f3e8ff', '#6b21a8'], dark: ['#3b0764', '#f3e8ff'] },
-  daycall: { light: ['#dbeafe', '#1e40af'], dark: ['#1e3a8a', '#dbeafe'] },
-  specialist: { light: ['#ffedd5', '#9a3412'], dark: ['#431407', '#ffedd5'] },
-} as const
-type Tone = keyof typeof TONES
+/** A rota slot's name, for these cards and the day sheet. */
+export const SLOT_ROLE: Record<Duty, Partial<Record<ShiftSlot, string>>> = {
+  Primary: { OnCall: 'First caller' },
+  Second: { OnCall: 'Second caller', DayCallOmfs: 'Day call · OMFS', DayCallPaeds: 'Day call · Paeds' },
+  Dsa: { OnCall: 'DSA on call' },
+  Specialist: { SpecialistOmfs: 'Specialist · OMFS', SpecialistPaeds: 'Specialist · Paeds' },
+}
 
-const ROTAS: { duty: Duty; title: string; help: string; tone: Tone }[] = [
-  { duty: 'Primary', title: 'First caller', help: 'ED, from the clinics', tone: 'primary' },
-  { duty: 'Second', title: 'Second caller', help: 'Ward and OT, OMFS or Paeds', tone: 'second' },
-  { duty: 'Dsa', title: 'DSA on call', help: 'Helps the first caller', tone: 'dsa' },
-]
-const SHORT: Partial<Record<ShiftSlot, string>> = { DayCallOmfs: 'OMFS', DayCallPaeds: 'Paeds', SpecialistOmfs: 'OMFS', SpecialistPaeds: 'Paeds' }
-const iso = (d: Date) => format(d, 'yyyy-MM-dd')
+type Row = { date: IsoDate; duty: Duty; slot: ShiftSlot; cell: TimetableCell | undefined; label: string; next?: boolean }
 
 /**
- * Who is on call on every rota, as on the web's Home. On-call runs 17:00 to 08:00 on working days and 08:00 to 08:00 on
- * weekends and public holidays (before 08:00 it is still yesterday's); day call 08:00 to 17:00 on working days;
- * specialists around the clock with an 08:00 handover.
+ * The other rotas' cover, under Home's own on-call card and in its style: each person opens the day sheet (call and
+ * WhatsApp). Same hours as the main card: on-call 17:00 (08:00 on weekends and holidays) to 08:00; day call 08:00 to
+ * 17:00 on working days (after 17:00 the next day's pair); specialists hand over at 08:00.
  */
-export function OnCallCards({ myId }: { myId: string | null }) {
-  const t = useTheme()
-  // ponytail: worked out on render (focus, refresh), not on a timer, like the rest of Home.
+export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
   const now = new Date()
+  const iso = (d: Date) => format(d, 'yyyy-MM-dd')
   const today = iso(now)
   const yesterday = iso(addDays(now, -1))
   const tomorrow = iso(addDays(now, 1))
-  const months = [...new Set([yesterday, today, tomorrow].map(d => d.slice(0, 7)))]
-  const timetable = useTimetable(months)
+  const timetable = useTimetable([...new Set([yesterday, today, tomorrow].map(d => d.slice(0, 7)))])
   const days = new Map((timetable.data ?? []).flatMap(m => m.days).map(d => [d.date, d]))
-  const published = new Set((timetable.data ?? []).flatMap(m => m.duties).filter(d => d.periods.length > 0).map(d => d.duty))
-  const cell = (date: IsoDate, duty: Duty, slot: ShiftSlot = 'OnCall') => days.get(date)?.cells.find(c => c.duty === duty && c.slot === slot)
-  const pair = (date: IsoDate, duty: Duty, slots: ShiftSlot[]) => slots.map(s => cell(date, duty, s)).filter((c): c is TimetableCell => !!c)
-
-  const hour = now.getHours()
   const dayOf = (d: IsoDate) => days.get(d)
+  const cell = (date: IsoDate, duty: Duty, slot: ShiftSlot) => days.get(date)?.cells.find(c => c.duty === duty && c.slot === slot)
   const cover = onCallNow(now, today, yesterday, dayOf)
-  const next = nextOnCall(cover, today, tomorrow, dayOf)
+  const after = nextOnCall(cover, today, tomorrow, dayOf)
 
-  // Day call: today's pair, or after 17:00 the next day's.
-  const dayCallDate = hour >= 17 ? tomorrow : today
-  const dayCall = pair(dayCallDate, 'Second', ['DayCallOmfs', 'DayCallPaeds'])
-  const dayCallDay = days.get(dayCallDate)
-  const when = dayCallDate === today ? 'today' : 'tomorrow'
-  const noDayCall = !dayCall.length && dayCallDay
-    ? `No day call ${when}${dayCallDay.holidayName ? ` (${dayCallDay.holidayName})` : dayCallDay.isWeekendHoliday ? ' (weekend)' : ''}`
-    : null
-  const specialists = pair(hour < 8 ? yesterday : today, 'Specialist', ['SpecialistOmfs', 'SpecialistPaeds'])
-  const empty = (duty: Duty) => (timetable.isLoading ? 'Loading…' : published.has(duty) ? 'No one assigned' : 'No published rota this month')
+  const onCall = (duty: Duty): Row[] => [
+    { date: cover.date, duty, slot: 'OnCall', cell: cell(cover.date, duty, 'OnCall'), label: `${SLOT_ROLE[duty].OnCall} · ${cover.hours}` },
+    ...(after ? [{ date: after.date, duty, slot: 'OnCall' as const, cell: cell(after.date, duty, 'OnCall'), label: after.hours, next: true }] : []),
+  ]
+  const pair = (date: IsoDate, duty: Duty, slots: ShiftSlot[]): Row[] =>
+    slots.map(slot => ({ date, duty, slot, cell: cell(date, duty, slot), label: SLOT_ROLE[duty][slot]! }))
 
+  const cards: { duty: Duty; onCall: boolean; rows: Row[] }[] = [
+    { duty: 'Primary', onCall: true, rows: onCall('Primary') },
+    { duty: 'Second', onCall: true, rows: onCall('Second') },
+    { duty: 'Dsa', onCall: true, rows: onCall('Dsa') },
+    { duty: 'Second', onCall: false, rows: pair(now.getHours() >= 17 ? tomorrow : today, 'Second', ['DayCallOmfs', 'DayCallPaeds']) },
+    { duty: 'Specialist', onCall: false, rows: pair(now.getHours() < 8 ? yesterday : today, 'Specialist', ['SpecialistOmfs', 'SpecialistPaeds']) },
+  ]
+  // Skip the user's own on-call rota (the main card above shows it), and anyone not on the published rota.
+  const shown = cards
+    .filter(c => !(c.onCall && c.duty === own))
+    .map(c => ({ ...c, rows: c.rows.filter(r => r.cell?.name) }))
+    .filter(c => c.rows.length && !c.rows[0].next)
+  return <>{shown.map(c => <CoverCard key={`${c.duty}${c.rows[0].slot}`} rows={c.rows} myId={myId} />)}</>
+}
+
+function CoverCard({ rows, myId }: { rows: Row[]; myId: string | null }) {
+  const t = useTheme()
+  const router = useRouter()
+  const open = (r: Row) => router.push({ pathname: '/day/[date]', params: { date: r.date, duty: r.duty, slot: r.slot } })
   return (
-    <View style={{ gap: space.sm }}>
-      {ROTAS.map(r => {
-        const current = cell(cover.date, r.duty)
-        const after = next ? cell(next.date, r.duty) : undefined
-        return (
-          <RotaCard key={r.duty} tone={r.tone} title={r.title} help={r.help} hours={current ? cover.hours : null} live={cover.status === 'now'}
-            people={current ? [{ cell: current }] : []} empty={empty(r.duty)} myId={myId}
-            next={after && next ? `${after.name ?? 'No one assigned'}, ${next.hours.toLowerCase()}` : null} />
+    <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
+      {rows.map((r, i) => {
+        const name = r.cell!.name!
+        const mine = !!myId && r.cell?.personId === myId
+        // Equal people (day call's OMFS and Paeds) in zone 1's style; who takes over on the quieter strip, as on the main card.
+        return r.next ? (
+          <Pressable key={i} onPress={() => open(r)} accessibilityRole="button" accessibilityLabel={`Next: ${name}, ${r.label}`}
+            accessibilityHint="Shows the officer, with call and WhatsApp"
+            style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
+            <Avatar name={name} size={30} mine={mine} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <View style={styles.nextMeta}>
+                <View style={[styles.nextBadge, { backgroundColor: t.line }]}>
+                  <Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text>
+                </View>
+                <Text style={[styles.metaSmall, { color: t.text2 }]}>{r.label}</Text>
+              </View>
+              <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
+            </View>
+            <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+          </Pressable>
+        ) : (
+          <Pressable key={i} onPress={() => open(r)} accessibilityRole="button" accessibilityHint="Shows the officer, with call and WhatsApp"
+            style={({ pressed }) => [styles.coverRow, i > 0 && { borderTopWidth: 1, borderTopColor: t.line }, pressed && { backgroundColor: t.surface }]}>
+            <Avatar name={name} mine={mine} size={42} />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.metaText, { color: t.text2 }]}>{r.label}</Text>
+              <Text style={[styles.coverName, { color: t.ink, marginTop: 2 }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
+            </View>
+            <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
+          </Pressable>
         )
       })}
-      <RotaCard tone="daycall" title="Day call" help="Second caller, OMFS and Paeds" hours={null} live={false}
-        people={dayCall.map(c => ({ cell: c, label: SHORT[c.slot] }))} empty={noDayCall ?? empty('Second')} myId={myId} next={null} />
-      <RotaCard tone="specialist" title="Specialist on call" help="OMFS and Paeds" hours={null} live={false}
-        people={specialists.map(c => ({ cell: c, label: SHORT[c.slot] }))} empty={empty('Specialist')} myId={myId} next={null} />
-      {timetable.error ? <Text style={[styles.meta, { color: t.error }]}>{'Couldn\'t load who is on call.'}</Text> : null}
     </View>
   )
 }
 
-function RotaCard({ tone, title, help, hours, live, people, empty, next, myId }: {
-  tone: Tone; title: string; help: string; hours: string | null; live: boolean
-  people: { cell: TimetableCell; label?: string }[]; empty: string; next: string | null; myId: string | null
-}) {
-  const t = useTheme()
-  const [bg, fg] = TONES[tone][useColorScheme() === 'dark' ? 'dark' : 'light']
-  return (
-    <View style={[styles.card, { backgroundColor: t.card, borderColor: t.line }]}>
-      <View style={[styles.head, { backgroundColor: bg }]}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={[styles.title, { color: fg }]} accessibilityRole="header">{title}</Text>
-          <Text style={[styles.meta, { color: fg, opacity: 0.8 }]} numberOfLines={1}>{help}</Text>
-        </View>
-        {hours ? (
-          <View style={[styles.pill, { backgroundColor: t.card }]}>
-            {live ? <View style={[styles.dot, { backgroundColor: t.okText }]} /> : null}
-            <Text style={[styles.pillText, { color: t.text2 }]}>{hours}</Text>
-          </View>
-        ) : null}
-      </View>
-      <View style={styles.body}>
-        {people.length ? people.map(p => <Person key={p.cell.slot} cell={p.cell} label={p.label} mine={!!myId && p.cell.personId === myId} />)
-          : <Text style={[styles.meta, { color: t.text3, paddingVertical: space.xs }]}>{empty}</Text>}
-      </View>
-      {next ? (
-        <View style={[styles.next, { borderTopColor: t.line }]}>
-          <View style={[styles.nextBadge, { backgroundColor: t.surface }]}><Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text></View>
-          <Text style={[styles.meta, { color: t.text2, flex: 1 }]} numberOfLines={1}>{next}</Text>
-        </View>
-      ) : null}
-    </View>
-  )
+/** The day sheet's lookup for another rota's person: that month's timetable. */
+export function useTimetableCell(date: IsoDate, duty: Duty | undefined, slot: ShiftSlot | undefined) {
+  const timetable = useTimetable(duty ? [date.slice(0, 7)] : [])
+  const day = timetable.data?.flatMap(m => m.days).find(d => d.date === date)
+  return { day, cell: day?.cells.find(c => c.duty === duty && c.slot === slot), isLoading: timetable.isLoading }
 }
 
-function Person({ cell, label, mine }: { cell: TimetableCell; label?: string; mine: boolean }) {
-  const t = useTheme()
-  const name = cell.name ?? 'No one assigned'
-  return (
-    <View style={styles.person}>
-      <Avatar name={name} mine={mine} size={36} />
-      <View style={{ flex: 1, minWidth: 0 }}>
-        {label ? <Text style={[styles.label, { color: t.text3 }]}>{label}</Text> : null}
-        <Text style={[styles.name, { color: mine ? t.shiftText : t.ink }]} numberOfLines={1}>{mine ? 'You' : name}</Text>
-      </View>
-      {cell.phone && !mine ? (
-        <Pressable onPress={() => void Linking.openURL(telUrl(cell.phone!))} accessibilityRole="button" accessibilityLabel={`Call ${name}`}
-          hitSlop={8} style={({ pressed }) => [styles.call, { backgroundColor: t.brandSoft, opacity: pressed ? 0.7 : 1 }]}>
-          <Icon name={{ ios: 'phone', md: 'call' }} color={t.brand} size={18} />
-        </Pressable>
-      ) : null}
-    </View>
-  )
-}
-
+// Copied from Home's own on-call card, so these read as the same card.
 const styles = StyleSheet.create({
-  card: { borderRadius: radius.card, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
-  head: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm + 2 },
-  title: { fontSize: 15, fontWeight: '700' },
-  meta: { fontSize: 12.5, fontWeight: '500' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: radius.pill, paddingHorizontal: space.sm, paddingVertical: 3 },
-  pillText: { fontSize: 11.5, fontWeight: '600' },
-  dot: { width: 7, height: 7, borderRadius: 4 },
-  body: { paddingHorizontal: space.md, paddingVertical: space.sm + 2, gap: space.sm },
-  person: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4 },
-  label: { fontSize: 11, fontWeight: '600' },
-  name: { fontSize: 15.5, fontWeight: '600', lineHeight: 20 },
-  call: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
-  next: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginHorizontal: space.md, paddingVertical: space.sm + 2, borderTopWidth: StyleSheet.hairlineWidth },
+  coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
+  coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
+  coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
+  metaText: { fontSize: 12.5, fontWeight: '500' },
+  metaSmall: { fontSize: 11.5, fontWeight: '500' },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 16, borderTopWidth: 1 },
+  nextMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 3 },
   nextBadge: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   nextBadgeText: { fontSize: 9.5, fontWeight: '700', letterSpacing: 0.6 },
+  nextName: { fontSize: 13.5, fontWeight: '600', lineHeight: 18 },
 })
