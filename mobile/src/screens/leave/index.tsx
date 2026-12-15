@@ -11,13 +11,13 @@ import { PeriodPicker } from '@/components/period-picker'
 import { Button, Empty, ErrorState, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
-import { hapticSelect, hapticSuccess } from '@/utils/haptics'
+import { hapticError, hapticSelect, hapticSuccess } from '@/utils/haptics'
 import { usePullRefresh } from '@/utils/pull-refresh'
 
 import { LeaveRequestsCard } from '@/screens/leave-requests/card'
 
 import { DaySheet } from './day-sheet'
-import { applyMany, dayCap, dayCost, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft, stateOf, type DayKind, type DayState } from './rules'
+import { applyMany, dayCap, dayCost, dayKind, differing, isFull, leaveBlockedReason, remaining, setDay, spotsLeft, stateOf, usage, type DayKind, type DayState } from './rules'
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S']
 const iso = (d: Date) => format(d, 'yyyy-MM-dd')
@@ -154,7 +154,10 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
       : 'Your leave below is what was saved. The rota is being prepared; contact the admin if something is wrong.'
 
   const leaveDates = (current?.leave ?? []).map(l => l.date)
-  const left = r ? remaining(leaveDates, r, kindOf) : null
+  // While selecting, picked days count as leave so the officer sees what the selection would use.
+  const pickedNew = selected ? [...selected].filter(d => !leaveDates.includes(d)) : []
+  const left = r ? remaining([...leaveDates, ...pickedNew], r, kindOf) : null
+  const pickUse = r && pickedNew.length ? usage(pickedNew, r, kindOf) : null
   const changes = draft ? differing(draft.from, draft.value).length : 0
   const marked = useMemo(() => new Set([...(conflict && draft ? differing(draft.from, conflict) : []), ...fullDays]), [conflict, draft, fullDays])
 
@@ -213,17 +216,27 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
     return { kind, state, full, left: spotsLeft(cap, others, state === 'leave') }
   }
 
-  const toggle = (date: string) => setSelected(s => {
-    const next = new Set(s ?? [])
-    if (next.has(date)) next.delete(date); else next.add(date)
-    return next
-  })
+  const [pickNote, setPickNote] = useState<string | null>(null)
+  /** Picking a day is refused when it couldn't be leave on top of what's already picked (full, points, weekdays). */
+  const toggle = (date: string, base = selected ?? new Set<string>()) => {
+    const next = new Set(base)
+    if (next.has(date)) next.delete(date)
+    else {
+      const i = dayInfo(date)
+      const reason = r && i.state !== 'leave' && left ? leaveBlockedReason(i.kind, dayCost(i.kind, r), i.full, left) : null
+      if (reason) { hapticError(); setPickNote(reason); return }
+      next.add(date)
+    }
+    setPickNote(null)
+    setSelected(next)
+  }
+  const stopSelecting = () => { setSelected(null); setPickNote(null) }
   /** Apply one action to every selected day; leave skips days the rules forbid and says how many. */
   const applySelected = (state: DayState) => {
     if (!selected || !current || !r) return
     const { value, skipped } = applyMany(current, selected, state, r, kindOf, d => dayInfo(d).full)
     edit(() => value)
-    setSelected(null)
+    stopSelecting()
     if (skipped.length) {
       setError(`${skipped.length} ${skipped.length === 1 ? 'day was' : 'days were'} skipped: ${skipped.map(d => format(parseISO(d), 'd MMM')).join(', ')} (full, or not enough points or weekdays).`)
       setFullDays(f => [...new Set([...f, ...skipped.filter(d => dayInfo(d).full)])])
@@ -317,12 +330,17 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
           <View style={[styles.statDivider, { backgroundColor: t.line }]} />
           <Stat label="Weekdays left" value={num(left?.weekdays)} bad={!!left && left.weekdays < 0} />
         </View>
+        {pickUse ? (
+          <Text style={[ui.meta, { color: t.text2, marginTop: -space.xs }]} accessibilityLiveRegion="polite">
+            Counting the selected days as leave: {pickUse.points} {pickUse.points === 1 ? 'point' : 'points'}, {pickUse.weekdays} {pickUse.weekdays === 1 ? 'weekday' : 'weekdays'}.
+          </Text>
+        ) : null}
 
         <View style={styles.legendRow}>
           <View style={{ flex: 1 }}><Legend t={t} /></View>
           {!readOnly ? (
             <Pressable
-              onPress={() => setSelected(s => (s ? null : new Set()))}
+              onPress={() => (selecting ? stopSelecting() : setSelected(new Set()))}
               accessibilityRole="button"
               accessibilityState={{ selected: selecting }}
               style={[styles.selectChip, selecting ? { backgroundColor: t.brand } : { backgroundColor: t.card, borderColor: t.line, borderWidth: StyleSheet.hairlineWidth }]}>
@@ -367,7 +385,7 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
                     <Pressable
                       disabled={!tappable}
                       onPress={() => (selecting ? toggle(date) : setSheetDate(date))}
-                      onLongPress={() => { if (!selecting) { hapticSelect(); setSelected(new Set([date])) } }}
+                      onLongPress={() => { if (!selecting) { hapticSelect(); toggle(date) } }}
                       accessibilityRole={selecting ? 'checkbox' : 'button'}
                       accessibilityLabel={dayLabel(date, i)}
                       accessibilityHint={selecting ? undefined : 'Press and hold to select several days'}
@@ -421,10 +439,11 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
                 <Text style={[ui.body, { color: t.ink, fontWeight: '600', flex: 1 }]} accessibilityLiveRegion="polite">
                   {selected.size === 0 ? 'Select days' : `${selected.size} ${selected.size === 1 ? 'day' : 'days'} selected`}
                 </Text>
-                <Pressable onPress={() => setSelected(null)} hitSlop={10} accessibilityRole="button">
+                <Pressable onPress={stopSelecting} hitSlop={10} accessibilityRole="button">
                   <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Cancel</Text>
                 </Pressable>
               </View>
+              {pickNote ? <Text style={[ui.meta, { color: t.error }]} accessibilityRole="alert">{pickNote}</Text> : null}
               <View style={styles.barRow}>
                 <View style={{ flex: 1 }}><Button title="Leave" onPress={() => applySelected('leave')} disabled={selected.size === 0 || !r} /></View>
                 <View style={{ flex: 1 }}><Button title="Prefer" kind="quiet" onPress={() => applySelected('preferred')} disabled={selected.size === 0} /></View>
