@@ -425,4 +425,5 @@ public sealed record TimetableDayDto(DateOnly Date, bool IsWeekendHoliday, strin
 
 public sealed record PersonPlaceDto(string? ClinicName, Department? Department);
 
-public sealed record TimetableCellDto(Duty Duty, ShiftSlot Slot, Guid? PersonId, string? Name, string? Phone);
+/// <summary>InReview: from a rota still in review, not yet published (may change with swaps).</summary>
+public sealed record TimetableCellDto(Duty Duty, ShiftSlot Slot, Guid? PersonId, string? Name, string? Phone, bool InReview = false);

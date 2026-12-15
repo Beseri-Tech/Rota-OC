@@ -92,6 +92,7 @@ function RotaTile({ tile, cell, myId }: { tile: Tile; cell: TimetableCell; myId:
       <Text style={[styles.tileTitle, { color: tone.fg }]} numberOfLines={1}>{tile.title}</Text>
       <Avatar name={name} mine={mine} size={30} tone={tone.avatar} />
       <Text style={[styles.tileName, { color: t.ink }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
+      {cell.inReview ? <Text style={[styles.tileHours, { color: t.text3 }]} numberOfLines={1}>In review</Text> : null}
       {tile.hours ? <Text style={[styles.tileHours, { color: tone.fg }]} numberOfLines={1}>{tile.hours}</Text> : null}
     </Pressable>
   )

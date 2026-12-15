@@ -15,7 +15,7 @@ import { SmallButton } from '@/screens/swaps/confirm-sheet'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { leavePhase } from '@/utils/leave-phase'
-import { nextOnCall, onCallNow } from '@/utils/on-call-now'
+import { nextOnCall, onCallNow, useHandoverTick } from '@/utils/on-call-now'
 import { usePullRefresh } from '@/utils/pull-refresh'
 
 /** A leave deadline this close turns amber (design review: amber only when it needs attention soon). */
@@ -38,7 +38,7 @@ export function Home() {
   const shifts = useShifts(me.data?.personId)
   const periods = usePeriods()
   const push = pushState.useValue()
-  const now = new Date()
+  const now = useHandoverTick()   // re-renders Home (and the other rotas' tiles) at 08:00 and 17:00
   const today = todayIso()
   const month = today.slice(0, 7)
 

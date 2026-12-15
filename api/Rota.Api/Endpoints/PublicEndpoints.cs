@@ -324,7 +324,7 @@ public static class PublicEndpoints
         });
 
         api.MapGet("/timetable", async (string? month, RotaDbContext db, CancellationToken ct) =>
-                await LoadTimetableAsync(month, db, ct) is var (m, error) && m is not null ? Results.Ok(m) : error!)
+                await LoadTimetableAsync(month, db, ct, withReview: true) is var (m, error) && m is not null ? Results.Ok(m) : error!)
             .AddEndpointFilter<ETagFilter>();
 
         // The month's timetable to print or share: every rota's columns side by side, as on the Timetable page.
@@ -368,9 +368,11 @@ public static class PublicEndpoints
 
     /// <summary>
     /// Everyone on call in a month across the duties (first caller, second caller, specialist, DSA): each duty's own published
-    /// periods, put together here. Everyone in the hospital reads it, whichever rota they are on.
+    /// periods, put together here. Everyone in the hospital reads it, whichever rota they are on. With withReview, a period
+    /// not yet published shows its rota in review, each of its cells flagged (the printed exports stay published only).
     /// </summary>
-    private static async Task<(TimetableMonthDto? Month, IResult? Error)> LoadTimetableAsync(string? month, RotaDbContext db, CancellationToken ct)
+    private static async Task<(TimetableMonthDto? Month, IResult? Error)> LoadTimetableAsync(string? month, RotaDbContext db, CancellationToken ct,
+        bool withReview = false)
     {
         if (db.FacilityId is not { } facility)
             return (null, Results.Problem("Pick a hospital first.", statusCode: StatusCodes.Status400BadRequest));
@@ -380,8 +382,10 @@ public static class PublicEndpoints
 
         // Past the duty filter (it keeps each officer to their own rota's pages), but still only this hospital.
         var periods = db.Periods.IgnoreQueryFilters().Where(p => p.FacilityId == facility && p.StartDate <= last && p.EndDate >= first);
-        var runs = await db.Runs.IgnoreQueryFilters().Where(r => r.IsPublished && periods.Any(p => p.Id == r.PeriodId))
-            .Select(r => new { r.Id, r.PeriodId, r.Period!.Name, r.Period.Duty }).ToListAsync(ct);
+        var runs = (await db.Runs.IgnoreQueryFilters()
+                .Where(r => (r.IsPublished || (withReview && r.IsInReview)) && periods.Any(p => p.Id == r.PeriodId))
+                .Select(r => new { r.Id, r.PeriodId, r.Period!.Name, r.Period.Duty, r.IsPublished }).ToListAsync(ct))
+            .GroupBy(r => r.PeriodId).Select(g => g.OrderByDescending(r => r.IsPublished).First()).ToList();
         var runIds = runs.Select(r => r.Id).ToList();
         var shifts = await db.Assignments.IgnoreQueryFilters()
             .Where(a => runIds.Contains(a.RunId) && a.Date >= first && a.Date <= last).ToListAsync(ct);
@@ -395,13 +399,14 @@ public static class PublicEndpoints
             .GroupBy(d => d.Date).ToDictionary(g => g.Key, g => g.First().Name);
         int weekendDays = await db.WeekendDaysAsync(facility, ct);
         var dutyOf = runs.ToDictionary(r => r.Id, r => r.Duty);
+        var inReview = runs.Where(r => !r.IsPublished).Select(r => r.Id).ToHashSet();
 
         var days = Mapping.Days(first, last).Select(d => new TimetableDayDto(d,
                 Rota.Core.Weekends.Is(d, weekendDays) || holidays.ContainsKey(d), holidays.GetValueOrDefault(d),
                 shifts.Where(a => a.Date == d).OrderBy(a => dutyOf[a.RunId]).ThenBy(a => a.Slot)
                     .Select(a => a.PersonId is { } pid && people.TryGetValue(pid, out var p)
-                        ? new TimetableCellDto(dutyOf[a.RunId], a.Slot, pid, p.Name, p.Phone)
-                        : new TimetableCellDto(dutyOf[a.RunId], a.Slot, null, null, null))
+                        ? new TimetableCellDto(dutyOf[a.RunId], a.Slot, pid, p.Name, p.Phone, inReview.Contains(a.RunId))
+                        : new TimetableCellDto(dutyOf[a.RunId], a.Slot, null, null, null, inReview.Contains(a.RunId)))
                     .ToList()))
             .ToList();
         var duties = Enum.GetValues<Duty>().Select(duty => new TimetableDutyDto(duty,

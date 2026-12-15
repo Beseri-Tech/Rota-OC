@@ -24,7 +24,7 @@ const LINES: { duty: Duty; slot: ShiftSlot; label: string }[] = [
   { duty: 'Specialist', slot: 'SpecialistPaeds', label: SLOT_ROLE.Specialist.SpecialistPaeds! },
 ]
 
-/** A month calendar of every rota's published shifts; tap a date to see who is on it. Opens on today. */
+/** A month calendar of every rota's shifts (published, or in review); tap a date to see who is on it. Opens on today. */
 export function Timetable() {
   const t = useTheme()
   const today = todayIso()
@@ -154,6 +154,7 @@ function Line({ line, date, cell, myId }: { line: (typeof LINES)[number]; date: 
         <Text style={[ui.meta, { color: name ? (mine ? t.shiftText : t.ink) : t.text3, fontWeight: name ? '600' : '400', textAlign: 'right' }]} numberOfLines={2}>
           {mine ? 'You' : name ?? '–'}
         </Text>
+        {cell?.inReview ? <Text style={[ui.meta, { color: t.text3, textAlign: 'right', fontSize: 11 }]}>In review</Text> : null}
       </View>
     </Pressable>
   )

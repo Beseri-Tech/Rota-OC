@@ -79,10 +79,18 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal(7, detail.Days.Count(d => d.PersonId == omfs.Id && d.Slot == ShiftSlot.SpecialistOmfs));
         Assert.Equal(7, detail.Stats.Single(x => x.PersonId == omfs.Id).Total);
 
+        // A rota in review is on the timetable already, flagged (the review step is hidden for specialists on the web, but works).
+        (await admin.PostAsJsonAsync($"/api/admin/runs/{run.Run.Id}/review", new ReviewRequest(null))).EnsureSuccessStatusCode();
+        TimetableCellDto Dec3(TimetableMonthDto m) => m.Days.Single(d => d.Date == new DateOnly(2026, 12, 3)).Cells
+            .Single(c => c.Duty == Duty.Specialist && c.Slot == ShiftSlot.SpecialistOmfs);
+        var reviewed = Dec3(await Read<TimetableMonthDto>(await admin.GetAsync("/api/timetable?month=2026-12")));
+        Assert.True(reviewed.InReview);
+        Assert.Equal("Dr Rahim", reviewed.Name);
+
         (await admin.PostAsync($"/api/admin/runs/{run.Run.Id}/publish", null)).EnsureSuccessStatusCode();
         var month = await Read<TimetableMonthDto>(await admin.GetAsync("/api/timetable?month=2026-12"));
-        Assert.Equal("Dr Rahim", month.Days.Single(d => d.Date == new DateOnly(2026, 12, 3)).Cells
-            .Single(c => c.Duty == Duty.Specialist && c.Slot == ShiftSlot.SpecialistOmfs).Name);
+        Assert.Equal("Dr Rahim", Dec3(month).Name);
+        Assert.False(Dec3(month).InReview);
 
         // Its exports: a column per department, and a report with no generator reasons to give.
         var sheet = await SheetAsync(admin, $"/api/admin/runs/{run.Run.Id}/timetable.xlsx");

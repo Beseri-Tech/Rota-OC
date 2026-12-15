@@ -1,3 +1,6 @@
+import { useEffect, useState } from 'react'
+import { AppState } from 'react-native'
+
 /**
  * Who covers right now. Usual hours (as the ETAP claim): working days 17:00 to 08:00 next day, weekends and public
  * holidays 08:00 to 08:00. So before 08:00 it is still yesterday's officer, and between 08:00 and 17:00 on a working
@@ -33,4 +36,22 @@ export function nextOnCall<D extends Day>(cover: Coverage<D>, today: string, tom
   const date = cover.date === today ? tomorrow : today
   const day = dayOf(date)
   return { date, day, hours: `From ${day?.isWeekendHoliday ? '08:00' : '17:00'} ${date === today ? 'today' : 'tomorrow'}` }
+}
+
+
+/**
+ * Re-renders at each handover (08:00, 17:00) and at midnight, and when the app comes back to the front, so Home's
+ * "who is on call now" switches over without a pull to refresh.
+ */
+export function useHandoverTick() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const next = new Date(now)
+    const hour = now.getHours()
+    next.setHours(hour < 8 ? 8 : hour < 17 ? 17 : 24, 0, 1, 0)
+    const id = setTimeout(() => setNow(new Date()), next.getTime() - now.getTime())
+    const sub = AppState.addEventListener('change', s => { if (s === 'active' && Date.now() >= next.getTime()) setNow(new Date()) })
+    return () => { clearTimeout(id); sub.remove() }
+  }, [now])
+  return now
 }

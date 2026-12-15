@@ -1,7 +1,7 @@
 import { ActionIcon, Anchor, Avatar, Badge, Box, Group, Paper, SimpleGrid, Stack, Text, Title } from '@mantine/core'
 import { useQuery } from '@tanstack/react-query'
 import { IconArrowsExchange, IconCalendarUser, IconChevronRight, IconEye, IconPhone } from '@tabler/icons-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { api, type Duty, type IsoDate, type Me, type ShiftSlot, type TimetableCell, type TimetableDay } from '../api'
 import { useMe } from '../auth'
@@ -36,12 +36,27 @@ function coverage(now: Date, today: IsoDate, dayOf: (d: IsoDate) => TimetableDay
     : { date: today, live: false, hours: `From ${start}:00 today`, next: null }
 }
 
+/** The time now, ticking over at each handover (08:00, 17:00) and at midnight, so Home switches without a reload. */
+function useHandoverNow() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const next = new Date(now)
+    const hour = now.getHours()
+    next.setHours(hour < 8 ? 8 : hour < 17 ? 17 : 24, 0, 1, 0)
+    const id = setTimeout(() => setNow(new Date()), next.getTime() - now.getTime())
+    // A sleeping laptop or a background tab delays the timer: catch up when the page is looked at again.
+    const wake = () => { if (Date.now() >= next.getTime()) setNow(new Date()) }
+    document.addEventListener('visibilitychange', wake)
+    return () => { clearTimeout(id); document.removeEventListener('visibilitychange', wake) }
+  }, [now])
+  return now
+}
+
 /** Home: who you are, what needs you, and who is on call right now on every rota. Mirrors the phone app's Home. */
 export function HomePage() {
   const me = useMe().data!
-  // ponytail: the time when Home opened; a ticking clock if the 08:00/17:00 handovers should switch live.
-  const [now] = useState(() => new Date())
-  const today = todayIso()
+  const now = useHandoverNow()
+  const today = todayIso(now)
   // The month of yesterday and tomorrow too, for the 1st and the last day of a month.
   const months = [...new Set([addDays(today, -1), today, addDays(today, 1)].map(d => d.slice(0, 7)))]
   const timetables = useQuery({
@@ -258,6 +273,7 @@ function Person({ cell, me, label, small }: { cell: TimetableCell; me: Me; label
         {/* Long names wrap to two lines, then cut off; the full name shows on hover. */}
         <Text size={small ? 'sm' : 'md'} fw={600} c={you ? 'var(--shift-text)' : 'var(--ink)'} lineClamp={2} lh={1.3} title={you ? undefined : name}
           style={{ overflowWrap: 'anywhere' }}>{you ? 'You' : name}</Text>
+        {cell.inReview && <Badge size="xs" variant="light" color="yellow" title="This rota is in review and can still change with swaps">In review</Badge>}
       </div>
       {cell.phone && !you && (
         <ActionIcon component="a" href={`tel:${cell.phone.replace(/\s+/g, '')}`} variant="light" radius="xl" size="lg"

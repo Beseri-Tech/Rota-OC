@@ -209,9 +209,12 @@ function RunView({ runId, period, onChanged, onDeleted }: {
                 ) : (
                   <>
                     <Button color="gray" variant="subtle" leftSection={<IconTrash size={16} />} onClick={() => act.mutate('delete')}>Delete draft</Button>
-                    <Button variant="default" leftSection={<IconArrowsExchange size={16} />} onClick={() => setReviewOpen(true)}>
-                      Send for review
-                    </Button>
+                    {/* Specialists don't swap: their rota is published straight from the draft. */}
+                    {period.duty !== 'Specialist' && (
+                      <Button variant="default" leftSection={<IconArrowsExchange size={16} />} onClick={() => setReviewOpen(true)}>
+                        Send for review
+                      </Button>
+                    )}
                   </>
                 )}
                 <Button leftSection={<IconEye size={16} />} loading={act.isPending} onClick={() => modals.openConfirmModal({

@@ -293,7 +293,7 @@ export interface RunStat {
 /** Every duty's published rota for one month, side by side. */
 export interface TimetableMonth { year: number; month: number; duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
 export interface TimetableDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; cells: TimetableCell[] }
-export interface TimetableCell { duty: Duty; slot: ShiftSlot; personId: string | null; name: string | null; phone: string | null }
+export interface TimetableCell { duty: Duty; slot: ShiftSlot; personId: string | null; name: string | null; phone: string | null; inReview?: boolean }
 export interface RunDetail { run: Run; days: RotaDay[]; stats: RunStat[] }
 export interface PublishedChangeResponse { applied: boolean; warnings: string[] }
 export interface OverrideResponse { day: RotaDay; warnings: string[] }

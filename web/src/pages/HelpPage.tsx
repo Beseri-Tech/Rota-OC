@@ -120,7 +120,7 @@ export function HelpPage() {
         <>
           <Text size="sm">
             Each on-call duty has <b>its own rota</b>: first caller (ED), second caller (ward/OT) and DSA. Each has its own periods,
-            leave, points, swaps and publish date, and you only see your own. <b>Timetable</b> puts every published rota for a month side by side.
+            leave, points, swaps and publish date, and you only see your own. <b>Timetable</b> puts every published rota for a month side by side; a rota still in review shows too, marked <b>in review</b>, as it can still change with swaps (the Excel and PDF stay published only). Specialist rotas have no review: the admin publishes them straight from the draft.
           </Text>
           <Text size="sm" fw={600} mt="xs">Second caller (OMFS and PAEDS officers)</Text>
           <Items>

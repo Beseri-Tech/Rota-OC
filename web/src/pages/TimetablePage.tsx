@@ -42,7 +42,7 @@ const find = (cells: TimetableCell[], c: Column) => cells.find(x => x.duty === c
 // Day call is on working days only: blocked on weekends and public holidays (e.g. 25 Dec).
 const blocked = (d: TimetableDay, c: Column) => isDayCall(c.slot) && !d.cells.some(x => isDayCall(x.slot))
 
-/** Every rota's published on-call for one month, side by side, like the printed timetable. */
+/** Every rota's on-call for one month (published, or in review), side by side, like the printed timetable. */
 export function TimetablePage() {
   const today = todayIso()
   const [month, setMonth] = useState(() => monthOf(today))
@@ -52,6 +52,8 @@ export function TimetablePage() {
   const data = useQuery({ queryKey: ['timetable', month], queryFn: () => api.timetable(month) })
 
   const groups = GROUPS.filter(g => data.data?.duties.some(d => d.duty === g.duty && d.periods.length > 0))
+  // Rotas shown from their review: they can still change with swaps (exports stay published only).
+  const review = new Set(data.data?.days.flatMap(d => d.cells).filter(c => c.inReview).map(c => c.duty))
   const needle = search.trim().toLowerCase()
   const mark = (x: TimetableCell) => (x.personId && x.personId === myId ? 'mine' : needle && x.name?.toLowerCase().includes(needle) ? 'found' : '')
 
@@ -61,7 +63,7 @@ export function TimetablePage() {
 
   return (
     <>
-      <PageHeader title="Timetable" description="Every on-call rota for the month, from each rota's published period.">
+      <PageHeader title="Timetable" description="Every on-call rota for the month, from each rota's published period (or its rota in review).">
         <Group gap="xs">
           <TextInput size="sm" placeholder="Highlight a name" leftSection={<IconSearch size={14} />} w={180}
             value={search} onChange={e => setSearch(e.currentTarget.value)} />
@@ -102,6 +104,7 @@ export function TimetablePage() {
                       <Text size="xs" c="var(--text-3)" w={120} style={{ flexShrink: 0 }}>{g.columns.length > 1 || g.duty === 'Second' ? `${DUTY_LABEL[g.duty]} ${c.label.toLowerCase()}` : g.title}</Text>
                       <Text size="sm" fw={500} truncate className={x ? `tt-name ${mark(x)}` : undefined} style={{ flex: 1 }}>
                         {x ? x.name ?? 'Unassigned' : '–'}
+                        {x?.inReview && <Text span size="xs" c="var(--text-3)"> (in review)</Text>}
                       </Text>
                       {x?.phone && (
                         <ActionIcon component="a" href={`tel:${x.phone.replace(/\s+/g, '')}`} variant="subtle" size="sm" aria-label={`Call ${x.name}`}>
@@ -124,7 +127,7 @@ export function TimetablePage() {
                 <Table.Tr>
                   <Table.Th rowSpan={2} className="tt-date tt-head">Date</Table.Th>
                   {groups.map(g => (
-                    <Table.Th key={g.duty} colSpan={g.columns.length} className={`tt-head tt-group ${TONE[g.duty]}`}>{g.title}</Table.Th>
+                    <Table.Th key={g.duty} colSpan={g.columns.length} className={`tt-head tt-group ${TONE[g.duty]}`}>{g.title}{review.has(g.duty) && ' · in review'}</Table.Th>
                   ))}
                 </Table.Tr>
                 <Table.Tr>
