@@ -11,7 +11,7 @@ import { PeriodPicker } from '@/components/period-picker'
 import { Button, Empty, ErrorState, Icon, styles as ui } from '@/components/ui'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
-import { hapticError, hapticSelect, hapticSuccess } from '@/utils/haptics'
+import { hapticSelect, hapticSuccess } from '@/utils/haptics'
 import { usePullRefresh } from '@/utils/pull-refresh'
 
 import { LeaveRequestsCard } from '@/screens/leave-requests/card'
@@ -216,21 +216,19 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
     return { kind, state, full, left: spotsLeft(cap, others, state === 'leave') }
   }
 
-  const [pickNote, setPickNote] = useState<string | null>(null)
-  /** Picking a day is refused when it couldn't be leave on top of what's already picked (full, points, weekdays). */
   const toggle = (date: string, base = selected ?? new Set<string>()) => {
     const next = new Set(base)
-    if (next.has(date)) next.delete(date)
-    else {
-      const i = dayInfo(date)
-      const reason = r && i.state !== 'leave' && left ? leaveBlockedReason(i.kind, dayCost(i.kind, r), i.full, left) : null
-      if (reason) { hapticError(); setPickNote(reason); return }
-      next.add(date)
-    }
-    setPickNote(null)
+    if (next.has(date)) next.delete(date); else next.add(date)
     setSelected(next)
   }
-  const stopSelecting = () => { setSelected(null); setPickNote(null) }
+  const stopSelecting = () => setSelected(null)
+  // A warning, not a block: Prefer and Clear don't use points, and Leave skips the days that don't fit.
+  const pickFull = pickedNew.filter(d => dayInfo(d).full).length
+  const pickNote = !left || !pickedNew.length ? null
+    : left.points < 0 ? `Over by ${-left.points} ${left.points === -1 ? 'point' : 'points'} if marked as leave; Leave will skip the days that don't fit.`
+      : left.weekdays < 0 ? `Over by ${-left.weekdays} ${left.weekdays === -1 ? 'weekday' : 'weekdays'} if marked as leave; Leave will skip the days that don't fit.`
+        : pickFull ? `${pickFull} selected ${pickFull === 1 ? 'day is' : 'days are'} full; Leave will skip ${pickFull === 1 ? 'it' : 'them'}.`
+          : null
   /** Apply one action to every selected day; leave skips days the rules forbid and says how many. */
   const applySelected = (state: DayState) => {
     if (!selected || !current || !r) return
@@ -443,7 +441,7 @@ function Editor({ period, personId, weekendDays, picker, onRefresh }: {
                   <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Cancel</Text>
                 </Pressable>
               </View>
-              {pickNote ? <Text style={[ui.meta, { color: t.error }]} accessibilityRole="alert">{pickNote}</Text> : null}
+              {pickNote ? <Text style={[ui.meta, { color: t.warnText }]} accessibilityLiveRegion="polite">{pickNote}</Text> : null}
               <View style={styles.barRow}>
                 <View style={{ flex: 1 }}><Button title="Leave" onPress={() => applySelected('leave')} disabled={selected.size === 0 || !r} /></View>
                 <View style={{ flex: 1 }}><Button title="Prefer" kind="quiet" onPress={() => applySelected('preferred')} disabled={selected.size === 0} /></View>
