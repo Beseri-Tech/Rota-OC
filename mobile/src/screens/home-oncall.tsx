@@ -20,8 +20,8 @@ type Row = { date: IsoDate; duty: Duty; slot: ShiftSlot; cell: TimetableCell | u
 
 /**
  * The other rotas' cover, under Home's own on-call card and in its style: each person opens the day sheet (call and
- * WhatsApp). Same hours as the main card: on-call 17:00 (08:00 on weekends and holidays) to 08:00; day call 08:00 to
- * 17:00 on working days (after 17:00 the next day's pair); specialists hand over at 08:00.
+ * WhatsApp). Same hours as the main card: on-call 17:00 (08:00 on weekends and holidays) to 08:00; specialists hand
+ * over at 08:00.
  */
 export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
   const now = new Date()
@@ -47,7 +47,6 @@ export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
     { duty: 'Primary', onCall: true, rows: onCall('Primary') },
     { duty: 'Second', onCall: true, rows: onCall('Second') },
     { duty: 'Dsa', onCall: true, rows: onCall('Dsa') },
-    { duty: 'Second', onCall: false, rows: pair(now.getHours() >= 17 ? tomorrow : today, 'Second', ['DayCallOmfs', 'DayCallPaeds']) },
     { duty: 'Specialist', onCall: false, rows: pair(now.getHours() < 8 ? yesterday : today, 'Specialist', ['SpecialistOmfs', 'SpecialistPaeds']) },
   ]
   // Skip the user's own on-call rota (the main card above shows it), and anyone not on the published rota.
@@ -67,7 +66,7 @@ function CoverCard({ rows, myId }: { rows: Row[]; myId: string | null }) {
       {rows.map((r, i) => {
         const name = r.cell!.name!
         const mine = !!myId && r.cell?.personId === myId
-        // Equal people (day call's OMFS and Paeds) in zone 1's style; who takes over on the quieter strip, as on the main card.
+        // Equal people (the OMFS and Paeds specialists) in zone 1's style; who takes over on the quieter strip, as on the main card.
         return r.next ? (
           <Pressable key={i} onPress={() => open(r)} accessibilityRole="button" accessibilityLabel={`Next: ${name}, ${r.label}`}
             accessibilityHint="Shows the officer, with call and WhatsApp"

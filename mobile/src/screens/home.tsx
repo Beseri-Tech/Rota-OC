@@ -216,7 +216,7 @@ export function Home() {
                 </Pressable>
               ) : null}
             </View>
-            {/* The other rotas (second caller, DSA, day call, specialist), in the same card: each opens the same day sheet. */}
+            {/* The other rotas (second caller, DSA, specialist), in the same card: each opens the same day sheet. */}
             <OtherRotas own={own} myId={myId ?? null} />
           </Section>
 
