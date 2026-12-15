@@ -9,7 +9,7 @@ import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
 import type { Period, ShiftSlot } from '@/api/types'
 import { ActionCard, Avatar, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
-import { OtherRotas, RotaBand } from '@/screens/home-oncall'
+import { OtherRotas, useRotaTone } from '@/screens/home-oncall'
 import { SwapCard, useWaitingSwaps } from '@/screens/swaps/home-card'
 import { SmallButton } from '@/screens/swaps/confirm-sheet'
 import { radius, space, type Theme, useTheme } from '@/theme'
@@ -44,6 +44,7 @@ export function Home() {
 
   // The user's own rota's periods (an admin running several sees only their own here; the other rotas come from the timetable).
   const own = me.data?.duty ?? 'Primary'
+  const tone = useRotaTone(own)
   const mine = (periods.data ?? []).filter(p => (p.duty ?? 'Primary') === own)
   // Who's covering right now (before 08:00 that is yesterday's officer), from the rota of the period holding each day.
   const yesterday = format(addDays(parseISO(today), -1), 'yyyy-MM-dd')
@@ -168,18 +169,19 @@ export function Home() {
 
           {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
           <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
-            <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
-              <RotaBand duty={own} />
+            {/* Tinted in the user's own rota's colour, like the other rotas' cards under it. */}
+            <View style={[styles.coverCard, { backgroundColor: tone.bg, borderColor: tone.bg }]}>
+              <Text style={[styles.coverTitle, { color: tone.fg }]} accessibilityRole="header">{tone.title}</Text>
               {/* Zone 1: the officer on call. The name gets the full width (two lines); status and Call sit below it. */}
               <Pressable
                 onPress={cover.day?.personName ? () => openDay(cover.date) : toRota}
                 accessibilityRole="button"
                 accessibilityHint={cover.day?.personName ? 'Shows the officer, with call and WhatsApp' : 'Opens the rota'}
-                style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: t.surface }]}>
+                style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: tone.press }]}>
                 {cover.day?.personName ? (
-                  <Avatar name={cover.day.personName} mine={coverMe} size={42} />
+                  <Avatar name={cover.day.personName} mine={coverMe} size={42} tone={tone.avatar} />
                 ) : (
-                  <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
+                  <View style={[styles.noAvatar, { backgroundColor: tone.avatar.bg }]}>
                     <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
                   </View>
                 )}
@@ -202,14 +204,14 @@ export function Home() {
                   accessibilityRole="button"
                   accessibilityLabel={`Next on call: ${nameOf(after.day)}, ${after.hours}`}
                   accessibilityHint="Shows the officer, with call and WhatsApp"
-                  style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
-                  {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
+                  style={({ pressed }) => [styles.nextRow, { borderTopColor: tone.line }, pressed && { backgroundColor: tone.press }]}>
+                  {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} tone={tone.avatar} /> : <View style={{ width: 30 }} />}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.nextMeta}>
-                      <View style={[styles.nextBadge, { backgroundColor: t.line }]}>
-                        <Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text>
+                      <View style={[styles.nextBadge, { backgroundColor: tone.line }]}>
+                        <Text style={[styles.nextBadgeText, { color: tone.fg }]}>NEXT</Text>
                       </View>
-                      <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
+                      <Text style={[styles.metaSmall, { color: tone.fg }]}>{after.hours}</Text>
                     </View>
                     <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{nameOf(after.day)}</Text>
                   </View>
@@ -492,6 +494,7 @@ const styles = StyleSheet.create({
   record: { minHeight: 48, borderRadius: radius.pill, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
+  coverTitle: { fontSize: 13, fontWeight: '700', paddingHorizontal: 16, paddingTop: 14, marginBottom: -6 },
   coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
   coverStatus: { marginTop: 6 },
   metaText: { fontSize: 12.5, fontWeight: '500' },

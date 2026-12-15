@@ -24,15 +24,15 @@ const ROTA_TONE: Record<Duty, { title: string; light: [string, string]; dark: [s
   Specialist: { title: 'Specialist on call', light: ['#ffedd5', '#9a3412'], dark: ['#431407', '#ffedd5'] },
 }
 
-/** The coloured strip on top of a Home on-call card, naming its rota. */
-export function RotaBand({ duty }: { duty: Duty }) {
+/**
+ * A Home on-call card's tint (the whole card in the rota's pale colour): background, text, hairlines and pressed
+ * wash in the rota's own colour, and a light avatar disc.
+ */
+export function useRotaTone(duty: Duty) {
+  const dark = useColorScheme() === 'dark'
   const tone = ROTA_TONE[duty]
-  const [bg, fg] = tone[useColorScheme() === 'dark' ? 'dark' : 'light']
-  return (
-    <View style={[styles.band, { backgroundColor: bg }]}>
-      <Text style={[styles.bandText, { color: fg }]} accessibilityRole="header">{tone.title}</Text>
-    </View>
-  )
+  const [bg, fg] = tone[dark ? 'dark' : 'light']
+  return { title: tone.title, bg, fg, line: `${fg}26`, press: `${fg}14`, avatar: { bg: dark ? `${fg}26` : 'rgba(255,255,255,0.75)', fg } }
 }
 
 type Row = { date: IsoDate; duty: Duty; slot: ShiftSlot; cell: TimetableCell | undefined; label: string; next?: boolean }
@@ -78,11 +78,12 @@ export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
 
 function CoverCard({ duty, rows, myId }: { duty: Duty; rows: Row[]; myId: string | null }) {
   const t = useTheme()
+  const tone = useRotaTone(duty)
   const router = useRouter()
   const open = (r: Row) => router.push({ pathname: '/day/[date]', params: { date: r.date, duty: r.duty, slot: r.slot } })
   return (
-    <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
-      <RotaBand duty={duty} />
+    <View style={[styles.coverCard, { backgroundColor: tone.bg, borderColor: tone.bg }]}>
+      <Text style={[styles.title, { color: tone.fg }]} accessibilityRole="header">{tone.title}</Text>
       {rows.map((r, i) => {
         const name = r.cell!.name!
         const mine = !!myId && r.cell?.personId === myId
@@ -90,14 +91,14 @@ function CoverCard({ duty, rows, myId }: { duty: Duty; rows: Row[]; myId: string
         return r.next ? (
           <Pressable key={i} onPress={() => open(r)} accessibilityRole="button" accessibilityLabel={`Next: ${name}, ${r.label}`}
             accessibilityHint="Shows the officer, with call and WhatsApp"
-            style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
-            <Avatar name={name} size={30} mine={mine} />
+            style={({ pressed }) => [styles.nextRow, { borderTopColor: tone.line }, pressed && { backgroundColor: tone.press }]}>
+            <Avatar name={name} size={30} mine={mine} tone={tone.avatar} />
             <View style={{ flex: 1, minWidth: 0 }}>
               <View style={styles.nextMeta}>
-                <View style={[styles.nextBadge, { backgroundColor: t.line }]}>
-                  <Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text>
+                <View style={[styles.nextBadge, { backgroundColor: tone.line }]}>
+                  <Text style={[styles.nextBadgeText, { color: tone.fg }]}>NEXT</Text>
                 </View>
-                <Text style={[styles.metaSmall, { color: t.text2 }]}>{r.label}</Text>
+                <Text style={[styles.metaSmall, { color: tone.fg }]}>{r.label}</Text>
               </View>
               <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
             </View>
@@ -105,10 +106,10 @@ function CoverCard({ duty, rows, myId }: { duty: Duty; rows: Row[]; myId: string
           </Pressable>
         ) : (
           <Pressable key={i} onPress={() => open(r)} accessibilityRole="button" accessibilityHint="Shows the officer, with call and WhatsApp"
-            style={({ pressed }) => [styles.coverRow, i > 0 && { borderTopWidth: 1, borderTopColor: t.line }, pressed && { backgroundColor: t.surface }]}>
-            <Avatar name={name} mine={mine} size={42} />
+            style={({ pressed }) => [styles.coverRow, i > 0 && { borderTopWidth: 1, borderTopColor: tone.line }, pressed && { backgroundColor: tone.press }]}>
+            <Avatar name={name} mine={mine} size={42} tone={tone.avatar} />
             <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={[styles.metaText, { color: t.text2 }]}>{r.label}</Text>
+              <Text style={[styles.metaText, { color: tone.fg }]}>{r.label}</Text>
               <Text style={[styles.coverName, { color: t.ink, marginTop: 2 }]} numberOfLines={2}>{mine ? 'You' : name}</Text>
             </View>
             <Icon name={{ ios: 'chevron.right', md: 'chevron_right' }} color={t.text3} size={18} />
@@ -128,8 +129,7 @@ export function useTimetableCell(date: IsoDate, duty: Duty | undefined, slot: Sh
 
 // Copied from Home's own on-call card, so these read as the same card.
 const styles = StyleSheet.create({
-  band: { paddingHorizontal: 16, paddingVertical: 8 },
-  bandText: { fontSize: 13, fontWeight: '700' },
+  title: { fontSize: 13, fontWeight: '700', paddingHorizontal: 16, paddingTop: 14, marginBottom: -6 },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
   coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
