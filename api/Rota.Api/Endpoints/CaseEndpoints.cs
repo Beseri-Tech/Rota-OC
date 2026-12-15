@@ -172,7 +172,8 @@ public static partial class CaseEndpoints
         Guid? current, CancellationToken ct)
     {
         Guid? officer = input.OfficerId ?? current ?? http.User.PersonId();
-        if (officer is not { } id || !await db.Officers.AnyAsync(p => p.Id == id, ct))
+        // DSAs are named on the case (DSA on call), not its officer in charge.
+        if (officer is not { } id || !await db.Officers.AnyAsync(p => p.Id == id && p.Duty != Duty.Dsa, ct))
             return (Guid.Empty, Results.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["officerId"] = ["Only officers on the rota record on-call cases."],

@@ -89,6 +89,18 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal([ShiftSlot.OnCall, ShiftSlot.OnCall, ShiftSlot.OnCall], christmas.Cells.Select(c => c.Slot));
         Assert.Empty(month.Duties.Single(d => d.Duty == Duty.Specialist).Periods);
 
+        // The DSA on a case comes from the DSA rota (the form fills it in); a DSA is never the officer in charge.
+        var dsaDec7 = dec7.Single(c => c.Duty == Duty.Dsa);
+        Assert.Equal(Duty.Dsa, people.Single(p => p.Id == dsaDec7.PersonId).Duty);
+        CaseInput Case(Guid officer) => new(new DateOnly(2026, 12, 7), new TimeOnly(18, 0), new TimeOnly(19, 0), null, "ALI BIN ABU", "900101-09-1234",
+            "male", "34", "MALAY", "ED", "OMFS", "Fractured mandible", "IMF", "Review", officer, null, dsaDec7.Name, "called and attended", false,
+            CaseType: "trauma", EdZone: "green");
+        var refused = await admin.PostAsJsonAsync("/api/cases", Case(dsaDec7.PersonId!.Value), ApiFixture.Json);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Only officers on the rota", await refused.Content.ReadAsStringAsync());
+        (await admin.PostAsJsonAsync("/api/cases", Case(dec7.Single(c => c.Duty == Duty.Primary).PersonId!.Value), ApiFixture.Json))
+            .EnsureSuccessStatusCode();
+
         // A second caller sees their own rota's periods, and the whole month.
         var nadiah = await ApiFixture.OfficerClientAsync(app, admin, second.Values.First().Id);
         var visible = await Read<List<PeriodDto>>(await nadiah.GetAsync("/api/periods"));

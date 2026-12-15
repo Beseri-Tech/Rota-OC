@@ -132,7 +132,13 @@ export function HelpPage() {
             <List.Item>The admin can enter day-call weeks done before the app in the tally.</List.Item>
             <List.Item>Swaps are for on-call dates. The admin changes day call.</List.Item>
           </Items>
-          <Text size="sm" c="dimmed">The DSA rota follows the first caller's rules. Specialists come later.</Text>
+          <Text size="sm" fw={600} mt="xs">DSA</Text>
+          <Items>
+            <List.Item>One DSA on call every day, 5pm–8am, shared out by the same rules as the first caller (equal shifts, no back-to-back, fair weekends).</List.Item>
+            <List.Item>A new case names the DSA on the DSA rota for that shift. The officer can change it if someone else came.</List.Item>
+            <List.Item>DSAs don't record cases themselves: the officer on call does.</List.Item>
+          </Items>
+          <Text size="sm" c="dimmed">Specialists come later.</Text>
         </>
       ),
     },
