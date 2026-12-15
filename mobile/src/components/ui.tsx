@@ -88,11 +88,14 @@ export function ActionCard({ label, icon, tone = 'swap', children }: { label: st
   )
 }
 
-export function Button({ title, onPress, kind = 'primary', busy, disabled }: {
+export function Button({ title, onPress, kind = 'primary', busy, disabled, tone }: {
   title: string; onPress: () => void; kind?: 'primary' | 'quiet'; busy?: boolean; disabled?: boolean
+  /** Own colours instead of the kind's, e.g. to match a legend. */
+  tone?: { bg: string; border: string; text: string }
 }) {
   const t = useTheme()
   const primary = kind === 'primary'
+  const c = tone ?? (primary ? { bg: t.brand, border: t.brand, text: t.onBrand } : { bg: 'transparent', border: t.line, text: t.brand })
   return (
     <Pressable
       accessibilityRole="button"
@@ -100,10 +103,10 @@ export function Button({ title, onPress, kind = 'primary', busy, disabled }: {
       disabled={busy || disabled}
       style={[
         styles.button,
-        { backgroundColor: primary ? t.brand : 'transparent', borderColor: primary ? t.brand : t.line, opacity: disabled ? 0.5 : 1 },
+        { backgroundColor: c.bg, borderColor: c.border, opacity: disabled ? 0.5 : 1 },
       ]}>
-      {busy ? <ActivityIndicator color={primary ? t.onBrand : t.brand} /> : (
-        <Text style={[styles.buttonText, { color: primary ? t.onBrand : t.brand }]}>{title}</Text>
+      {busy ? <ActivityIndicator color={c.text} /> : (
+        <Text style={[styles.buttonText, { color: c.text }]}>{title}</Text>
       )}
     </Pressable>
   )

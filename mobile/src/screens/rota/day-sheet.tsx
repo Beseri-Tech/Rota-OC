@@ -1,6 +1,7 @@
 import { format, parseISO } from 'date-fns'
 import { useRouter } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useMe, useRota } from '@/api/queries'
 import { ContactButtons } from '@/components/contact'
@@ -12,6 +13,7 @@ import { todayIso } from '@/utils/dates'
 /** Who is on call on one day. Sized to its content (sheet detent fitToContents), so no flex: 1 here. */
 export function DaySheet({ date, periodId }: { date: string; periodId: string }) {
   const t = useTheme()
+  const { bottom } = useSafeAreaInsets()   // room for Android's 3-button bar (0 with gesture navigation)
   const router = useRouter()
   const rota = useRota(periodId)
   const me = useMe()
@@ -20,7 +22,7 @@ export function DaySheet({ date, periodId }: { date: string; periodId: string })
   const chip = day?.holidayName ?? (day?.isWeekendHoliday ? 'Weekend' : 'Weekday')
 
   return (
-    <View style={[styles.sheet, { backgroundColor: t.card }]}>
+    <View style={[styles.sheet, { backgroundColor: t.card, paddingBottom: styles.sheet.paddingBottom + bottom }]}>
       <View style={[styles.handle, { backgroundColor: t.line }]} />
       <View style={styles.head}>
         <Text style={[ui.h2, { color: t.ink, flex: 1 }]} accessibilityRole="header">{format(parseISO(date), 'EEEE, d MMMM')}</Text>

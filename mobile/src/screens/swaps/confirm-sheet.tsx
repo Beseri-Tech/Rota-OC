@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { type Swap, type SwapAction, useSwapAction } from '@/api/swaps'
 import { Button, styles as ui } from '@/components/ui'
@@ -18,6 +19,7 @@ export type Pending = { swap: Swap; action: SwapAction }
 /** Bottom sheet that confirms Accept / Decline / Withdraw and shows the server's message if it refuses. */
 export function SwapConfirm({ pending, me, onClose }: { pending: Pending | null; me: string | null | undefined; onClose: () => void }) {
   const t = useTheme()
+  const { bottom } = useSafeAreaInsets()   // room for Android's 3-button bar (0 with gesture navigation)
   const act = useSwapAction()
   const { reset } = act
   useEffect(() => reset(), [pending, reset])   // a fresh sheet starts without the last error
@@ -28,7 +30,7 @@ export function SwapConfirm({ pending, me, onClose }: { pending: Pending | null;
   return (
     <Modal visible={!!pending} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
       <Pressable style={styles.backdrop} onPress={act.isPending ? undefined : onClose} accessibilityLabel="Close">
-        <Pressable style={[styles.sheet, { backgroundColor: t.card }]} onPress={() => {}}>
+        <Pressable style={[styles.sheet, { backgroundColor: t.card, paddingBottom: styles.sheet.paddingBottom + bottom }]} onPress={() => {}}>
           {pending && copy ? (
             <>
               <Text style={[ui.h2, { color: t.ink }]} accessibilityRole="header">{copy.title}</Text>
