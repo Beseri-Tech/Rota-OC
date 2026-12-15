@@ -12,7 +12,7 @@ import { useMe } from '../auth'
 import { ErrorBox, Loading, PageHeader, StatCard } from '../components/common'
 import { RotaCalendar } from '../components/RotaCalendar'
 import { diffDays, formatLong, formatWeekday, todayIso } from '../dates'
-import { notifyError, notifyOk } from '../lib'
+import { notifyError, notifyOk, SLOT_LABEL } from '../lib'
 
 type Show = 'upcoming' | 'past' | 'all'
 
@@ -177,17 +177,18 @@ export function MyOnCallPage() {
               </Table.Thead>
               <Table.Tbody>
                 {list.map(s => (
-                  <Table.Tr key={s.date} bg={s.date === next?.date ? 'brand.0' : undefined}>
+                  <Table.Tr key={s.date + s.slot} bg={s.date === next?.date ? 'brand.0' : undefined}>
                     <Table.Td fw={500} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatLong(s.date)}<Text span c="var(--text-3)" size="sm" fw={400} ml={8}>{formatWeekday(s.date).split(' ')[0]}</Text></Table.Td>
                     <Table.Td>
                       <Group gap={4}>
+                        {s.slot !== 'OnCall' && <Badge color="blue" variant="light">{SLOT_LABEL[s.slot]}, 8am–5pm</Badge>}
                         <TypeBadge shift={s} />
                         {s.inReview && <Badge color="gray" variant="light" size="sm">Draft</Badge>}
                       </Group>
                     </Table.Td>
                     <Table.Td><Text size="sm">{s.periodName}</Text></Table.Td>
                     <Table.Td ta="right">
-                      {swapsOpen(s, periodMap, today)
+                      {s.slot === 'OnCall' && swapsOpen(s, periodMap, today)
                         ? <Button size="compact-sm" variant="light" leftSection={<IconArrowsExchange size={14} />}
                             onClick={() => setSwapping(s)}>Swap</Button>
                         : <Text size="sm" c="dimmed">{inDays(diffDays(today, s.date))}</Text>}
@@ -217,7 +218,7 @@ function SwapModal({ shift, personId, onClose, onSent }: { shift: Shift; personI
 
   const today = todayIso()
   const options = (rota.data?.days ?? [])
-    .filter(d => d.personId && d.personId !== personId && d.date >= today)
+    .filter(d => d.slot === 'OnCall' && d.personId && d.personId !== personId && d.date >= today)
     .map(d => ({
       value: d.date,
       label: `${formatWeekday(d.date)}${d.holidayName ? ` (${d.holidayName})` : d.isWeekendHoliday ? ' (weekend)' : ''} – ${d.personName}`,
@@ -278,5 +279,5 @@ const toDays = (shifts: Shift[]): RotaDay[] => [...shifts]
   .sort((a, b) => a.date.localeCompare(b.date))
   .map(s => ({
     date: s.date, isWeekendHoliday: s.isWeekendHoliday, holidayName: s.holidayName, personId: 'me',
-    personName: s.inReview ? 'On call (draft)' : 'On call', isManual: false,
+    personName: (SLOT_LABEL[s.slot] || 'On call') + (s.inReview ? ' (draft)' : ''), isManual: false, slot: 'OnCall' as const,
   }))

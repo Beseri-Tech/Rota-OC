@@ -16,9 +16,15 @@ internal static class Mapping
     public static bool HasOpened(this RotaPeriod p, DateTimeOffset now) => p.OpensAt is null || p.OpensAt <= now;
 
     public static PeriodDto ToDto(this RotaPeriod p, DateOnly today) =>
-        new(p.Id, p.Name, p.StartDate, p.EndDate, p.LeaveDeadline, p.Status, p.IsEditable(today), p.PointsBudget, p.SwapDeadline, OpensAt: p.OpensAt);
+        new(p.Id, p.Name, p.StartDate, p.EndDate, p.LeaveDeadline, p.Status, p.IsEditable(today), p.PointsBudget, p.SwapDeadline, OpensAt: p.OpensAt,
+            Duty: p.Duty);
 
     public static TotalsDto ToDto(this PersonTotals t) => new(t.Total, t.Weekday, t.WeekendHoliday);
+
+    /// <summary>Flags as a list for JSON (Primary, Second, ...); null stays null (= all).</summary>
+    public static List<Duty>? DutyList(Duty? mask) => mask is { } m ? Enum.GetValues<Duty>().Where(d => m.HasFlag(d)).ToList() : null;
+
+    public static Duty DutyMask(IEnumerable<Duty>? duties) => (duties ?? []).Aggregate((Duty)0, (a, d) => a | d);
 
     public static IEnumerable<DateOnly> Days(DateOnly start, DateOnly end)
     {
@@ -61,9 +67,9 @@ internal static class Mapping
 
     public static List<RotaDayDto> ToDays(IEnumerable<ShiftAssignment> assignments, IReadOnlyDictionary<Guid, string> names,
         IReadOnlyDictionary<DateOnly, string> holidays) =>
-        assignments.OrderBy(a => a.Date)
+        assignments.OrderBy(a => a.Date).ThenBy(a => a.Slot)
             .Select(a => new RotaDayDto(
                 a.Date, a.IsWeekendHoliday, holidays.GetValueOrDefault(a.Date),
-                a.PersonId, a.PersonId is { } id ? names.GetValueOrDefault(id) : null, a.IsManual))
+                a.PersonId, a.PersonId is { } id ? names.GetValueOrDefault(id) : null, a.IsManual, Slot: a.Slot))
             .ToList();
 }

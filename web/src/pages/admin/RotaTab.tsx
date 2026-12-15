@@ -10,7 +10,7 @@ import {
 import { useMemo, useState } from 'react'
 import { api, type Period, type RotaDay, type RunDetail } from '../../api'
 import { ErrorBox, Loading, StatusBadge } from '../../components/common'
-import { defaultPeriod, notifyError, notifyOk, pick } from '../../lib'
+import { defaultPeriod, notifyError, notifyOk, periodLabel, pick, SLOT_LABEL } from '../../lib'
 import { RotaCalendar } from '../../components/RotaCalendar'
 import { formatLong, formatWeekday } from '../../dates'
 
@@ -64,7 +64,7 @@ export function RotaTab() {
           <Group align="flex-end" wrap="wrap">
             <Select
               label="Rota period"
-              data={periods.data.map(p => ({ value: p.id, label: `${p.name} (${p.status})` }))}
+              data={periods.data.map(p => ({ value: p.id, label: `${periodLabel(p)} (${p.status})` }))}
               value={periodId}
               onChange={v => { setPeriodId(v); setRunId(null) }}
               allowDeselect={false}
@@ -280,6 +280,7 @@ function GeneratorNotes({ warnings, attention }: { warnings: string[]; attention
 
 function Stats({ detail }: { detail: RunDetail }) {
   const [sort, setSort] = useState<'name' | 'total' | 'weekend' | 'prior'>('name')
+  const dayCalls = detail.stats.some(s => s.dayCalls > 0)
   const rows = useMemo(() => {
     const s = [...detail.stats]
     const key = {
@@ -310,6 +311,7 @@ function Stats({ detail }: { detail: RunDetail }) {
               <Table.Th ta="right" fw={500} c="var(--text-2)">Weekday</Table.Th>
               {th('weekend', 'Weekend and PH')}
               {th('prior', 'Prior weekend to after')}
+              {dayCalls && <Table.Th ta="right" fw={500} c="var(--text-2)">Day call</Table.Th>}
               <Table.Th ta="right" fw={500} c="var(--text-2)">Leave</Table.Th>
             </Table.Tr>
           </Table.Thead>
@@ -325,6 +327,7 @@ function Stats({ detail }: { detail: RunDetail }) {
                     ? <Tooltip label="No history – the group average was used"><Text span c="dimmed">? → {s.weekendHoliday}</Text></Tooltip>
                     : `${s.priorWeekendHoliday} → ${s.priorWeekendHoliday + s.weekendHoliday}`}
                 </Table.Td>
+                {dayCalls && <Table.Td ta="right">{s.dayCalls}</Table.Td>}
                 <Table.Td ta="right" c="dimmed">{s.leaveDays}</Table.Td>
               </Table.Tr>
             ))}
@@ -346,14 +349,14 @@ function PublishedChangeModal({ day, detail, onClose, onApplied }: {
 
   const names = new Map(detail.stats.map(s => [s.personId, s.name]))
   const dayOptions = detail.days
-    .filter(x => x.personId && x.personId !== day.personId)
+    .filter(x => x.slot === day.slot && x.personId && x.personId !== day.personId)
     .map(x => ({ value: x.date, label: `${formatWeekday(x.date)}: ${names.get(x.personId!) ?? x.personName}` }))
   const personOptions = detail.stats.filter(s => s.personId !== day.personId).map(s => ({ value: s.personId, label: s.name }))
   const current = day.personId ? names.get(day.personId) ?? day.personName : null
   const ready = kind === 'swap' ? !!dateB : !!personId
 
   const apply = useMutation({
-    mutationFn: (force: boolean) => api.admin.changePublished(detail.run.id, { kind, dateA: day.date, dateB, personId, force }),
+    mutationFn: (force: boolean) => api.admin.changePublished(detail.run.id, { kind, dateA: day.date, dateB, personId, force, slot: day.slot }),
     onSuccess: r => {
       if (r.applied) {
         onApplied(); onClose()
@@ -372,7 +375,7 @@ function PublishedChangeModal({ day, detail, onClose, onApplied }: {
   }
 
   return (
-    <Modal opened onClose={onClose} title={`Change published rota: ${formatWeekday(day.date)}`}>
+    <Modal opened onClose={onClose} title={`Change published rota: ${formatWeekday(day.date)}${day.slot !== 'OnCall' ? `, ${SLOT_LABEL[day.slot]}` : ''}`}>
       <Stack>
         <Text size="sm">Currently: <b>{current}</b></Text>
         <SegmentedControl value={kind} onChange={v => { setKind(v as 'swap' | 'replace'); setWarnings([]) }}
@@ -411,11 +414,11 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
   const counts = new Map(detail.stats.map(s => [s.personId, s]))
   const options = detail.stats.map(s => ({
     value: s.personId,
-    label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend`,
+    label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend${s.dayCalls ? `, ${s.dayCalls} day call` : ''}`,
   }))
 
   const save = useMutation({
-    mutationFn: () => api.admin.override(detail.run.id, day.date, personId),
+    mutationFn: () => api.admin.override(detail.run.id, day.date, personId, day.slot),
     onSuccess: r => {
       onSaved()
       if (r.warnings.length) setWarnings(r.warnings)
@@ -427,10 +430,10 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
   const current = day.personId ? counts.get(day.personId) : undefined
 
   return (
-    <Modal opened onClose={onClose} title={`${formatWeekday(day.date)}${day.holidayName ? `, ${day.holidayName}` : ''}`}>
+    <Modal opened onClose={onClose} title={`${formatWeekday(day.date)}${day.holidayName ? `, ${day.holidayName}` : ''}${day.slot !== 'OnCall' ? `, ${SLOT_LABEL[day.slot]}` : ''}`}>
       <Stack>
         <Text size="sm">Currently: <b>{current?.name ?? 'Unassigned'}</b>{day.isManual ? ' (changed manually)' : ''}</Text>
-        <Select label="On call" searchable clearable placeholder="Unassigned" data={options} value={personId}
+        <Select label={SLOT_LABEL[day.slot] || 'On call'} searchable clearable placeholder="Unassigned" data={options} value={personId}
           onChange={v => { setPersonId(v); setWarnings([]) }} />
         {warnings.length > 0 && (
           <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="Saved, but check this">

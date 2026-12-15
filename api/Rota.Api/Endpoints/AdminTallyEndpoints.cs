@@ -55,7 +55,7 @@ public static class AdminTallyEndpoints
         {
             var t = totals.GetValueOrDefault(p.Id, PersonTotals.Unknown);
             return new TallyRowDto(p.Id, p.Code, p.Name, p.Status, p.Clinic?.Name, p.Clinic?.District?.Name,
-                t.Weekday, t.WeekendHoliday, t.Total, t.PublishedWeekday, t.PublishedWeekendHoliday, t.Known);
+                t.Weekday, t.WeekendHoliday, t.Total, t.PublishedWeekday, t.PublishedWeekendHoliday, t.Known, p.Duty, t.DayCalls);
         }).ToList();
     }
 }

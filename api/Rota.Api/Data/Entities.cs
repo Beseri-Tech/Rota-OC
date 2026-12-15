@@ -46,6 +46,27 @@ public sealed class Person
 
     public bool IsAdmin => Role is AccountRole.Admin or AccountRole.Supervisor or AccountRole.Master;
 
+    /// <summary>Which rota this person is on (one each). Each duty has its own periods; see <see cref="Duty"/>.</summary>
+    public Duty Duty { get; set; } = Duty.Primary;
+
+    /// <summary>OMFS or Paeds: required for second callers and specialists (day call and specialist cover are per department).</summary>
+    public Department? Department { get; set; }
+
+    /// <summary>
+    /// The duties an admin runs on top of their own (an admin always runs their own duty's rota). For a supervisor, the duties
+    /// they run; none = all. Officers: unused. Changing it ends their session so the new rights apply.
+    /// </summary>
+    public Duty ManagesDuties { get; set; }
+
+    /// <summary>The duties this account sees: null = all (masters, supervisors without a list).</summary>
+    public Duty? VisibleDuties => Role switch
+    {
+        AccountRole.Master => null,
+        AccountRole.Supervisor => ManagesDuties == 0 ? null : ManagesDuties,
+        AccountRole.Admin => Duty | ManagesDuties,
+        _ => Duty,
+    };
+
     public OfficerStatus Status { get; set; } = OfficerStatus.OnCall;
 
     /// <summary>Why they are excluded / left (e.g. CUTI BERSALIN, PINDAH).</summary>
@@ -83,6 +104,34 @@ public sealed class Person
 
     public List<LeaveDay> Leave { get; set; } = [];
     public List<PreferredDate> PreferredDates { get; set; } = [];
+}
+
+/// <summary>
+/// The on-call hierarchy of the dental department. Each duty is a separate rota with its own periods, leave and publish;
+/// the monthly timetable shows them side by side. Flags so an admin can run several.
+/// </summary>
+[Flags]
+public enum Duty
+{
+    /// <summary>First caller (1st call / ED), from the primary clinics.</summary>
+    Primary = 1,
+    /// <summary>Second caller (1st call ward / OT): OMFS and Paeds officers, with day call on working days.</summary>
+    Second = 2,
+    Specialist = 4,
+    /// <summary>Dental surgery assistant.</summary>
+    Dsa = 8,
+}
+
+public enum Department { Omfs, Paeds }
+
+/// <summary>One kind of cover in a rota run. Every duty has the 5pm-8am on-call; second callers also have day call.</summary>
+public enum ShiftSlot
+{
+    /// <summary>The duty's on-call (5pm-8am; 8am-8am on weekends and public holidays).</summary>
+    OnCall = 0,
+    /// <summary>Second caller day call, 8am-5pm on working days, OMFS.</summary>
+    DayCallOmfs = 1,
+    DayCallPaeds = 2,
 }
 
 public enum OfficerStatus
@@ -194,6 +243,9 @@ public sealed class RotaPeriod
     public Guid Id { get; set; } = Guid.CreateVersion7();
     public string Name { get; set; } = "";
     public Guid FacilityId { get; set; }
+
+    /// <summary>Whose rota this is: only people of this duty are in it. Set when the period is made.</summary>
+    public Duty Duty { get; set; } = Duty.Primary;
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
 
@@ -436,6 +488,7 @@ public sealed class Notification
 public sealed class ShiftAssignment
 {
     public Guid RunId { get; set; }
+    public ShiftSlot Slot { get; set; }
     public DateOnly Date { get; set; }
 
     /// <summary>null = nobody could be assigned.</summary>

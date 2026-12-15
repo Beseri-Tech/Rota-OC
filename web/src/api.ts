@@ -6,6 +6,12 @@ export type PeriodStatus = 'Open' | 'Locked' | 'Review' | 'Published'
 export type SwapStatus = 'Pending' | 'Accepted' | 'Declined' | 'Cancelled' | 'Expired'
 export type OfficerStatus = 'OnCall' | 'Excluded' | 'Left'
 export type AccountRole = 'Officer' | 'Admin' | 'Supervisor' | 'Master'
+/** Which rota: first caller (Primary), second caller, specialist or DSA. Each has its own periods. */
+export type Duty = 'Primary' | 'Second' | 'Specialist' | 'Dsa'
+export const DUTIES: Duty[] = ['Primary', 'Second', 'Specialist', 'Dsa']
+export type Department = 'Omfs' | 'Paeds'
+/** OnCall: the duty's 5pm-8am on-call. Second callers also have day call (8am-5pm, working days) per department. */
+export type ShiftSlot = 'OnCall' | 'DayCallOmfs' | 'DayCallPaeds'
 
 export interface Totals { total: number; weekday: number; weekendHoliday: number }
 export interface Period {
@@ -15,6 +21,7 @@ export interface Period {
   excludedPersonIds?: string[]
   /** When leave opens to officers (ISO instant); null means it is already open. */
   opensAt?: string | null
+  duty: Duty
 }
 export interface Holiday { date: IsoDate; name: string }
 /** A public holiday or peak day applied to one rota period. */
@@ -26,6 +33,8 @@ export interface ConfirmedLeave { id: string; startDate: IsoDate; endDate: IsoDa
 export interface RotaDay {
   date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null
   personId: string | null; personName: string | null; isManual: boolean
+  /** Several rows share a date in a second-caller rota (day call OMFS / Paeds and the on-call). */
+  slot: ShiftSlot
 }
 
 export interface PersonSummary { id: string; code: string; name: string }
@@ -39,7 +48,7 @@ export interface PersonProfile {
 /** inReview: from a rota still in review (can change before it's published). */
 export interface Shift {
   date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; periodId: string; periodName: string
-  inReview: boolean; runId: string
+  inReview: boolean; runId: string; slot: ShiftSlot
 }
 export interface Swap {
   id: string; runId: string; periodName: string; fromPersonId: string; fromName: string; fromDate: IsoDate
@@ -119,13 +128,18 @@ export interface AdminPerson {
   email: string | null; role: AccountRole; invitePending: boolean; accountEnabled: boolean; enabled: boolean; invited: boolean
   lastLoginAt: string | null
   blockedWeekdays: number[]; blockedReason: string | null
+  duty: Duty; department: Department | null
+  /** Admins and supervisors: the extra duties they run (null for others). */
+  managesDuties: Duty[] | null
 }
 /** One person: officer details and their sign-in. Email is required; someone not yet invited is invited by the save. */
 export interface UpsertPerson {
   name: string; code: string | null; status: OfficerStatus; extraShift: boolean; preferWeekendHoliday: boolean
   weekendWeight: number; statusReason: string | null; excludedUntil: IsoDate | null; clinicId: string | null; phone: string | null
+  /** Empty only for someone on a rota other than the first caller's who doesn't sign in (e.g. DSAs during the trial). */
   email: string; role: AccountRole; enabled: boolean
   blockedWeekdays: number[]; blockedReason: string | null
+  duty: Duty; department: Department | null; managesDuties: Duty[]
 }
 /** invite is set when the save invited them (tempPassword when email is off or not set up). */
 export interface SavePersonResult { id: string; invite: InviteResult | null }
@@ -135,6 +149,10 @@ export interface Me {
   mustChangePassword: boolean
   /** The hospital they work in; for a master the one they picked (null = none). */
   facility: FacilityRef | null
+  /** The rota they are on (people on a rota only). */
+  duty: Duty | null
+  /** The rotas they see and, for admins, run; null = all. */
+  duties: Duty[] | null
 }
 /** weekendDays: the state's weekly rest days (0 = Sunday ... 6 = Saturday). */
 export interface FacilityRef { id: string; name: string; code: string; weekendDays: number[] | null }
@@ -209,7 +227,9 @@ export interface InviteResult { accountId: string; emailSent: boolean; tempPassw
 export interface TallyRow {
   personId: string; code: string; name: string; status: OfficerStatus; clinicName: string | null; district: string | null
   weekday: number; weekendHoliday: number; total: number; publishedWeekday: number; publishedWeekendHoliday: number
-  known: boolean
+  known: boolean; duty: Duty
+  /** Second callers' day-call days in published rotas (not in total). */
+  dayCalls: number
 }
 // State -> district -> clinic -> officer.
 export interface District { id: string; name: string; clinics: number }
@@ -235,6 +255,8 @@ export interface UpsertPeriod {
   excludedPersonIds?: string[]
   /** ISO instant to open leave at; null = open now. */
   opensAt?: string | null
+  /** Whose rota; only used when creating. */
+  duty?: Duty
 }
 /** Leave limits for one officer in one period; budget excludes the admin's extra points. */
 export interface LeaveRules {
@@ -262,8 +284,13 @@ export interface Run {
 }
 export interface RunStat {
   personId: string; code: string; name: string; total: number; weekday: number; weekendHoliday: number
-  leaveDays: number; priorWeekendHoliday: number | null
+  leaveDays: number; priorWeekendHoliday: number | null; dayCalls: number
 }
+
+/** Every duty's published rota for one month, side by side. */
+export interface TimetableMonth { year: number; month: number; duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
+export interface TimetableDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; cells: TimetableCell[] }
+export interface TimetableCell { duty: Duty; slot: ShiftSlot; personId: string | null; name: string | null; phone: string | null }
 export interface RunDetail { run: Run; days: RotaDay[]; stats: RunStat[] }
 export interface PublishedChangeResponse { applied: boolean; warnings: string[] }
 export interface OverrideResponse { day: RotaDay; warnings: string[] }
@@ -370,6 +397,8 @@ export const api = {
   parse: (text: string, reference: IsoDate) => post<ParseResponse>('/api/leave/parse', { text, reference }),
   overview: (periodId: string) => get<Overview>(`/api/periods/${periodId}/overview`),
   rota: (periodId: string) => get<PublishedRota>(`/api/periods/${periodId}/rota`),
+  /** month: YYYY-MM */
+  timetable: (month: string) => get<TimetableMonth>(`/api/timetable${q({ month })}`),
   swaps: () => get<Swap[]>('/api/swaps'),
   requestSwap: (runId: string, fromDate: IsoDate, toDate: IsoDate, note: string | null) =>
     post<Swap>('/api/swaps', { runId, fromDate, toDate, note }),
@@ -516,9 +545,9 @@ export const api = {
     generate: (periodId: string, seed?: number) => post<RunDetail>(`/api/admin/periods/${periodId}/generate`, { seed: seed ?? null }),
     runs: (periodId: string) => get<Run[]>(`/api/admin/periods/${periodId}/runs`),
     run: (id: string) => get<RunDetail>(`/api/admin/runs/${id}`),
-    override: (runId: string, date: IsoDate, personId: string | null) =>
-      put<OverrideResponse>(`/api/admin/runs/${runId}/assignments/${date}`, { personId }),
-    changePublished: (runId: string, body: { kind: 'swap' | 'replace'; dateA: IsoDate; dateB?: IsoDate | null; personId?: string | null; force?: boolean }) =>
+    override: (runId: string, date: IsoDate, personId: string | null, slot: ShiftSlot = 'OnCall') =>
+      put<OverrideResponse>(`/api/admin/runs/${runId}/assignments/${date}${q({ kind: slot === 'OnCall' ? undefined : slot })}`, { personId }),
+    changePublished: (runId: string, body: { kind: 'swap' | 'replace'; dateA: IsoDate; dateB?: IsoDate | null; personId?: string | null; force?: boolean; slot?: ShiftSlot }) =>
       post<PublishedChangeResponse>(`/api/admin/runs/${runId}/published-change`, body),
     publish: (runId: string) => post<void>(`/api/admin/runs/${runId}/publish`),
     sendForReview: (runId: string, swapDeadline: IsoDate | null) => post<void>(`/api/admin/runs/${runId}/review`, { swapDeadline }),

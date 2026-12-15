@@ -32,6 +32,8 @@ const OverviewPage = lazy(() => import('./pages/OverviewPage').then(m => ({ defa
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const RotaPage = lazy(() => import('./pages/RotaPage').then(m => ({ default: m.RotaPage })))
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
+const TimetablePage = lazy(() => import('./pages/TimetablePage').then(m => ({ default: m.TimetablePage })))
+// oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const LeaveRequestsPage = lazy(() => import('./pages/LeaveRequestsPage').then(m => ({ default: m.LeaveRequestsPage })))
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then(m => ({ default: m.PrivacyPage })))
@@ -122,6 +124,7 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="hospitals" element={<Navigate to="/home" replace />} />
                   <Route path="overview" element={<Suspense fallback={<Loading />}><OverviewPage /></Suspense>} />
                   <Route path="rota" element={<Suspense fallback={<Loading />}><RotaPage /></Suspense>} />
+                  <Route path="timetable" element={<Suspense fallback={<Loading />}><TimetablePage /></Suspense>} />
                   <Route path="rules" element={<Navigate to="/help" replace />} />
                   <Route path="changelog" element={<Suspense fallback={<Loading />}><ChangelogPage /></Suspense>} />
                   <Route path="cases" element={<Suspense fallback={<Loading />}><CaseLogPage /></Suspense>} />

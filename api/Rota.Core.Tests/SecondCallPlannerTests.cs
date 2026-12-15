@@ -1,0 +1,69 @@
+using Rota.Core.Generation;
+
+namespace Rota.Core.Tests;
+
+public class SecondCallPlannerTests
+{
+    private static readonly DateOnly Dec1 = new(2026, 12, 1), Dec31 = new(2026, 12, 31), Christmas = new(2026, 12, 25);
+
+    /// <summary>December 2026 like the department's timetable: 8 OMFS and 3 Paeds second callers, Christmas a holiday.</summary>
+    private static (SecondCallResult Result, List<RotaPerson> People, List<SecondCaller> Callers) Run(
+        Func<int, IEnumerable<DateOnly>>? leave = null)
+    {
+        var people = Enumerable.Range(0, 11)
+            .Select(i => new RotaPerson(Guid.NewGuid(), $"S{i}", (leave?.Invoke(i) ?? []).ToHashSet(), new HashSet<DateOnly>()))
+            .ToList();
+        var callers = people.Select((p, i) => new SecondCaller(p.Id, Omfs: i < 8)).ToList();
+        var input = new RotaInput(people, Dec1, Dec31, new HashSet<DateOnly> { Christmas }, Seed: 7);
+        return (SecondCallPlanner.Generate(input, callers), people, callers);
+    }
+
+    [Fact]
+    public void Day_call_is_one_omfs_and_one_paeds_per_working_day_in_weekly_blocks()
+    {
+        var (result, _, callers) = Run();
+        var omfs = callers.Where(c => c.Omfs).Select(c => c.Id).ToHashSet();
+
+        foreach (var g in result.DayCalls.GroupBy(d => d.Date))
+        {
+            Assert.False(g.Key.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday);
+            Assert.NotEqual(Christmas, g.Key);
+            Assert.Equal(2, g.Count());
+            Assert.Contains(omfs, id => id == g.Single(d => d.Omfs).PersonId);
+            Assert.DoesNotContain(omfs, id => id == g.Single(d => !d.Omfs).PersonId);
+        }
+        // 22 working days in December 2026 once Christmas is out.
+        Assert.Equal(22, result.DayCalls.Count / 2);
+
+        // Each week has one officer per department.
+        foreach (var week in result.DayCalls.GroupBy(d => (d.Omfs, d.Date.DayNumber - ((int)d.Date.DayOfWeek + 6) % 7)))
+            Assert.Single(week.Select(d => d.PersonId).Distinct());
+    }
+
+    [Fact]
+    public void Nobody_is_on_call_the_evening_of_their_own_day_call()
+    {
+        var (result, _, _) = Run();
+        var dayCall = result.DayCalls.Select(d => (d.Date, d.PersonId)).ToHashSet();
+
+        Assert.All(result.OnCall.Assignments, a => Assert.NotNull(a.PersonId));
+        Assert.DoesNotContain(result.OnCall.Assignments, a => dayCall.Contains((a.Date, a.PersonId)));
+        var totals = result.OnCall.Stats.Select(s => s.Total).ToList();
+        Assert.True(totals.Max() - totals.Min() <= 1, $"on-call totals {totals.Min()}-{totals.Max()}");
+    }
+
+    [Fact]
+    public void Day_call_is_shared_by_weeks_and_leave_moves_a_week_to_someone_free()
+    {
+        // Paeds officer 8 is away the first week: the week goes to another Paeds officer whole.
+        var (result, people, _) = Run(i => i == 8 ? Enumerable.Range(0, 7).Select(Dec1.AddDays) : []);
+        var firstWeek = result.DayCalls.Where(d => !d.Omfs && d.Date < new DateOnly(2026, 12, 5)).Select(d => d.PersonId).Distinct().ToList();
+        Assert.Single(firstWeek);
+        Assert.NotEqual(people[8].Id, firstWeek[0]);
+
+        // Paeds: 3 officers share 5 weeks, so nobody has more than two weeks.
+        var paeds = result.DayCalls.Where(d => !d.Omfs).GroupBy(d => d.PersonId).Select(g => g.Count()).ToList();
+        Assert.Equal(3, paeds.Count);
+        Assert.True(paeds.Max() <= 10, string.Join(",", paeds));
+    }
+}

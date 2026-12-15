@@ -4,9 +4,9 @@ import {
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { IconArrowsSort, IconDeviceFloppy, IconDownload, IconEdit, IconSearch, IconX } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
-import { api, type OfficerStatus, type TallyRow } from '../../api'
+import { api, DUTIES, type Duty, type OfficerStatus, type TallyRow } from '../../api'
 import { ErrorBox, Loading } from '../../components/common'
-import { notifyError, notifyOk } from '../../lib'
+import { DUTY_LABEL, notifyError, notifyOk } from '../../lib'
 
 type Sort = 'name' | 'total' | 'weekendHoliday'
 type Edit = { weekday: number; weekendHoliday: number }
@@ -28,6 +28,10 @@ export function TallyTab() {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<Sort>('name')
   const [edits, setEdits] = useState<Map<string, Edit> | null>(null)   // null = not editing
+  const [chosenDuty, setDuty] = useState<Duty | null>(null)
+  // Each rota is balanced on its own, so the tally shows one at a time.
+  const duties = DUTIES.filter(d => (tally.data ?? []).some(r => r.duty === d))
+  const duty = chosenDuty && duties.includes(chosenDuty) ? chosenDuty : duties[0]
 
   const save = useMutation({
     mutationFn: () => api.admin.saveTally([...edits!].map(([personId, e]) => ({ personId, ...e }))),
@@ -41,12 +45,12 @@ export function TallyTab() {
 
   const districts = useMemo(() => [...new Set((tally.data ?? []).map(r => r.district).filter((a): a is string => !!a))].sort(), [tally.data])
 
-  const rows = useMemo(() => {
+  const rows = (() => {
     const s = search.trim().toLowerCase()
-    const list = (tally.data ?? []).filter(r => (status === 'All' || r.status === status) && (!district || r.district === district)
+    const list = (tally.data ?? []).filter(r => r.duty === duty && (status === 'All' || r.status === status) && (!district || r.district === district)
       && (!s || r.name.toLowerCase().includes(s) || r.code.toLowerCase().includes(s)))
     return sort === 'name' ? list : [...list].sort((a, b) => b[sort] - a[sort] || a.name.localeCompare(b.name))
-  }, [tally.data, status, district, search, sort])
+  })()
 
   if (tally.isLoading) return <Loading />
   if (tally.error) return <ErrorBox error={tally.error} />
@@ -70,6 +74,10 @@ export function TallyTab() {
             { value: 'OnCall', label: 'On call' }, { value: 'Excluded', label: 'Excluded' },
             { value: 'Left', label: 'Left' }, { value: 'All', label: 'All' },
           ]} />
+          {duties.length > 1 && (
+            <SegmentedControl value={duty} onChange={v => { setDuty(v as Duty); setEdits(null) }}
+              data={duties.map(d => ({ value: d, label: DUTY_LABEL[d] }))} />
+          )}
           {districts.length > 0 && <Select placeholder="All districts" clearable w={160} data={districts} value={district} onChange={setDistrict} />}
           <TextInput placeholder="Find name or code" leftSection={<IconSearch size={16} />} value={search}
             onChange={e => setSearch(e.currentTarget.value)} w={220} />
@@ -108,6 +116,7 @@ export function TallyTab() {
                 <Table.Th ta="right" w={130} fw={500} c="var(--text-2)">Weekday</Table.Th>
                 <Table.Th ta="right" w={160}><SortHead by="weekendHoliday" label="Weekend and PH" sort={sort} onSort={setSort} /></Table.Th>
                 <Table.Th ta="right" w={110}><SortHead by="total" label="Total" sort={sort} onSort={setSort} /></Table.Th>
+                {duty === 'Second' && <Table.Th ta="right" w={110} fw={500} c="var(--text-2)">Day call</Table.Th>}
               </Table.Tr>
             </Table.Thead>
             <Table.Tbody>
@@ -147,6 +156,7 @@ export function TallyTab() {
                         <Text span fw={500}>{v.weekday + v.weekendHoliday}</Text>
                       </Tooltip>
                     </Table.Td>
+                    {duty === 'Second' && <Table.Td ta="right">{r.dayCalls}</Table.Td>}
                   </Table.Tr>
                 )
               })}
@@ -157,6 +167,7 @@ export function TallyTab() {
                 <Table.Th ta="right">{sums.weekday}</Table.Th>
                 <Table.Th ta="right">{sums.weekend}</Table.Th>
                 <Table.Th ta="right">{sums.weekday + sums.weekend}</Table.Th>
+                {duty === 'Second' && <Table.Th ta="right">{rows.reduce((t, r) => t + r.dayCalls, 0)}</Table.Th>}
               </Table.Tr>
             </Table.Tfoot>
           </Table>

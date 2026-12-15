@@ -1,0 +1,108 @@
+using System.Net;
+using System.Net.Http.Json;
+using Rota.Api.Data;
+
+namespace Rota.Api.Tests;
+
+/// <summary>First callers, second callers and DSAs each have their own periods; the month timetable shows them together.</summary>
+public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
+{
+    private static readonly DateOnly Dec1 = new(2026, 12, 1), Dec31 = new(2026, 12, 31), Christmas = new(2026, 12, 25);
+
+    private static async Task<T> Read<T>(HttpResponseMessage res)
+    {
+        if (!res.IsSuccessStatusCode)
+            Assert.Fail($"{(int)res.StatusCode} {res.ReasonPhrase}: {await res.Content.ReadAsStringAsync()}");
+        return (await res.Content.ReadFromJsonAsync<T>(ApiFixture.Json))!;
+    }
+
+    private static Task<HttpResponseMessage> Add(HttpClient admin, string name, Duty duty, Department? dept = null, bool email = true,
+        AccountRole role = AccountRole.Officer) =>
+        admin.PostAsJsonAsync("/api/admin/people", new UpsertPersonRequest(name, null, Email: email ? ApiFixture.EmailFor(name) : null,
+            Role: role, Duty: duty, Department: dept), ApiFixture.Json);
+
+    private static async Task<RunDetailDto> PublishAsync(HttpClient admin, Duty duty)
+    {
+        var period = await Read<PeriodDto>(await admin.PostAsJsonAsync("/api/admin/periods",
+            new UpsertPeriodRequest($"Dec 2026 {duty}", Dec1, Dec31, null, Duty: duty), ApiFixture.Json));
+        (await admin.PutAsJsonAsync($"/api/admin/periods/{period.Id}/days", new PeriodDayDto(Christmas, PeriodDayKind.Holiday, "Christmas"),
+            ApiFixture.Json)).EnsureSuccessStatusCode();
+        (await admin.PostAsync($"/api/admin/periods/{period.Id}/lock", null)).EnsureSuccessStatusCode();
+        var run = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{period.Id}/generate", new GenerateRequest(3)));
+        (await admin.PostAsync($"/api/admin/runs/{run.Run.Id}/publish", null)).EnsureSuccessStatusCode();
+        return run;
+    }
+
+    [Fact]
+    public async Task Each_duty_has_its_own_rota_and_the_month_timetable_puts_them_together()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        await ApiFixture.AddPeopleAsync(admin, "Dr Soo\nDr Muizz\nDr Anis");
+        foreach (var (name, dept) in new[] { ("Dr Nadiah", Department.Omfs), ("Dr Khong", Department.Omfs), ("Dr Tania", Department.Omfs),
+                     ("Dr Fumin", Department.Paeds), ("Dr Joseph", Department.Paeds), ("Dr Ghaziyah", Department.Paeds) })
+            (await Add(admin, name, Duty.Second, dept)).EnsureSuccessStatusCode();
+        // DSAs can be on the rota without a sign-in during the trial; first callers can't.
+        foreach (var name in new[] { "Azli", "Husdi", "Adnan" })
+            (await Add(admin, name, Duty.Dsa, email: false)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Add(admin, "Dr Nomail", Duty.Primary, email: false)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Add(admin, "Dr Nodept", Duty.Second)).StatusCode);
+
+        var people = await Read<List<AdminPersonDto>>(await admin.GetAsync("/api/admin/people"));
+        var second = people.Where(p => p.Duty == Duty.Second).ToDictionary(p => p.Id);
+
+        // The same dates can have a period for every duty.
+        var primary = await PublishAsync(admin, Duty.Primary);
+        var secondRun = await PublishAsync(admin, Duty.Second);
+        var dsa = await PublishAsync(admin, Duty.Dsa);
+
+        Assert.All(primary.Days, d => Assert.Equal(ShiftSlot.OnCall, d.Slot));
+        Assert.All(primary.Stats, s => Assert.Equal(Duty.Primary, people.Single(p => p.Id == s.PersonId).Duty));
+        Assert.All(dsa.Days, d => Assert.Equal(Duty.Dsa, people.Single(p => p.Id == d.PersonId).Duty));
+
+        // Second callers: an on-call every day, day call OMFS + Paeds on working days, never both on one date.
+        var onCall = secondRun.Days.Where(d => d.Slot == ShiftSlot.OnCall).ToList();
+        Assert.Equal(31, onCall.Count);
+        Assert.All(onCall, d => Assert.True(second.ContainsKey(d.PersonId!.Value)));
+        var dayCalls = secondRun.Days.Where(d => d.Slot != ShiftSlot.OnCall).ToList();
+        Assert.NotEmpty(dayCalls);
+        Assert.All(dayCalls, d =>
+        {
+            Assert.False(d.IsWeekendHoliday);
+            Assert.Equal(d.Slot == ShiftSlot.DayCallOmfs ? Department.Omfs : Department.Paeds, second[d.PersonId!.Value].Department);
+            Assert.NotEqual(d.PersonId, onCall.Single(o => o.Date == d.Date).PersonId);
+        });
+        Assert.Equal(dayCalls.Count, secondRun.Stats.Sum(s => s.DayCalls));
+        // 25 Dec is a public holiday, so a Friday with no day call: 22 working days, two day-call officers each.
+        Assert.DoesNotContain(dayCalls, d => d.Date == Christmas);
+        Assert.Equal(44, dayCalls.Count);
+
+        // The month: every duty, from its own published period.
+        var month = await Read<TimetableMonthDto>(await admin.GetAsync("/api/timetable?month=2026-12"));
+        Assert.Equal(31, month.Days.Count);
+        var dec7 = month.Days.Single(d => d.Date == new DateOnly(2026, 12, 7)).Cells;   // a Monday
+        Assert.Equal([Duty.Primary, Duty.Second, Duty.Second, Duty.Second, Duty.Dsa], dec7.Select(c => c.Duty));
+        var christmas = month.Days.Single(d => d.Date == Christmas);
+        Assert.Equal(("Christmas", true), (christmas.HolidayName, christmas.IsWeekendHoliday));
+        Assert.Equal([ShiftSlot.OnCall, ShiftSlot.OnCall, ShiftSlot.OnCall], christmas.Cells.Select(c => c.Slot));
+        Assert.Empty(month.Duties.Single(d => d.Duty == Duty.Specialist).Periods);
+
+        // A second caller sees their own rota's periods, and the whole month.
+        var nadiah = await ApiFixture.OfficerClientAsync(app, admin, second.Values.First().Id);
+        var visible = await Read<List<PeriodDto>>(await nadiah.GetAsync("/api/periods"));
+        Assert.Equal([Duty.Second], visible.Select(p => p.Duty).Distinct());
+        Assert.Equal(5, (await Read<TimetableMonthDto>(await nadiah.GetAsync("/api/timetable?month=2026-12")))
+            .Days.Single(d => d.Date == new DateOnly(2026, 12, 7)).Cells.Count);
+
+        // A DSA admin runs only the DSA rota: its periods and people, and can't add anyone else.
+        var marinaId = (await Read<SavePersonResult>(await Add(admin, "Marina", Duty.Dsa, role: AccountRole.Admin))).Id;
+        var marina = await ApiFixture.OfficerClientAsync(app, admin, marinaId);
+        Assert.Equal([Duty.Dsa], (await Read<List<PeriodDto>>(await marina.GetAsync("/api/admin/periods"))).Select(p => p.Duty).Distinct());
+        Assert.All(await Read<List<AdminPersonDto>>(await marina.GetAsync("/api/admin/people")),
+            p => Assert.True(p.Duty == Duty.Dsa || p.Role is AccountRole.Supervisor or AccountRole.Master));
+        Assert.Equal(HttpStatusCode.BadRequest, (await Add(marina, "Dr Sneaky", Duty.Primary)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await marina.GetAsync($"/api/admin/runs/{primary.Run.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await marina.PostAsync($"/api/admin/people/{second.Values.First().Id}/resend", null)).StatusCode);
+    }
+}

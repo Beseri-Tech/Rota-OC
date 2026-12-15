@@ -884,3 +884,8 @@ body {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+
+/* Timetable: no day call on weekends and public holidays. */
+.day-blocked {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px);
+}

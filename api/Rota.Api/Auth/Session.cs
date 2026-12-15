@@ -22,6 +22,7 @@ public static class Session
     private const string MustChangeClaim = "must_change";
     private const string FacilityIdClaim = "fid";
     private const string DeviceIdClaim = "did";
+    private const string DutiesClaim = "duties";   // Duty flags this account sees; absent = all
     private const string RememberClaim = "rm";      // "1" = "Stay signed in on this device" was ticked
     private const string SignedInAtClaim = "since"; // unix seconds of the password sign-in (re-sign-ins keep it)
 
@@ -46,6 +47,10 @@ public static class Session
 
     /// <summary>The hospital the user works in: their own, or the one a master picked (null = none picked).</summary>
     public static Guid? FacilityId(this ClaimsPrincipal user) => GuidClaim(user, FacilityIdClaim);
+    /// <summary>The duties (rotas) the user sees; null = all. See <see cref="Person.VisibleDuties"/>.</summary>
+    public static Duty? DutyMask(this ClaimsPrincipal user) =>
+        int.TryParse(user.FindFirstValue(DutiesClaim), out var mask) ? (Duty)mask : null;
+
     public static bool IsMaster(this ClaimsPrincipal user) => user.IsInRole(nameof(AccountRole.Master));
     public static bool IsAdmin(this ClaimsPrincipal user) =>
         user.IsInRole(nameof(AccountRole.Admin)) || user.IsInRole(nameof(AccountRole.Supervisor)) || user.IsMaster();
@@ -90,6 +95,7 @@ public static class Session
         if (a.MustChangePassword) claims.Add(new(MustChangeClaim, "1"));
         if ((a.Role == AccountRole.Master ? facilityId : a.FacilityId) is { } fid) claims.Add(new(FacilityIdClaim, fid.ToString()));
         if (deviceId is { } did) claims.Add(new(DeviceIdClaim, did.ToString()));
+        if (a.VisibleDuties is { } duties) claims.Add(new(DutiesClaim, ((int)duties).ToString()));
         return claims;
     }
 

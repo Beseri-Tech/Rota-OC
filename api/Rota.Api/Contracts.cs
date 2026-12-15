@@ -10,7 +10,7 @@ public sealed record TotalsDto(int Total, int Weekday, int WeekendHoliday);
 public sealed record PeriodDto(
     Guid Id, string Name, DateOnly StartDate, DateOnly EndDate, DateOnly? LeaveDeadline,
     PeriodStatus Status, bool IsEditable, int? PointsBudget, DateOnly? SwapDeadline,
-    IReadOnlyList<Guid>? ExcludedPersonIds = null, DateTimeOffset? OpensAt = null);
+    IReadOnlyList<Guid>? ExcludedPersonIds = null, DateTimeOffset? OpensAt = null, Duty Duty = Duty.Primary);
 
 public sealed record HolidayDto(DateOnly Date, string Name);
 
@@ -20,9 +20,10 @@ public sealed record LeaveEntryDto(DateOnly Date, string? Note, bool Confirmed =
 /// <summary>One confirmed-leave range as its officer sees it.</summary>
 public sealed record ConfirmedLeaveDto(Guid Id, DateOnly StartDate, DateOnly EndDate, string Reason, string? Reference);
 
+/// <param name="Slot">OnCall, or for second callers DayCallOmfs / DayCallPaeds (several rows share a date).</param>
 public sealed record RotaDayDto(
     DateOnly Date, bool IsWeekendHoliday, string? HolidayName, Guid? PersonId, string? PersonName, bool IsManual,
-    string? PersonPhone = null);
+    string? PersonPhone = null, ShiftSlot Slot = ShiftSlot.OnCall);
 
 // ---------------- public ----------------
 
@@ -39,7 +40,7 @@ public sealed record AddClinicBlockedDaysRequest(IReadOnlyList<DateOnly> Dates, 
 /// <summary>One of an officer's shifts in a published rota.</summary>
 /// <param name="InReview">From a rota still in review: it can change before it's published.</param>
 public sealed record ShiftDto(DateOnly Date, bool IsWeekendHoliday, string? HolidayName, Guid PeriodId, string PeriodName, bool InReview,
-    Guid RunId);
+    Guid RunId, ShiftSlot Slot = ShiftSlot.OnCall);
 
 /// <param name="Leave">The officer's own leave (confirmed leave is listed separately and ignored when saving).</param>
 /// <param name="Confirmed">Confirmed leave overlapping the period; read only.</param>
@@ -80,8 +81,10 @@ public sealed record TokenResponse(string AccessToken, string RefreshToken, int 
 public sealed record LoginRequest(string Email, string Password, bool RememberMe = false);
 
 /// <param name="Facility">The hospital the user works in (for a master: the one they picked, or null).</param>
+/// <param name="Duty">The rota the user is on (people on a rota only).</param>
+/// <param name="Duties">The duties the user sees and, for admins, runs; null = all.</param>
 public sealed record MeDto(Guid AccountId, string Email, AccountRole Role, Guid? PersonId, string? PersonName, bool MustChangePassword,
-    FacilityRef? Facility);
+    FacilityRef? Facility, Duty? Duty = null, IReadOnlyList<Duty>? Duties = null);
 
 /// <param name="WeekendDays">The state's weekly rest days (0 = Sunday ... 6 = Saturday).</param>
 public sealed record FacilityRef(Guid Id, string Name, string Code, IReadOnlyList<int>? WeekendDays = null);
@@ -125,7 +128,8 @@ public sealed record AdminPersonDto(
     Guid? ClinicId, string? ClinicName, Guid? DistrictId, string? District, Guid? StateId, string? State, string? Phone, int SortOrder,
     bool ExtraShift, bool PreferWeekendHoliday, int WeekendWeight, string? Email, AccountRole Role, bool InvitePending,
     bool AccountEnabled, IReadOnlyList<int> BlockedWeekdays, string? BlockedReason, bool Enabled = true, bool Invited = false,
-    DateTimeOffset? LastLoginAt = null);
+    DateTimeOffset? LastLoginAt = null, Duty Duty = Duty.Primary, Department? Department = null,
+    IReadOnlyList<Duty>? ManagesDuties = null);
 
 /// <param name="Email">Required. Someone added, or given an email for the first time, is invited in the same step.</param>
 /// <param name="Role">Officer or Admin (on the rota) or Supervisor (runs the admin pages, never on the rota).</param>
@@ -134,7 +138,7 @@ public sealed record UpsertPersonRequest(
     string Name, string? Code, OfficerStatus Status = OfficerStatus.OnCall, bool ExtraShift = false, bool PreferWeekendHoliday = false,
     int WeekendWeight = 1, string? StatusReason = null, DateOnly? ExcludedUntil = null, Guid? ClinicId = null, string? Phone = null,
     string? Email = null, AccountRole Role = AccountRole.Officer, IReadOnlyList<int>? BlockedWeekdays = null, string? BlockedReason = null,
-    bool Enabled = true);
+    bool Enabled = true, Duty Duty = Duty.Primary, Department? Department = null, IReadOnlyList<Duty>? ManagesDuties = null);
 
 /// <summary>Invite is set when the person was invited by this save.</summary>
 public sealed record SavePersonResult(Guid Id, InviteResult? Invite);
@@ -147,7 +151,8 @@ public sealed record TransferPersonResult(Guid NewId, string Hospital);
 /// <summary>Shifts done so far. Published* = from published rotas; the rest is the admin's adjustment.</summary>
 public sealed record TallyRowDto(
     Guid PersonId, string Code, string Name, OfficerStatus Status, string? ClinicName, string? District,
-    int Weekday, int WeekendHoliday, int Total, int PublishedWeekday, int PublishedWeekendHoliday, bool Known);
+    int Weekday, int WeekendHoliday, int Total, int PublishedWeekday, int PublishedWeekendHoliday, bool Known,
+    Duty Duty = Duty.Primary, int DayCalls = 0);
 
 public sealed record TallyUpdate(Guid PersonId, int Weekday, int WeekendHoliday);
 
@@ -190,8 +195,9 @@ public sealed record IssuedPasswordDto(string Name, string Email, string TempPas
 
 public sealed record ReorderRequest(IReadOnlyList<Guid> Ids);
 
+/// <param name="Duty">Whose rota it is; set when the period is made and kept after.</param>
 public sealed record UpsertPeriodRequest(string Name, DateOnly StartDate, DateOnly EndDate, DateOnly? LeaveDeadline, int? PointsBudget = null,
-    IReadOnlyList<Guid>? ExcludedPersonIds = null, DateTimeOffset? OpensAt = null);
+    IReadOnlyList<Guid>? ExcludedPersonIds = null, DateTimeOffset? OpensAt = null, Duty Duty = Duty.Primary);
 
 /// <summary>Leave limits for one officer in one period. Budget excludes Extra (admin top-up).</summary>
 public sealed record LeaveRulesDto(
@@ -220,7 +226,7 @@ public sealed record ReviewRequest(DateOnly? SwapDeadline);
 
 public sealed record RunStatDto(
     Guid PersonId, string Code, string Name, int Total, int Weekday, int WeekendHoliday,
-    int LeaveDays, int? PriorWeekendHoliday);
+    int LeaveDays, int? PriorWeekendHoliday, int DayCalls = 0);
 
 public sealed record RunDto(
     Guid Id, Guid PeriodId, DateTimeOffset CreatedAt, int Seed, bool IsPublished, bool IsInReview,
@@ -231,7 +237,8 @@ public sealed record RunDetailDto(RunDto Run, IReadOnlyList<RotaDayDto> Days, IR
 public sealed record OverrideRequest(Guid? PersonId);
 
 /// <summary>Kind is "swap" (DateA and DateB trade officers) or "replace" (PersonId takes DateA). Force confirms past warnings.</summary>
-public sealed record PublishedChangeRequest(string Kind, DateOnly DateA, DateOnly? DateB, Guid? PersonId, bool Force = false);
+public sealed record PublishedChangeRequest(string Kind, DateOnly DateA, DateOnly? DateB, Guid? PersonId, bool Force = false,
+    ShiftSlot Slot = ShiftSlot.OnCall);
 
 public sealed record PublishedChangeResponse(bool Applied, IReadOnlyList<string> Warnings);
 
@@ -400,3 +407,15 @@ public sealed record SuratArahanDto(Guid Id, Guid DocumentId, string FileName, D
 
 /// <param name="DocumentId">An uploaded document of kind SuratArahan.</param>
 public sealed record AddSuratArahanRequest(Guid DocumentId, DateOnly EffectiveFrom, string? Reference);
+
+// ---------------- monthly timetable (every duty) ----------------
+
+/// <summary>The published rotas of every duty that cover the month, side by side (the department's printed timetable).</summary>
+public sealed record TimetableMonthDto(int Year, int Month, IReadOnlyList<TimetableDutyDto> Duties, IReadOnlyList<TimetableDayDto> Days);
+
+/// <summary>The published periods of one duty that the month draws on (none = that rota isn't out yet).</summary>
+public sealed record TimetableDutyDto(Duty Duty, IReadOnlyList<string> Periods);
+
+public sealed record TimetableDayDto(DateOnly Date, bool IsWeekendHoliday, string? HolidayName, IReadOnlyList<TimetableCellDto> Cells);
+
+public sealed record TimetableCellDto(Duty Duty, ShiftSlot Slot, Guid? PersonId, string? Name, string? Phone);

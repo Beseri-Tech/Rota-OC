@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Badge, Button, Checkbox, Group, Menu, Modal, NumberInput, Paper, SegmentedControl, SimpleGrid, Stack, Table, Text, TextInput,
+  ActionIcon, Badge, Button, Checkbox, Group, Menu, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput,
   Title,
 } from '@mantine/core'
 import { DatePickerInput, DateTimePicker } from '@mantine/dates'
@@ -10,9 +10,10 @@ import {
   IconLockOpen, IconPlus, IconTrash,
 } from '@tabler/icons-react'
 import { useState } from 'react'
-import { api, type IsoDate, type Period, type PeriodDay, type PeriodDayKind, type PointsRow, type UpsertPeriod } from '../../api'
+import { api, DUTIES, type Duty, type IsoDate, type Period, type PeriodDay, type PeriodDayKind, type PointsRow, type UpsertPeriod } from '../../api'
 import { ErrorBox, Loading, StatusBadge } from '../../components/common'
-import { notifyError, notifyOk } from '../../lib'
+import { DUTY_LABEL, notifyError, notifyOk } from '../../lib'
+import { useMe } from '../../auth'
 import { formatLong, formatMoment, formatWeekday, isFuture, todayIso } from '../../dates'
 
 export function PeriodsTab() {
@@ -33,6 +34,7 @@ function Periods() {
   const [editing, setEditing] = useState<{ id: string | null; value: UpsertPeriod } | null>(null)
   const [pointsFor, setPointsFor] = useState<Period | null>(null)
   const [daysFor, setDaysFor] = useState<Period | null>(null)
+  const me = useMe().data
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: ['admin', 'periods'] })
@@ -52,12 +54,13 @@ function Periods() {
 
   if (periods.isLoading) return <Loading />
   if (periods.error) return <ErrorBox error={periods.error} />
+  const multi = (me?.duties ?? DUTIES).length > 1
 
   return (
     <Paper className="panel" p="md">
       <Group justify="space-between" mb="sm">
         <Title order={4}>Rota periods</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ id: null, value: nextPeriod(periods.data!) })}>
+        <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ id: null, value: { ...nextPeriod(periods.data!), duty: (me?.duties ?? DUTIES)[0] } })}>
           New period
         </Button>
       </Group>
@@ -78,7 +81,7 @@ function Periods() {
         <Table.Tbody>
           {periods.data!.map(p => (
             <Table.Tr key={p.id}>
-              <Table.Td fw={500}>{p.name}</Table.Td>
+              <Table.Td fw={500}>{p.name}{multi && <Badge size="xs" variant="light" ml={6}>{DUTY_LABEL[p.duty]}</Badge>}</Table.Td>
               <Table.Td>{formatLong(p.startDate)} – {formatLong(p.endDate)}</Table.Td>
               <Table.Td c={p.leaveDeadline && p.leaveDeadline < todayIso() ? 'red' : undefined}>
                 {p.leaveDeadline ? formatLong(p.leaveDeadline) : '–'}
@@ -139,7 +142,7 @@ function Periods() {
 }
 
 const toUpsert = (p: Period): UpsertPeriod =>
-  ({ name: p.name, startDate: p.startDate, endDate: p.endDate, leaveDeadline: p.leaveDeadline, pointsBudget: p.pointsBudget, excludedPersonIds: p.excludedPersonIds ?? [], opensAt: isFuture(p.opensAt) ? p.opensAt : null })
+  ({ name: p.name, startDate: p.startDate, endDate: p.endDate, leaveDeadline: p.leaveDeadline, pointsBudget: p.pointsBudget, excludedPersonIds: p.excludedPersonIds ?? [], opensAt: isFuture(p.opensAt) ? p.opensAt : null, duty: p.duty })
 
 /** Who used how many leave points, with per-officer top-ups for this period. */
 function PointsModal({ period, onClose }: { period: Period; onClose: () => void }) {
@@ -248,7 +251,8 @@ function PeriodModal({ editing, onClose, onSaved }: {
     ? Math.round((Date.parse(`${range[1]}T00:00:00Z`) - Date.parse(`${range[0]}T00:00:00Z`)) / 86400000) + 1
     : null
   const people = useQuery({ queryKey: ['admin', 'people'], queryFn: api.admin.people })
-  const onCall = (people.data ?? []).filter(x => x.status === 'OnCall' && x.role !== 'Supervisor')
+  const onCall = (people.data ?? []).filter(x => x.status === 'OnCall' && x.role !== 'Supervisor' && x.duty === (v.duty ?? 'Primary'))
+  const myDuties = useMe().data?.duties ?? DUTIES
   const left = new Set(v.excludedPersonIds ?? [])
   const toggle = (id: string, included: boolean) => {
     const next = new Set(left)
@@ -264,6 +268,12 @@ function PeriodModal({ editing, onClose, onSaved }: {
     <Modal opened onClose={onClose} title={editing.id ? 'Edit period' : 'New rota period'}>
       <form onSubmit={e => { e.preventDefault(); save.mutate() }}>
         <Stack>
+          {myDuties.length > 1 && (
+            <Select label="Rota" allowDeselect={false} disabled={!!editing.id}
+              description={editing.id ? 'A period stays on its rota.' : 'Each rota has its own periods; their dates may overlap other rotas’.'}
+              data={myDuties.map(d => ({ value: d, label: DUTY_LABEL[d] }))} value={v.duty ?? 'Primary'}
+              onChange={d => setV({ ...v, duty: d as Duty, excludedPersonIds: [] })} />
+          )}
           <TextInput label="Name" required value={v.name} onChange={e => setV({ ...v, name: e.currentTarget.value })} />
           <DatePickerInput
             type="range"

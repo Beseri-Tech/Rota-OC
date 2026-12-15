@@ -3,6 +3,7 @@ import { IconAlertTriangle, type Icon } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import type { Period, PeriodStatus } from '../api'
 import { isFuture } from '../dates'
+import { periodLabel } from '../lib'
 
 export function Loading() {
   return <Center py="xl"><Loader /></Center>
@@ -33,7 +34,7 @@ export function PeriodSelect({ periods, value, onChange, label = 'Rota period' }
   return (
     <Select
       label={label}
-      data={periods.map(p => ({ value: p.id, label: `${p.name} (${scheduled(p.status, p.opensAt) ? 'Scheduled' : statusLabel[p.status]})` }))}
+      data={periods.map(p => ({ value: p.id, label: `${periodLabel(p)} (${scheduled(p.status, p.opensAt) ? 'Scheduled' : statusLabel[p.status]})` }))}
       value={value}
       onChange={onChange}
       allowDeselect={false}

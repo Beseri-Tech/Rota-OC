@@ -56,13 +56,13 @@ public static class AdminEndpoints
             var person = new Person { SortOrder = await NextSortOrderAsync(db, ct) };
             if (await ValidateAsync(db, http, req, null, ct) is { } problem) return problem;
 
-            Apply(person, req);
+            Apply(person, req, http.User.DutyMask() is null);
             person.Code = string.IsNullOrWhiteSpace(req.Code)
                 ? (await NextCodeAsync(db, 1, ct))[0]
                 : req.Code.Trim();
             db.People.Add(person);
             Mapping.Log(db, http, "person.create", person.Id, null, person.Id, after: await Audit.PersonAsync(db, person, ct));
-            var invite = person.Status == OfficerStatus.Left ? null : AdminAccountEndpoints.Invite(db, mailer, http, person);
+            var invite = person.Status == OfficerStatus.Left || person.Email is null ? null : AdminAccountEndpoints.Invite(db, mailer, http, person);
             await db.SaveChangesAsync(ct);
             return Results.Created($"/api/admin/people/{person.Id}", new SavePersonResult(person.Id, invite));
         });
@@ -80,13 +80,15 @@ public static class AdminEndpoints
             if (await ValidateAsync(db, http, req, id, ct) is { } problem) return problem;
 
             var before = await Audit.PersonAsync(db, person, ct);
+            var oldDuties = person.VisibleDuties;
             bool rightsChanged = person.Role != req.Role || person.Enabled != req.Enabled;
-            Apply(person, req);
+            Apply(person, req, http.User.DutyMask() is null);
+            rightsChanged |= person.VisibleDuties != oldDuties;
             if (rightsChanged) person.SecurityStamp = Guid.NewGuid().ToString("N");   // new rights apply at their next request
             if (!string.IsNullOrWhiteSpace(req.Code)) person.Code = req.Code.Trim();
             person.UpdatedAt = DateTimeOffset.UtcNow;
             Mapping.Log(db, http, "person.update", id, null, id, before, await Audit.PersonAsync(db, person, ct));
-            var invite = person.PasswordHash is null && person.Status != OfficerStatus.Left
+            var invite = person.PasswordHash is null && person.Status != OfficerStatus.Left && person.Email is not null
                 ? AdminAccountEndpoints.Invite(db, mailer, http, person) : null;
             await db.SaveChangesAsync(ct);
             return Results.Ok(new SavePersonResult(id, invite));
@@ -197,14 +199,19 @@ public static class AdminEndpoints
                 p.ClinicId, p.Clinic?.Name, p.Clinic?.DistrictId, p.Clinic?.District?.Name, p.Clinic?.District?.StateId,
                 p.Clinic?.District?.State?.Name, p.Phone, p.SortOrder, p.ExtraShift, p.PreferWeekendHoliday, p.WeekendWeight,
                 p.Email, p.Role, p.MustChangePassword, p.Enabled && p.Email != null && p.PasswordHash != null,
-                BlockedDays.FromMask(p.BlockedWeekdays), p.BlockedReason, p.Enabled, p.PasswordHash != null, p.LastLoginAt))
+                BlockedDays.FromMask(p.BlockedWeekdays), p.BlockedReason, p.Enabled, p.PasswordHash != null, p.LastLoginAt,
+                p.Duty, p.Department, Mapping.DutyList(p.ManagesDuties)))
             .ToList();
     }
 
-    private static void Apply(Person p, UpsertPersonRequest req)
+    /// <param name="allDuties">The admin runs every duty, so they can give someone other duties to run.</param>
+    private static void Apply(Person p, UpsertPersonRequest req, bool allDuties)
     {
         p.Name = Regex.Replace(req.Name.Trim(), @"\s+", " ");
-        p.Email = AuthEndpoints.NormalizeEmail(req.Email);
+        p.Duty = req.Duty;
+        p.Department = req.Duty is Duty.Second or Duty.Specialist ? req.Department : null;
+        if (allDuties) p.ManagesDuties = req.Role is AccountRole.Admin or AccountRole.Supervisor ? Mapping.DutyMask(req.ManagesDuties) : 0;
+        p.Email = AuthEndpoints.NormalizeEmail(req.Email) is { Length: > 0 } email ? email : null;   // none: on the rota without a sign-in
         p.Role = req.Role;
         p.Enabled = req.Enabled;
         // Rota status is for people on the rota; supervisors leave by being switched off.
@@ -245,7 +252,24 @@ public static class AdminEndpoints
 
         if (req.WeekendWeight is < 1 or > 5) errors["weekendWeight"] = ["Weekend weight must be 1-5."];
 
-        if (await AdminAccountEndpoints.EmailErrorAsync(db, AuthEndpoints.NormalizeEmail(req.Email), id, ct) is { } emailError)
+        // Duties: one rota each; second callers and specialists belong to OMFS or Paeds.
+        if (!Enum.IsDefined(req.Duty)) errors["duty"] = ["Unknown duty."];
+        else if (req.Duty is Duty.Second or Duty.Specialist && req.Department is null)
+            errors["department"] = ["Choose OMFS or Paeds."];
+        var mine = http.User.DutyMask();
+        if (mine is { } m)
+        {
+            // An admin who runs some duties only adds and edits people on those, and can't hand out more.
+            var current = id is { } pid ? await db.People.Where(p => p.Id == pid).Select(p => (Duty?)p.Duty).FirstOrDefaultAsync(ct) : null;
+            if (!m.HasFlag(req.Duty) || current is { } c && !m.HasFlag(c))
+                errors["duty"] = ["You can only add or change people on the rotas you run."];
+            if (req.Role == AccountRole.Supervisor)
+                errors["role"] = ["Only a supervisor who runs every rota, or a master, can add supervisors."];
+        }
+
+        // People without a sign-in (e.g. DSAs during the trial): only on a rota other than the first callers'.
+        bool noLogin = string.IsNullOrWhiteSpace(req.Email) && req.Duty != Duty.Primary && req.Role == AccountRole.Officer;
+        if (!noLogin && await AdminAccountEndpoints.EmailErrorAsync(db, AuthEndpoints.NormalizeEmail(req.Email), id, ct) is { } emailError)
             errors["email"] = [emailError];
         if (req.Role is not (AccountRole.Officer or AccountRole.Admin or AccountRole.Supervisor))
             errors["role"] = ["Role is Officer, Admin or Supervisor (masters are added on All hospitals)."];
@@ -285,12 +309,12 @@ public static class AdminEndpoints
         g.MapPost("/", async (UpsertPeriodRequest req, RotaDbContext db, LocalClock clock, Notifier notify, HttpContext http,
             CancellationToken ct) =>
         {
-            if (await ValidatePeriodAsync(db, req, null, clock, ct) is { } problem) return problem;
+            if (await ValidatePeriodAsync(db, http, req, null, clock, ct) is { } problem) return problem;
 
             var now = DateTimeOffset.UtcNow;
             var period = new RotaPeriod
             {
-                Name = req.Name.Trim(), StartDate = req.StartDate, EndDate = req.EndDate, LeaveDeadline = req.LeaveDeadline,
+                Name = req.Name.Trim(), Duty = req.Duty, StartDate = req.StartDate, EndDate = req.EndDate, LeaveDeadline = req.LeaveDeadline,
                 PointsBudget = req.PointsBudget, OpensAt = req.OpensAt?.ToUniversalTime() > now ? req.OpensAt?.ToUniversalTime() : null,
             };
             db.Periods.Add(period);
@@ -302,12 +326,12 @@ public static class AdminEndpoints
             {
                 // Scheduled: officers are told when it opens (in-app and email); PeriodOpener sends the reminders and the opening notice.
                 MarkRemindersSent(period, now);
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} leave scheduled",
+                await notify.ToOnCallOfficersAsync(period.Duty, Notifier.PeriodOpen, $"{period.Name} leave scheduled",
                     $"Opens {clock.Format(opensAt)} for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded,
                     emailBody: $"Leave entry for the {period.Name} rota ({range}) opens on {clock.Format(opensAt)}. You'll be told when it opens.{deadline}");
             }
             else
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Apply leave: {period.Name}",
+                await notify.ToOnCallOfficersAsync(period.Duty, Notifier.PeriodOpen, $"Apply leave: {period.Name}",
                     $"Open now for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded,
                     emailBody: $"Leave entry for the {period.Name} rota ({range}) is now open.{deadline}");
             Mapping.Log(db, http, "period.create", null, null, period.Id, after: Audit.Period(period));
@@ -320,7 +344,8 @@ public static class AdminEndpoints
         {
             var period = await db.Periods.FindAsync([id], ct);
             if (period is null) return Results.NotFound();
-            if (await ValidatePeriodAsync(db, req, id, clock, ct) is { } problem) return problem;
+            req = req with { Duty = period.Duty };   // a period's duty is fixed once it is made
+            if (await ValidatePeriodAsync(db, http, req, id, clock, ct) is { } problem) return problem;
 
             bool datesChanged = period.StartDate != req.StartDate || period.EndDate != req.EndDate;
             if (datesChanged && await db.Runs.AnyAsync(r => r.PeriodId == id, ct))
@@ -355,12 +380,14 @@ public static class AdminEndpoints
             // rota and later be picked up as "already marked" leave when confirmed leave is added. Drop what the officers
             // entered for this period (confirmed leave stays), except days another period still covers.
             DateOnly start = period.StartDate, end = period.EndDate;
-            var otherPeriods = await db.Periods.Where(p => p.Id != id && p.StartDate <= end && p.EndDate >= start)
+            // Only this duty's people: other rotas' periods hold their own leave.
+            var otherPeriods = await db.Periods.Where(p => p.Id != id && p.Duty == period.Duty && p.StartDate <= end && p.EndDate >= start)
                 .Select(p => new { p.StartDate, p.EndDate }).ToListAsync(ct);
             bool Covered(DateOnly d) => otherPeriods.Any(p => p.StartDate <= d && p.EndDate >= d);
-            var staleLeave = (await db.LeaveDays.Where(l => l.ApprovalId == null && l.Date >= start && l.Date <= end).ToListAsync(ct))
+            var pool = db.People.IgnoreQueryFilters().Where(p => p.FacilityId == period.FacilityId && p.Duty == period.Duty).Select(p => p.Id);
+            var staleLeave = (await db.LeaveDays.Where(l => l.ApprovalId == null && l.Date >= start && l.Date <= end && pool.Contains(l.PersonId)).ToListAsync(ct))
                 .Where(l => !Covered(l.Date)).ToList();
-            var stalePreferred = (await db.PreferredDates.Where(p => p.Date >= start && p.Date <= end).ToListAsync(ct))
+            var stalePreferred = (await db.PreferredDates.Where(p => p.Date >= start && p.Date <= end && pool.Contains(p.PersonId)).ToListAsync(ct))
                 .Where(p => !Covered(p.Date)).ToList();
             db.LeaveDays.RemoveRange(staleLeave);
             db.PreferredDates.RemoveRange(stalePreferred);
@@ -377,7 +404,7 @@ public static class AdminEndpoints
             if (period is null) return Results.NotFound();
 
             var rules = await LeaveRules.LoadAsync(db, limits, period, ct);
-            var people = await db.Officers.Where(p => p.Status == OfficerStatus.OnCall)
+            var people = await db.Pool(period.Duty).Where(p => p.Status == OfficerStatus.OnCall)
                 .OrderBy(p => p.SortOrder).ThenBy(p => p.Name).ToListAsync(ct);
             return Results.Ok(people.Select(p =>
             {
@@ -493,7 +520,7 @@ public static class AdminEndpoints
         if (notify is not null)
         {
             var excluded = await db.PeriodExclusions.Where(x => x.PeriodId == id).Select(x => x.PersonId).ToListAsync(ct);
-            await notify.ToOnCallOfficersAsync(Notifier.Locked, $"{period.Name} leave closed",
+            await notify.ToOnCallOfficersAsync(period.Duty, Notifier.Locked, $"{period.Name} leave closed",
                 "Entries are locked. The rota is being prepared.", $"/my-leave?period={id}", email: false, ct, except: excluded);
         }
         Mapping.Log(db, http, $"period.{to.ToString().ToLowerInvariant()}", null, null, id, before, Audit.Period(period));
@@ -541,7 +568,7 @@ public static class AdminEndpoints
         {
             period.OpensAt = at;
             MarkRemindersSent(period, now);
-            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{period.Name} leave rescheduled",
+            await notify.ToOnCallOfficersAsync(period.Duty, Notifier.PeriodOpen, $"{period.Name} leave rescheduled",
                 $"Now opens {clock.Format(at)} ({range}).", $"/my-leave?period={period.Id}", email: true, ct,
                 except: excluded, facilityId: period.FacilityId);
         }
@@ -549,13 +576,14 @@ public static class AdminEndpoints
         {
             period.OpensAt = null;
             string deadline = period.LeaveDeadline is { } d ? $" Enter dates by {SwapEndpoints.Day(d)}." : "";
-            await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Apply leave: {period.Name}",
+            await notify.ToOnCallOfficersAsync(period.Duty, Notifier.PeriodOpen, $"Apply leave: {period.Name}",
                 $"Open now for {range}.{deadline}", $"/my-leave?period={period.Id}", email: true, ct, except: excluded, facilityId: period.FacilityId,
                 emailBody: $"Leave entry for the {period.Name} rota ({range}) is now open.{deadline}");
         }
     }
 
-    private static async Task<IResult?> ValidatePeriodAsync(RotaDbContext db, UpsertPeriodRequest req, Guid? id, LocalClock clock, CancellationToken ct)
+    private static async Task<IResult?> ValidatePeriodAsync(RotaDbContext db, HttpContext http, UpsertPeriodRequest req, Guid? id, LocalClock clock,
+        CancellationToken ct)
     {
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(req.Name)) errors["name"] = ["Name is required."];
@@ -568,9 +596,12 @@ public static class AdminEndpoints
             if (opensDay > (req.LeaveDeadline ?? req.EndDate)) errors["opensAt"] = ["It should open before the leave deadline."];
         }
         if (req.PointsBudget is < 0 or > 100) errors["pointsBudget"] = ["Leave points must be 0-100."];
+        if (!Enum.IsDefined(req.Duty)) errors["duty"] = ["Unknown duty."];
+        else if (http.User.DutyMask() is { } mine && !mine.HasFlag(req.Duty)) errors["duty"] = ["You don't run this rota."];
 
+        // Each duty has its own periods: only the same duty's periods can't overlap.
         var overlap = await db.Periods
-            .Where(p => p.Id != id && p.StartDate <= req.EndDate && req.StartDate <= p.EndDate)
+            .Where(p => p.Id != id && p.Duty == req.Duty && p.StartDate <= req.EndDate && req.StartDate <= p.EndDate)
             .Select(p => p.Name).FirstOrDefaultAsync(ct);
         if (overlap is not null) errors["startDate"] = [$"Overlaps with {overlap}."];
 

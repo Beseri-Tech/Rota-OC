@@ -4,8 +4,9 @@ using Rota.Api.Data;
 namespace Rota.Api.Services;
 
 /// <summary>Shifts done so far = the admin's tally adjustment + assignments in published runs.</summary>
+/// <param name="DayCalls">Second callers' day-call days in published rotas (not part of Total, which counts on-calls).</param>
 public sealed record PersonTotals(int Total, int Weekday, int WeekendHoliday, bool Known, int PublishedWeekday = 0,
-    int PublishedWeekendHoliday = 0)
+    int PublishedWeekendHoliday = 0, int DayCalls = 0)
 {
     public static readonly PersonTotals Unknown = new(0, 0, 0, false);
 }
@@ -28,8 +29,9 @@ public static class Totals
             .Select(g => new
             {
                 PersonId = g.Key,
-                Total = g.Count(),
-                WeekendHoliday = g.Count(a => a.IsWeekendHoliday),
+                Total = g.Count(a => a.Slot == ShiftSlot.OnCall),
+                WeekendHoliday = g.Count(a => a.Slot == ShiftSlot.OnCall && a.IsWeekendHoliday),
+                DayCalls = g.Count(a => a.Slot != ShiftSlot.OnCall),
             })
             .ToDictionaryAsync(x => x.PersonId, ct);
 
@@ -46,7 +48,7 @@ public static class Totals
             bool known = p.TallyWeekdayAdjust.HasValue || p.TallyWeekendHolidayAdjust.HasValue || pub is not null;
             int weekday = (p.TallyWeekdayAdjust ?? 0) + pubWeekday;
             int weekend = (p.TallyWeekendHolidayAdjust ?? 0) + pubWeekend;
-            return new PersonTotals(weekday + weekend, weekday, weekend, known, pubWeekday, pubWeekend);
+            return new PersonTotals(weekday + weekend, weekday, weekend, known, pubWeekday, pubWeekend, pub?.DayCalls ?? 0);
         });
     }
 }

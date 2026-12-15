@@ -16,7 +16,9 @@ public static class RotaReportBuilder
     public static async Task<RotaReportData?> BuildAsync(RotaDbContext db, LeaveLimits limits, LocalClock clock, Guid runId,
         string generatedBy, CancellationToken ct)
     {
-        var run = await db.Runs.AsNoTracking().Include(r => r.Period).Include(r => r.Assignments).FirstOrDefaultAsync(r => r.Id == runId, ct);
+        // The report explains the on-call; a second caller's day call is in the timetable.
+        var run = await db.Runs.AsNoTracking().Include(r => r.Period).Include(r => r.Assignments.Where(a => a.Slot == ShiftSlot.OnCall))
+            .FirstOrDefaultAsync(r => r.Id == runId, ct);
         if (run?.Period is not { } period) return null;
 
         var people = await db.People.AsNoTracking().Include(p => p.Clinic).ToDictionaryAsync(p => p.Id, ct);

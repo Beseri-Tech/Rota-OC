@@ -5,7 +5,7 @@ import { useMemo, useState } from 'react'
 import { api } from '../api'
 import { useMe } from '../auth'
 import { ErrorBox, Legend, Loading, PageHeader } from '../components/common'
-import { defaultPeriod, pick } from '../lib'
+import { defaultPeriod, periodLabel, pick, SLOT_LABEL } from '../lib'
 import { RotaCalendar } from '../components/RotaCalendar'
 import { formatLong, formatWeekday } from '../dates'
 
@@ -24,7 +24,7 @@ export function RotaPage() {
   const perPerson = useMemo(() => {
     const map = new Map<string, { name: string; dates: string[]; weekend: number }>()
     for (const d of rota.data?.days ?? []) {
-      if (!d.personId) continue
+      if (!d.personId || d.slot !== 'OnCall') continue
       const e = map.get(d.personId) ?? { name: d.personName ?? '', dates: [], weekend: 0 }
       e.dates.push(d.date)
       if (d.isWeekendHoliday) e.weekend++
@@ -48,7 +48,7 @@ export function RotaPage() {
       <PageHeader title="On-call rota" description="Who is on call each day. Your shifts are highlighted.">
         <Select
           label="Period"
-          data={periods.data.map(p => ({ value: p.id, label: p.status === 'Review' ? `${p.name} (in review)` : p.name }))}
+          data={periods.data.map(p => ({ value: p.id, label: p.status === 'Review' ? `${periodLabel(p)} (in review)` : periodLabel(p) }))}
           value={periodId}
           onChange={setPeriodId}
           allowDeselect={false}
@@ -78,7 +78,7 @@ export function RotaPage() {
               {mine.length === 0
                 ? <Text size="sm" c="dimmed">You have no shifts in this rota.</Text>
                 : <Group gap={6}>{mine.map(d => (
-                    <span key={d.date} className="shift-chip">{formatWeekday(d.date)}</span>
+                    <span key={d.date + d.slot} className="shift-chip">{formatWeekday(d.date)}{d.slot !== 'OnCall' && `, ${SLOT_LABEL[d.slot]}`}</span>
                   ))}</Group>}
             </Paper>
           )}

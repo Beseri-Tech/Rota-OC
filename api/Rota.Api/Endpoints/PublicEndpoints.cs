@@ -48,8 +48,8 @@ public static class PublicEndpoints
                 join r in db.Runs on a.RunId equals r.Id
                 join p in db.Periods on r.PeriodId equals p.Id
                 where a.PersonId == id && (r.IsPublished || r.IsInReview)
-                orderby a.Date
-                select new { a.Date, a.IsWeekendHoliday, PeriodId = p.Id, PeriodName = p.Name, r.IsInReview, RunId = r.Id })
+                orderby a.Date, a.Slot
+                select new { a.Date, a.IsWeekendHoliday, PeriodId = p.Id, PeriodName = p.Name, r.IsInReview, RunId = r.Id, a.Slot })
                 .ToListAsync(ct);
 
             var periodIds = shifts.Select(s => s.PeriodId).Distinct().ToList();
@@ -57,7 +57,7 @@ public static class PublicEndpoints
                 .ToDictionaryAsync(d => (d.PeriodId, d.Date), d => d.Name, ct);
             return Results.Ok(shifts.Select(s =>
                 new ShiftDto(s.Date, s.IsWeekendHoliday, holidays.GetValueOrDefault((s.PeriodId, s.Date)), s.PeriodId, s.PeriodName,
-                    s.IsInReview, s.RunId))
+                    s.IsInReview, s.RunId, s.Slot))
                 .ToList());
         });
 
@@ -119,6 +119,9 @@ public static class PublicEndpoints
             var period = await db.Periods.FindAsync([periodId], ct);
             var person = await db.People.FindAsync([id], ct);
             if (period is null || person is null || person.Status != OfficerStatus.OnCall) return Results.NotFound();
+            if (person.Duty != period.Duty)
+                return Results.Problem($"{person.Name} is not on the {DutyText.Name(period.Duty)} rota, so there is no leave to enter here.",
+                    statusCode: StatusCodes.Status409Conflict);
             if (!byAdmin && await db.PeriodExclusions.AnyAsync(x => x.PeriodId == periodId && x.PersonId == id, ct))
                 return Results.Problem("You are not included in the rota for this period, so there is no leave to enter. Contact the admin if this is unexpected.",
                     statusCode: StatusCodes.Status409Conflict);
@@ -260,7 +263,7 @@ public static class PublicEndpoints
 
             var holidays = await Mapping.HolidaysAsync(db, period.Id, ct);
             var left = await db.PeriodExclusions.Where(x => x.PeriodId == period.Id).Select(x => x.PersonId).ToListAsync(ct);
-            var people = await db.Officers.Where(p => p.Status == OfficerStatus.OnCall && !left.Contains(p.Id))
+            var people = await db.Pool(period.Duty).Where(p => p.Status == OfficerStatus.OnCall && !left.Contains(p.Id))
                 .OrderBy(p => p.SortOrder).ThenBy(p => p.Name)
                 .Select(p => new
                 {
@@ -296,6 +299,9 @@ public static class PublicEndpoints
                     p.Preferred)).ToList()));
         });
 
+        api.MapGet("/timetable", (string? month, RotaDbContext db, CancellationToken ct) => TimetableAsync(month, db, ct))
+            .AddEndpointFilter<ETagFilter>();
+
         api.MapGet("/periods/{id:guid}/rota", async (Guid id, RotaDbContext db, LocalClock clock, CancellationToken ct) =>
         {
             var period = await db.Periods.FindAsync([id], ct);
@@ -314,6 +320,49 @@ public static class PublicEndpoints
             days = days.Select(d => d.PersonId is { } pid && phones.TryGetValue(pid, out var phone) ? d with { PersonPhone = phone } : d).ToList();
             return Results.Ok(new PublishedRotaDto(period.ToDto(today), run.Id, days, !run.IsPublished));
         }).AddEndpointFilter<ETagFilter>();
+    }
+
+    /// <summary>
+    /// Everyone on call in a month across the duties (first caller, second caller, specialist, DSA): each duty's own published
+    /// periods, put together here. Everyone in the hospital reads it, whichever rota they are on.
+    /// </summary>
+    private static async Task<IResult> TimetableAsync(string? month, RotaDbContext db, CancellationToken ct)
+    {
+        if (db.FacilityId is not { } facility)
+            return Results.Problem("Pick a hospital first.", statusCode: StatusCodes.Status400BadRequest);
+        if (!DateOnly.TryParseExact((month ?? "") + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first))
+            return Results.ValidationProblem(new Dictionary<string, string[]> { ["month"] = ["Use YYYY-MM."] });
+        var last = first.AddMonths(1).AddDays(-1);
+
+        // Past the duty filter (it keeps each officer to their own rota's pages), but still only this hospital.
+        var periods = db.Periods.IgnoreQueryFilters().Where(p => p.FacilityId == facility && p.StartDate <= last && p.EndDate >= first);
+        var runs = await db.Runs.IgnoreQueryFilters().Where(r => r.IsPublished && periods.Any(p => p.Id == r.PeriodId))
+            .Select(r => new { r.Id, r.PeriodId, r.Period!.Name, r.Period.Duty }).ToListAsync(ct);
+        var runIds = runs.Select(r => r.Id).ToList();
+        var shifts = await db.Assignments.IgnoreQueryFilters()
+            .Where(a => runIds.Contains(a.RunId) && a.Date >= first && a.Date <= last).ToListAsync(ct);
+        var ids = shifts.Where(a => a.PersonId != null).Select(a => a.PersonId!.Value).Distinct().ToList();
+        var people = await db.People.IgnoreQueryFilters().Where(p => ids.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id, p => new { p.Name, p.Phone }, ct);
+        var periodIds = runs.Select(r => r.PeriodId).ToList();
+        var holidays = (await db.PeriodDays.IgnoreQueryFilters()
+                .Where(d => periodIds.Contains(d.PeriodId) && d.Kind == PeriodDayKind.Holiday && d.Date >= first && d.Date <= last)
+                .Select(d => new { d.Date, d.Name }).ToListAsync(ct))
+            .GroupBy(d => d.Date).ToDictionary(g => g.Key, g => g.First().Name);
+        int weekendDays = await db.WeekendDaysAsync(facility, ct);
+        var dutyOf = runs.ToDictionary(r => r.Id, r => r.Duty);
+
+        var days = Mapping.Days(first, last).Select(d => new TimetableDayDto(d,
+                Rota.Core.Weekends.Is(d, weekendDays) || holidays.ContainsKey(d), holidays.GetValueOrDefault(d),
+                shifts.Where(a => a.Date == d).OrderBy(a => dutyOf[a.RunId]).ThenBy(a => a.Slot)
+                    .Select(a => a.PersonId is { } pid && people.TryGetValue(pid, out var p)
+                        ? new TimetableCellDto(dutyOf[a.RunId], a.Slot, pid, p.Name, p.Phone)
+                        : new TimetableCellDto(dutyOf[a.RunId], a.Slot, null, null, null))
+                    .ToList()))
+            .ToList();
+        var duties = Enum.GetValues<Duty>().Select(duty => new TimetableDutyDto(duty,
+            runs.Where(r => r.Duty == duty).Select(r => r.Name).Distinct().ToList())).ToList();
+        return Results.Ok(new TimetableMonthDto(first.Year, first.Month, duties, days));
     }
 
     private static bool CanAccess(HttpContext http, Guid personId) => http.User.IsAdmin() || http.User.PersonId() == personId;

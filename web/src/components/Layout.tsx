@@ -2,7 +2,7 @@ import { AppShell, Box, Burger, Container, Divider, Group, Menu, ScrollArea, Tex
 import { useDisclosure, useLocalStorage, useMediaQuery, useWindowEvent } from '@mantine/hooks'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  IconBook, IconBuildingHospital, IconCalendarCheck, IconCalendarEvent, IconCalendarUser, IconChevronDown, IconHistory, IconId, IconKey, IconLayoutGrid, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMessage2, IconPlaneDeparture, IconReceipt2, IconStethoscope, IconUserCircle,
+  IconBook, IconBuildingHospital, IconCalendarCheck, IconCalendarEvent, IconCalendarUser, IconChevronDown, IconHistory, IconId, IconKey, IconLayoutGrid, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMessage2, IconPlaneDeparture, IconReceipt2, IconStethoscope, IconTable, IconUserCircle,
 } from '@tabler/icons-react'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
@@ -72,6 +72,7 @@ export function Layout() {
         { heading: 'Rota', items: [
           { to: '/overview', label: 'Overview', icon: IconLayoutGrid },
           { to: '/rota', label: 'Rota', icon: IconCalendarEvent },
+          { to: '/timetable', label: 'Timetable', icon: IconTable },
         ] },
         ...(isAdmin(me) ? [{ heading: 'Admin', items: ADMIN_SECTIONS.map(s => ({
           to: `/admin/${s.value}`, label: s.label, icon: s.icon, active: pathname.startsWith('/admin') && adminTab === s.value,
