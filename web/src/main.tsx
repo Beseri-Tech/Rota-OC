@@ -94,7 +94,11 @@ const signedOut = (e: unknown) => {
 }
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: signedOut }),
-  mutationCache: new MutationCache({ onError: signedOut }),
+  mutationCache: new MutationCache({
+    onError: signedOut,
+    // Any change (a swap, a rota edit, publishing, a rename) may show on the Timetable and Home's on-call cards.
+    onSuccess: () => { for (const key of ['timetable', 'oncall-now']) queryClient.invalidateQueries({ queryKey: [key] }) },
+  }),
   defaultOptions: { queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1, refetchOnWindowFocus: false, staleTime: 60_000 } },   // as the app: back to a page within a minute, no refetch; changes invalidate
 })
 
