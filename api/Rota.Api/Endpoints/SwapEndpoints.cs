@@ -207,7 +207,8 @@ public static class SwapEndpoints
     {
         var runIds = swaps.Select(s => s.RunId).Distinct().ToList();
         var runs = await db.Runs.Include(r => r.Assignments.Where(a => a.Slot == ShiftSlot.OnCall)).Include(r => r.Period).Where(r => runIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
-        var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var names = await Mapping.NamesAsync(db, swaps.SelectMany(s => new Guid?[] { s.FromPersonId, s.ToPersonId })
+            .Concat(runs.Values.SelectMany(r => r.Assignments.Select(a => a.PersonId))), ct);
 
         return swaps.Select(s =>
         {

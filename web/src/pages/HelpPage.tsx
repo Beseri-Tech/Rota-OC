@@ -469,6 +469,7 @@ export function HelpPage() {
       body: (
         <Items>
           <List.Item>The <b>bell</b> shows rota, swap and leave updates, including when a rota period will open and when it has.</List.Item>
+          <List.Item><b>Shift reminders</b> (notification and phone push, no email), from published rotas: on call, at 09:00 the day before and again at 15:00 on the day (20:00 the evening before for a weekend or holiday shift that starts at 08:00); day call, at 09:00 and 20:00 the day before the week starts; specialists, at 09:00 the day before a block. A swap or an admin change moves them to whoever holds the date.</List.Item>
           <List.Item>You get an email when leave entry is scheduled, opens tomorrow or opens, when the draft rota is ready and when the final rota is published, for swap requests, for confirmed leave and leave request decisions, and when an admin changes your date on a published rota.</List.Item>
           <List.Item>Report a problem or share an idea with <b>Send feedback</b>: the speech-bubble icon in the header, or <b>Send feedback</b> in the side menu on a phone. You can choose whether your hospital's admins or the app team read it.</List.Item>
         </Items>
@@ -487,7 +488,7 @@ export function HelpPage() {
             <List.Item>Read the badges (unassigned, back-to-back, manual). The <b>notes from the generator</b> are folded into a one-line summary so the rota stays in view: press <b>Show all</b> to read them.</List.Item>
             <List.Item>Click a day to <b>change who is on call</b>. You get a warning if it clashes with leave.</List.Item>
             <List.Item><b>Send for review</b> with an optional swap deadline. Officers swap among themselves; <b>Back to draft</b> pulls it back.</List.Item>
-            <List.Item><b>Publish.</b> Everyone is told, open swaps close and the shifts go into the tally. A <b>PDF report</b> is saved to private storage automatically.</List.Item>
+            <List.Item><b>Publish.</b> First a checklist of what's worth a look: days with no one, someone on leave or not on call, blocked days, back-to-back nights, two slots on one day, a day-call week split between people, anyone with no shifts and uneven totals. It warns, never blocks: <b>Publish anyway</b> or cancel and fix. Then everyone is told, open swaps close and the shifts go into the tally. A <b>PDF report</b> is saved to private storage automatically.</List.Item>
           </List>
           <Text size="sm"><b>Changing a published rota.</b> You don't need to unpublish. On the Rota tab of a published rota, click a day and choose:</Text>
           <List size="sm" spacing={4}>

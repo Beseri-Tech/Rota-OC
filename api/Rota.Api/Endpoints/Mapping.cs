@@ -32,6 +32,13 @@ internal static class Mapping
     }
 
     /// <summary>The public holidays applied to one period (its own list, not the master list).</summary>
+    /// <summary>The names of just these people (not the whole hospital's list).</summary>
+    public static async Task<Dictionary<Guid, string>> NamesAsync(RotaDbContext db, IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        var wanted = ids.OfType<Guid>().Distinct().ToList();
+        return await db.People.Where(p => wanted.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+    }
+
     public static async Task<Dictionary<DateOnly, string>> HolidaysAsync(RotaDbContext db, Guid periodId, CancellationToken ct) =>
         await db.PeriodDays.Where(d => d.PeriodId == periodId && d.Kind == PeriodDayKind.Holiday)
             .ToDictionaryAsync(d => d.Date, d => d.Name, ct);

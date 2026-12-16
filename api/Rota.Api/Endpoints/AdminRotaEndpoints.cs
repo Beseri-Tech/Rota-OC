@@ -79,6 +79,13 @@ public static class AdminRotaEndpoints
         g.MapGet("/runs/{id:guid}", async (Guid id, RotaDbContext db, CancellationToken ct) =>
             await RunDetailAsync(db, id, ct) is { } detail ? Results.Ok(detail) : Results.NotFound());
 
+        // What to look at before publishing (shown in the Publish confirmation; it warns, never blocks).
+        g.MapGet("/runs/{id:guid}/checks", async (Guid id, RotaDbContext db, CancellationToken ct) =>
+        {
+            var run = await db.Runs.Include(r => r.Assignments).Include(r => r.Period).FirstOrDefaultAsync(r => r.Id == id, ct);
+            return run?.Period is null ? Results.NotFound() : Results.Ok(await PublishChecksAsync(db, run, ct));
+        });
+
         g.MapPut("/runs/{id:guid}/assignments/{date}", async (Guid id, DateOnly date, OverrideRequest req, RotaDbContext db,
             Notifier notify, HttpContext http, CancellationToken ct, ShiftSlot kind = ShiftSlot.OnCall) =>
         {
@@ -327,7 +334,7 @@ public static class AdminRotaEndpoints
             var run = await db.Runs.Include(r => r.Period).Include(r => r.Assignments).FirstOrDefaultAsync(r => r.Id == id, ct);
             if (run?.Period is null) return Results.NotFound();
 
-            var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+            var names = await Mapping.NamesAsync(db, run.Assignments.Select(a => a.PersonId), ct);
             var holidays = await Mapping.HolidaysAsync(db, run.Period.Id, ct);
             // Second caller and specialist rotas: a column per slot (day call, specialist OMFS/PAEDS).
             if (run.Assignments.Any(a => a.Slot != ShiftSlot.OnCall))
@@ -430,6 +437,63 @@ public static class AdminRotaEndpoints
             warnings.AddRange(neighbours.Select(a => $"{person.Name} also works {LeaveText.Format(a.Date)} (back-to-back)."));
         }
         return warnings;
+    }
+
+    /// <summary>
+    /// Before publishing: empty days, each shift's placement warnings (leave, not on call, blocked days or clinic, back-to-back,
+    /// two slots on one day: each listed once), day-call weeks split between people, people with no shifts and uneven totals.
+    /// </summary>
+    internal static async Task<List<RunCheckDto>> PublishChecksAsync(RotaDbContext db, RotaRun run, CancellationToken ct)
+    {
+        var period = run.Period!;
+        var checks = new List<RunCheckDto>();
+        string Dates(IEnumerable<DateOnly> ds) { var l = ds.ToList(); return string.Join(", ", l.Take(5).Select(LeaveText.Format)) + (l.Count > 5 ? $" and {l.Count - 5} more" : ""); }
+
+        foreach (var g in run.Assignments.Where(a => a.PersonId is null).GroupBy(a => a.Slot).OrderBy(g => g.Key))
+        {
+            var dates = g.Select(a => a.Date).Order().ToList();
+            checks.Add(new RunCheckDto(dates[0], $"{g.Key.Label()}: no one on {dates.Count} day(s): {Dates(dates)}."));
+        }
+
+        var assigned = run.Assignments.Where(a => a.PersonId is not null).OrderBy(a => a.Date).ThenBy(a => a.Slot).ToList();
+        var ids = assigned.Select(a => a.PersonId!.Value).Distinct().ToList();
+        var people = await db.People.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
+        foreach (var a in assigned)
+        {
+            if (!people.TryGetValue(a.PersonId!.Value, out var person)) continue;
+            foreach (var w in await PlacementWarningsAsync(db, run, person, a.Date, [], ct, a.Slot))
+            {
+                // Each pair once: back-to-back on its first day; two slots on one day from the on-call (or the OMFS specialist).
+                if (w.EndsWith("(back-to-back).") && !run.Assignments.Any(x => x.Slot == ShiftSlot.OnCall && x.PersonId == person.Id && x.Date == a.Date.AddDays(1))) continue;
+                if (w.Contains(" already has ") && a.Slot is not (ShiftSlot.OnCall or ShiftSlot.SpecialistOmfs)) continue;
+                checks.Add(new RunCheckDto(a.Date, $"{LeaveText.Format(a.Date)}: {w}"));
+            }
+        }
+
+        // Day call is a weekly block: a week shared between people (usually leave) is worth a look.
+        foreach (var week in assigned.Where(a => a.Slot.IsDayCall()).GroupBy(a => (a.Slot, Monday: a.Date.AddDays(-(((int)a.Date.DayOfWeek + 6) % 7)))))
+        {
+            var who = week.Select(a => a.PersonId!.Value).Distinct().ToList();
+            if (who.Count > 1)
+                checks.Add(new RunCheckDto(week.Min(a => a.Date), $"{week.Key.Slot.Label()}, week of {LeaveText.Format(week.Key.Monday)}: split between " +
+                    string.Join(" and ", who.Select(id => people.GetValueOrDefault(id)?.Name ?? "?")) + "."));
+        }
+
+        // The rota's own pool: anyone on call with nothing in this rota, and how far apart the on-call totals are.
+        var left = await db.PeriodExclusions.Where(x => x.PeriodId == period.Id).Select(x => x.PersonId).ToListAsync(ct);
+        var pool = await db.Pool(period.Duty).Where(p => p.Status == OfficerStatus.OnCall && !left.Contains(p.Id))
+            .OrderBy(p => p.SortOrder).ThenBy(p => p.Name).Select(p => new { p.Id, p.Name }).ToListAsync(ct);
+        var none = pool.Where(p => !ids.Contains(p.Id)).Select(p => p.Name).ToList();
+        if (none.Count > 0) checks.Add(new RunCheckDto(null, $"No shifts in this rota: {string.Join(", ", none)}."));
+        if (period.Duty != Duty.Specialist && pool.Count > 1)
+        {
+            var counts = pool.Select(p => (p.Name, N: assigned.Count(a => a.Slot == ShiftSlot.OnCall && a.PersonId == p.Id))).ToList();
+            int lo = counts.Min(c => c.N), hi = counts.Max(c => c.N);
+            if (hi - lo > 1)
+                checks.Add(new RunCheckDto(null, $"On-call shifts per person range from {lo} to {hi} (fewest: {string.Join(", ", counts.Where(c => c.N == lo).Select(c => c.Name))}). " +
+                    "The generator also evens out earlier rotas, so this can be intended."));
+        }
+        return checks;
     }
 
     internal static async Task<RotaInput> BuildInputAsync(RotaDbContext db, RotaPeriod period, int? seed, CancellationToken ct)

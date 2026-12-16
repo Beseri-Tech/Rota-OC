@@ -2,7 +2,7 @@ import { addDays, format } from 'date-fns'
 import { useRouter } from 'expo-router'
 import { Pressable, StyleSheet, Text, useColorScheme, View } from 'react-native'
 
-import { useTimetable } from '@/api/queries'
+import { useOnCallNow, useTimetable } from '@/api/queries'
 import type { Duty, IsoDate, ShiftSlot, TimetableCell } from '@/api/types'
 import { Avatar } from '@/components/ui'
 import { useTheme } from '@/theme'
@@ -51,9 +51,8 @@ export function OtherRotas({ own, myId }: { own: Duty; myId: string | null }) {
   const iso = (d: Date) => format(d, 'yyyy-MM-dd')
   const today = iso(now)
   const yesterday = iso(addDays(now, -1))
-  const tomorrow = iso(addDays(now, 1))
-  const timetable = useTimetable([...new Set([yesterday, today, tomorrow].map(d => d.slice(0, 7)))])
-  const days = new Map((timetable.data ?? []).flatMap(m => m.days).map(d => [d.date, d]))
+  const timetable = useOnCallNow(today)
+  const days = new Map((timetable.data?.days ?? []).map(d => [d.date, d]))
   const dayOf = (d: IsoDate) => days.get(d)
   const cell = (date: IsoDate, duty: Duty, slot: ShiftSlot) => days.get(date)?.cells.find(c => c.duty === duty && c.slot === slot)
   const cover = onCallNow(now, today, yesterday, dayOf)
@@ -98,11 +97,15 @@ function RotaTile({ tile, cell, myId }: { tile: Tile; cell: TimetableCell; myId:
   )
 }
 
-/** The day sheet's lookup for another rota's person: that month's timetable. */
+/** The day sheet's lookup for another rota's person: Home's three days (already loaded), else that month's timetable. */
 export function useTimetableCell(date: IsoDate, duty: Duty | undefined, slot: ShiftSlot | undefined) {
-  const timetable = useTimetable(duty ? [date.slice(0, 7)] : [])
-  const day = timetable.data?.flatMap(m => m.days).find(d => d.date === date)
-  return { day, cell: day?.cells.find(c => c.duty === duty && c.slot === slot), isLoading: timetable.isLoading }
+  const today = format(new Date(), 'yyyy-MM-dd')
+  const near = [format(addDays(new Date(), -1), 'yyyy-MM-dd'), today, format(addDays(new Date(), 1), 'yyyy-MM-dd')].includes(date)
+  const now = useOnCallNow(today, !!duty && near)
+  const month = useTimetable(duty && !near ? [date.slice(0, 7)] : [])
+  const days = near ? now.data?.days : month.data?.flatMap(m => m.days)
+  const day = days?.find(d => d.date === date)
+  return { day, cell: day?.cells.find(c => c.duty === duty && c.slot === slot), isLoading: near ? now.isLoading : month.isLoading }
 }
 
 /** The tinted cards' lift: a soft shadow under the rota-coloured hairline border. */

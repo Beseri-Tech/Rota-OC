@@ -96,7 +96,7 @@ public static class AdminEndpoints
 
         g.MapPost("/reorder", async (ReorderRequest req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
-            var people = await db.People.ToDictionaryAsync(p => p.Id, ct);
+            var people = await db.People.Where(p => req.Ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, ct);
             for (int i = 0; i < req.Ids.Count; i++)
                 if (people.TryGetValue(req.Ids[i], out var p)) p.SortOrder = i;
             Mapping.Log(db, http, "person.reorder", null, new { order = req.Ids.Where(people.ContainsKey).Select(id => people[id].Name) });

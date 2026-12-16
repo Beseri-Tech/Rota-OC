@@ -44,6 +44,8 @@ export interface Me {
 export interface PersonPlace { clinicName: string | null; department: Department | null }
 export interface TimetableCell { duty: Duty; slot: ShiftSlot; personId: string | null; name: string | null; phone: string | null; inReview?: boolean }
 export interface TimetableDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; cells: TimetableCell[] }
+/** Yesterday, today and tomorrow of every rota (GET /api/oncall/now), for Home. */
+export interface TimetableRange { duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
 export interface TimetableMonth { year: number; month: number; duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
 
 /** Auth contract (POST /api/auth/token and /token/refresh). */

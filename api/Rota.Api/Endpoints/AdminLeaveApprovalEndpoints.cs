@@ -226,7 +226,7 @@ public static class AdminLeaveApprovalEndpoints
         var warnings = new List<string>();
         var periods = await db.Periods.Where(p => p.Duty == person.Duty && p.StartDate <= a.EndDate && p.EndDate >= a.StartDate)
             .OrderBy(p => p.StartDate).ToListAsync(ct);
-        var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var names = await db.People.Where(p => p.Duty == person.Duty).ToDictionaryAsync(p => p.Id, p => p.Name, ct);   // this rota's people only
 
         foreach (var period in periods)
         {

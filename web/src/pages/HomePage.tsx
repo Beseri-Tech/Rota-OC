@@ -57,18 +57,14 @@ export function HomePage() {
   const me = useMe().data!
   const now = useHandoverNow()
   const today = todayIso(now)
-  // The month of yesterday and tomorrow too, for the 1st and the last day of a month.
-  const months = [...new Set([addDays(today, -1), today, addDays(today, 1)].map(d => d.slice(0, 7)))]
-  const timetables = useQuery({
-    queryKey: ['timetable', ...months],
-    queryFn: () => Promise.all(months.map(m => api.timetable(m))),
-  })
+  // Yesterday to tomorrow: before 08:00 it's still yesterday's people, after 17:00 the next is tomorrow's.
+  const timetables = useQuery({ queryKey: ['oncall-now', today], queryFn: api.onCallNow })
   const shifts = useQuery({ queryKey: ['shifts', me.personId], queryFn: () => api.shifts(me.personId!), enabled: !!me.personId })
   const periods = useQuery({ queryKey: ['periods'], queryFn: () => api.periods(), enabled: !!me.personId })
   const swaps = useQuery({ queryKey: ['swaps'], queryFn: api.swaps, enabled: !!me.personId })
 
-  const days = new Map((timetables.data ?? []).flatMap(t => t.days).map(d => [d.date, d]))
-  const published = new Set((timetables.data ?? []).flatMap(t => t.duties).filter(d => d.periods.length > 0).map(d => d.duty))
+  const days = new Map((timetables.data?.days ?? []).map(d => [d.date, d]))
+  const published = new Set((timetables.data?.duties ?? []).filter(d => d.periods.length > 0).map(d => d.duty))
   const cover = coverage(now, today, d => days.get(d))
   const cell = (date: IsoDate, duty: Duty, slot: ShiftSlot = 'OnCall') => days.get(date)?.cells.find(c => c.duty === duty && c.slot === slot)
   // Second callers' day call, 08:00 to 17:00 on working days: today's pair, or after 17:00 tomorrow's.

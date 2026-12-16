@@ -236,6 +236,9 @@ public sealed record RunDto(
     Guid Id, Guid PeriodId, DateTimeOffset CreatedAt, int Seed, bool IsPublished, bool IsInReview,
     IReadOnlyList<string> Warnings, int Unassigned, int ConsecutivePairs, int ManualChanges);
 
+/// <summary>One thing to look at before publishing; Date is the day it's about, if any.</summary>
+public sealed record RunCheckDto(DateOnly? Date, string Text);
+
 public sealed record RunDetailDto(RunDto Run, IReadOnlyList<RotaDayDto> Days, IReadOnlyList<RunStatDto> Stats);
 
 /// <param name="Through">Also give the same slot every day up to this date (a specialist's block).</param>
@@ -416,6 +419,9 @@ public sealed record AddSuratArahanRequest(Guid DocumentId, DateOnly EffectiveFr
 // ---------------- monthly timetable (every duty) ----------------
 
 /// <summary>The published rotas of every duty that cover the month, side by side (the department's printed timetable).</summary>
+/// <summary>A few days of the timetable (Home's on call now).</summary>
+public sealed record TimetableRangeDto(IReadOnlyList<TimetableDutyDto> Duties, IReadOnlyList<TimetableDayDto> Days);
+
 public sealed record TimetableMonthDto(int Year, int Month, IReadOnlyList<TimetableDutyDto> Duties, IReadOnlyList<TimetableDayDto> Days);
 
 /// <summary>The published periods of one duty that the month draws on (none = that rota isn't out yet).</summary>

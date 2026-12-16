@@ -291,6 +291,7 @@ export interface RunStat {
 }
 
 /** Every duty's published rota for one month, side by side. */
+export interface TimetableRange { duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
 export interface TimetableMonth { year: number; month: number; duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
 export interface TimetableDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; cells: TimetableCell[] }
 export interface TimetableCell { duty: Duty; slot: ShiftSlot; personId: string | null; name: string | null; phone: string | null; inReview?: boolean }
@@ -404,6 +405,8 @@ export const api = {
   rota: (periodId: string) => get<PublishedRota>(`/api/periods/${periodId}/rota`),
   /** month: YYYY-MM */
   timetable: (month: string) => get<TimetableMonth>(`/api/timetable${q({ month })}`),
+  /** Yesterday, today and tomorrow of every rota, for Home. */
+  onCallNow: () => get<TimetableRange>('/api/oncall/now'),
   timetableFile: (month: string, type: 'xlsx' | 'pdf') => `${API}/api/timetable.${type}${q({ month })}`,
   swaps: () => get<Swap[]>('/api/swaps'),
   requestSwap: (runId: string, fromDate: IsoDate, toDate: IsoDate, note: string | null) =>
@@ -557,6 +560,8 @@ export const api = {
     changePublished: (runId: string, body: { kind: 'swap' | 'replace'; dateA: IsoDate; dateB?: IsoDate | null; personId?: string | null; force?: boolean; slot?: ShiftSlot }) =>
       post<PublishedChangeResponse>(`/api/admin/runs/${runId}/published-change`, body),
     publish: (runId: string) => post<void>(`/api/admin/runs/${runId}/publish`),
+    /** What to look at before publishing (never blocks). */
+    runChecks: (runId: string) => get<{ date: IsoDate | null; text: string }[]>(`/api/admin/runs/${runId}/checks`),
     sendForReview: (runId: string, swapDeadline: IsoDate | null) => post<void>(`/api/admin/runs/${runId}/review`, { swapDeadline }),
     withdrawReview: (runId: string) => post<void>(`/api/admin/runs/${runId}/withdraw-review`),
     unpublish: (runId: string) => post<void>(`/api/admin/runs/${runId}/unpublish`),

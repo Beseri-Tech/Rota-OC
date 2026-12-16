@@ -61,6 +61,8 @@ builder.Services.AddScoped<Rota.Api.Storage.DocumentService>();
 builder.Services.AddScoped<Rota.Api.Reports.ReportArchive>();
 builder.Services.AddSingleton<PeriodOpener>();
 if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<PeriodOpener>());   // opens scheduled periods and sends reminders
+builder.Services.AddSingleton<ShiftReminder>();
+if (runJobs) builder.Services.AddHostedService(sp => sp.GetRequiredService<ShiftReminder>());   // reminds people of their shifts
 if (runJobs)
 {
     builder.Services.AddHostedService<DocumentCleanup>();

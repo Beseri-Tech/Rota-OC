@@ -327,6 +327,16 @@ public static class PublicEndpoints
                 await LoadTimetableAsync(month, db, ct, withReview: true) is var (m, error) && m is not null ? Results.Ok(m) : error!)
             .AddEndpointFilter<ETagFilter>();
 
+        // Home's "who is on call now": yesterday, today and tomorrow only (before 08:00 it's still yesterday's people;
+        // after 17:00 the next shift is tomorrow's), instead of whole months of every rota.
+        api.MapGet("/oncall/now", async (RotaDbContext db, LocalClock clock, CancellationToken ct) =>
+            {
+                if (db.FacilityId is not { } facility) return Results.Problem("Pick a hospital first.", statusCode: StatusCodes.Status400BadRequest);
+                var (duties, days) = await LoadDaysAsync(facility, clock.Today.AddDays(-1), clock.Today.AddDays(1), true, db, ct);
+                return Results.Ok(new TimetableRangeDto(duties, days));
+            })
+            .AddEndpointFilter<ETagFilter>();
+
         // The month's timetable to print or share: every rota's columns side by side, as on the Timetable page.
         api.MapGet("/timetable.xlsx", async (string? month, RotaDbContext db, CancellationToken ct) =>
         {
@@ -354,7 +364,7 @@ public static class PublicEndpoints
                 .OrderByDescending(r => r.IsPublished).FirstOrDefaultAsync(ct);
             if (period is null || run is null) return Results.NotFound();
 
-            var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+            var names = await Mapping.NamesAsync(db, run.Assignments.Select(a => a.PersonId), ct);
             var holidays = await Mapping.HolidaysAsync(db, period.Id, ct);
             var days = Mapping.ToDays(run.Assignments, names, holidays);
             // Each assigned officer's phone, so colleagues on the same rota can call or message whoever covers a day.
@@ -378,8 +388,14 @@ public static class PublicEndpoints
             return (null, Results.Problem("Pick a hospital first.", statusCode: StatusCodes.Status400BadRequest));
         if (!DateOnly.TryParseExact((month ?? "") + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first))
             return (null, Results.ValidationProblem(new Dictionary<string, string[]> { ["month"] = ["Use YYYY-MM."] }));
-        var last = first.AddMonths(1).AddDays(-1);
+        var (duties, days) = await LoadDaysAsync(facility, first, first.AddMonths(1).AddDays(-1), withReview, db, ct);
+        return (new TimetableMonthDto(first.Year, first.Month, duties, days), null);
+    }
 
+    /// <summary>Every rota's cells from first to last (see <see cref="LoadTimetableAsync"/>).</summary>
+    private static async Task<(List<TimetableDutyDto> Duties, List<TimetableDayDto> Days)> LoadDaysAsync(Guid facility, DateOnly first,
+        DateOnly last, bool withReview, RotaDbContext db, CancellationToken ct)
+    {
         // Past the duty filter (it keeps each officer to their own rota's pages), but still only this hospital.
         var periods = db.Periods.IgnoreQueryFilters().Where(p => p.FacilityId == facility && p.StartDate <= last && p.EndDate >= first);
         var runs = (await db.Runs.IgnoreQueryFilters()
@@ -411,7 +427,7 @@ public static class PublicEndpoints
             .ToList();
         var duties = Enum.GetValues<Duty>().Select(duty => new TimetableDutyDto(duty,
             runs.Where(r => r.Duty == duty).Select(r => r.Name).Distinct().ToList())).ToList();
-        return (new TimetableMonthDto(first.Year, first.Month, duties, days), null);
+        return (duties, days);
     }
 
     /// <summary>The Timetable page's columns, in the department timetable's order.</summary>

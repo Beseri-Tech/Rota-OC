@@ -95,7 +95,7 @@ const signedOut = (e: unknown) => {
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: signedOut }),
   mutationCache: new MutationCache({ onError: signedOut }),
-  defaultOptions: { queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1, refetchOnWindowFocus: false } },
+  defaultOptions: { queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1, refetchOnWindowFocus: false, staleTime: 60_000 } },   // as the app: back to a page within a minute, no refetch; changes invalidate
 })
 
 createRoot(document.getElementById('root')!).render(

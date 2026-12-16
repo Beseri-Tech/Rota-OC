@@ -158,6 +158,7 @@ function RunView({ runId, period, onChanged, onDeleted }: {
   const [editingPublished, setEditingPublished] = useState<RotaDay | null>(null)
 
   const [reviewOpen, setReviewOpen] = useState(false)
+  const [checking, setChecking] = useState(false)
   const act = useMutation({
     mutationFn: (kind: 'publish' | 'unpublish' | 'delete' | 'withdraw') =>
       kind === 'publish' ? api.admin.publish(runId) : kind === 'unpublish' ? api.admin.unpublish(runId)
@@ -217,18 +218,36 @@ function RunView({ runId, period, onChanged, onDeleted }: {
                     )}
                   </>
                 )}
-                <Button leftSection={<IconEye size={16} />} loading={act.isPending} onClick={() => modals.openConfirmModal({
-                  title: `Publish this rota for ${period.name}?`,
-                  children: (
-                    <Text size="sm">
-                      Officers are notified, everyone sees it on the Rota page and these shifts count towards each person's totals
-                      {run.isInReview ? '. Open swap requests are closed' : ''}
-                      {run.unassigned ? `. Note: ${run.unassigned} day(s) are still unassigned.` : '.'}
-                    </Text>
-                  ),
-                  labels: { confirm: 'Publish', cancel: 'Cancel' },
-                  onConfirm: () => act.mutate('publish'),
-                })}>Publish</Button>
+                <Button leftSection={<IconEye size={16} />} loading={act.isPending || checking} onClick={async () => {
+                  // The checklist first (the modal sits outside the query provider, so it's fetched here).
+                  setChecking(true)
+                  const checks = await api.admin.runChecks(run.id).catch(() => null).finally(() => setChecking(false))
+                  modals.openConfirmModal({
+                    title: `Publish this rota for ${period.name}?`,
+                    size: checks?.length ? 'lg' : undefined,
+                    children: (
+                      <Stack gap="sm">
+                        <Text size="sm">
+                          Officers are notified, everyone sees it on the Rota page and these shifts count towards each person's totals
+                          {run.isInReview ? '. Open swap requests are closed.' : '.'}
+                        </Text>
+                        {checks === null ? <Text size="sm" c="dimmed">The checks couldn't be loaded; you can still publish.</Text>
+                          : checks.length === 0 ? <Text size="sm" c="var(--brand)" fw={500}>Checks: nothing to look at.</Text>
+                          : (
+                            <div>
+                              <Text size="sm" fw={600} mb={4}>Worth a look before publishing ({checks.length})</Text>
+                              <List size="sm" spacing={2} style={{ maxHeight: 320, overflowY: 'auto' }}>
+                                {checks.map((c, i) => <List.Item key={i}>{c.text}</List.Item>)}
+                              </List>
+                              <Text size="xs" c="dimmed" mt={6}>These are warnings: you can publish anyway, or cancel and fix them first.</Text>
+                            </div>
+                          )}
+                      </Stack>
+                    ),
+                    labels: { confirm: checks?.length ? 'Publish anyway' : 'Publish', cancel: 'Cancel' },
+                    onConfirm: () => act.mutate('publish'),
+                  })
+                }}>Publish</Button>
               </>
             )}
           </Group>
