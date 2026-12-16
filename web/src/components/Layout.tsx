@@ -2,7 +2,7 @@ import { AppShell, Box, Burger, Container, Divider, Group, Menu, ScrollArea, Tex
 import { useDisclosure, useLocalStorage, useMediaQuery, useWindowEvent } from '@mantine/hooks'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  IconBook, IconBuildingHospital, IconCalendarCheck, IconCalendarEvent, IconCalendarUser, IconChevronDown, IconHistory, IconId, IconKey, IconLayoutGrid, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMessage2, IconPlaneDeparture, IconReceipt2, IconStethoscope, IconUserCircle,
+  IconBook, IconBuildingHospital, IconCalendarCheck, IconCalendarEvent, IconCalendarUser, IconChevronDown, IconHistory, IconHome, IconId, IconKey, IconLayoutGrid, IconLayoutSidebarLeftCollapse, IconLayoutSidebarLeftExpand, IconLogout, IconMessage2, IconPlaneDeparture, IconReceipt2, IconStethoscope, IconTable, IconUserCircle,
 } from '@tabler/icons-react'
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
@@ -15,6 +15,7 @@ import { FeedbackButton, FeedbackModal } from './FeedbackButton'
 import { APP_VERSION } from '../changelog'
 import { setWeekendDays } from '../dates'
 import { NotificationBell } from './NotificationBell'
+import { DutySwitcher } from './DutySwitcher'
 
 const HospitalsPage = lazy(() => import('../pages/HospitalsPage').then(m => ({ default: m.HospitalsPage })))
 
@@ -53,25 +54,30 @@ export function Layout() {
   // Officers get their leave and on-call pages. Supervisors aren't on the rota: no leave or on call of their own, so a plain
   // Leave page (everyone's leave) and the case log. Admins also get the admin sections.
   const adminTab = adminSectionOf(pathname.split('/')[2])
+  const etap = !!me?.personId && me.duty !== 'Dsa'
   const groups: NavGroup[] = allHospitals
     ? [{ items: [{ to: '/hospitals', label: 'Hospitals', icon: IconBuildingHospital, end: true }] }]
     : [
-        { heading: 'Leave', items: me?.personId
+        { items: [{ to: '/home', label: 'Home', icon: IconHome, end: true }] },
+        // Specialists don't enter leave for now: the admin assigns their shifts.
+        ...(me?.duty === 'Specialist' ? [] : [{ heading: 'Leave', items: me?.personId
           ? [
               { to: '/my-leave', label: 'My leave', icon: IconCalendarUser, end: true },
               { to: '/leave-requests', label: 'Request leave', icon: IconPlaneDeparture },
             ]
-          : [{ to: '/leave', label: 'Leave', icon: IconCalendarUser }] },
+          : [{ to: '/leave', label: 'Leave', icon: IconCalendarUser }] }]),
         { heading: 'On call', items: me?.personId
           ? [
               { to: '/my-oncall', label: 'My on-call', icon: IconCalendarCheck },
               { to: '/cases', label: 'Case log', icon: IconStethoscope },
-              { to: '/etap', label: 'ETAP Claim', icon: IconReceipt2 },
+              // DSAs don't claim ETAP.
+              ...(etap ? [{ to: '/etap', label: 'ETAP Claim', icon: IconReceipt2 }] : []),
             ]
           : [{ to: '/cases', label: 'Case log', icon: IconStethoscope }] },
         { heading: 'Rota', items: [
           { to: '/overview', label: 'Overview', icon: IconLayoutGrid },
           { to: '/rota', label: 'Rota', icon: IconCalendarEvent },
+          { to: '/timetable', label: 'Timetable', icon: IconTable },
         ] },
         ...(isAdmin(me) ? [{ heading: 'Admin', items: ADMIN_SECTIONS.map(s => ({
           to: `/admin/${s.value}`, label: s.label, icon: s.icon, active: pathname.startsWith('/admin') && adminTab === s.value,
@@ -120,6 +126,7 @@ export function Layout() {
             </Link>
           </Group>
           <Group gap={4} wrap="nowrap">
+            {!allHospitals && <Box visibleFrom={SIDE_BELOW}><DutySwitcher /></Box>}
             {master && <Box visibleFrom={SIDE_BELOW}><FacilitySwitcher /></Box>}
             <FeedbackButton onClick={() => setFeedback(true)} />
             <NotificationBell />
@@ -137,7 +144,7 @@ export function Layout() {
                     <Text size="xs" c="dimmed">{me?.email}</Text>
                     <Text size="xs" c="dimmed">{me?.role}</Text>
                   </Menu.Label>
-                  {me?.personId && <Menu.Item leftSection={<IconId size={16} />} component={Link} to="/profile">My ETAP profile</Menu.Item>}
+                  {etap && <Menu.Item leftSection={<IconId size={16} />} component={Link} to="/profile">My ETAP profile</Menu.Item>}
                   <Menu.Item leftSection={<IconKey size={16} />} component={Link} to="/account/password">Change password</Menu.Item>
                   <Menu.Item leftSection={<IconHistory size={16} />} component={Link} to="/changelog">Changelog, v{APP_VERSION}</Menu.Item>
                   <Menu.Item leftSection={<IconLogout size={16} />} onClick={() => logout.mutate()}>Sign out</Menu.Item>
@@ -152,6 +159,7 @@ export function Layout() {
         <ScrollArea style={{ flex: 1 }} type="auto">
           <div className="side-list">
             {master && <Box hiddenFrom={SIDE_BELOW} pb="xs"><FacilitySwitcher w="100%" /></Box>}
+            {!allHospitals && <Box hiddenFrom={SIDE_BELOW} pb="xs"><DutySwitcher w="100%" /></Box>}
             {groups.map((g, i) => (
               <div key={g.heading ?? i} className="side-group">
                 {g.heading && <Text className="side-heading">{g.heading}</Text>}
@@ -170,7 +178,7 @@ export function Layout() {
                 </div>
               </Group>
               {phoneLink('Send feedback', IconMessage2, { onClick: () => { close(); setFeedback(true) } })}
-              {me?.personId && phoneLink('My ETAP profile', IconId, { component: Link, to: '/profile' })}
+              {etap && phoneLink('My ETAP profile', IconId, { component: Link, to: '/profile' })}
               {phoneLink('Change password', IconKey, { component: Link, to: '/account/password' })}
               {phoneLink(`Changelog, v${APP_VERSION}`, IconHistory, { component: Link, to: '/changelog' })}
               {phoneLink('Sign out', IconLogout, { onClick: () => logout.mutate() })}

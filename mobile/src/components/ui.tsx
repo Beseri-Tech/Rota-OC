@@ -171,11 +171,12 @@ export const styles = StyleSheet.create({
 })
 
 /** Initials avatar: deep teal on mint, or white on teal for you. Shared by Home's "On call today" and the day sheet. */
-export function Avatar({ name, mine = false, size = 44 }: { name: string; mine?: boolean; size?: number }) {
+/** `tone` recolours someone else's avatar (a tinted rota card: a light disc in the rota's colour). */
+export function Avatar({ name, mine = false, size = 44, tone }: { name: string; mine?: boolean; size?: number; tone?: { bg: string; fg: string } }) {
   const t = useTheme()
   return (
-    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: mine ? t.brand : t.brandSoft }}>
-      <Text style={{ fontSize: Math.round(size * 0.36), fontWeight: '600', color: mine ? t.onBrand : t.brand }}>{initials(name)}</Text>
+    <View style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: mine ? t.brand : tone?.bg ?? t.brandSoft }}>
+      <Text style={{ fontSize: Math.round(size * 0.36), fontWeight: '600', color: mine ? t.onBrand : tone?.fg ?? t.brand }}>{initials(name)}</Text>
     </View>
   )
 }

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router'
-import { ApiError, api, type Me } from './api'
+import { useLocalStorage } from '@mantine/hooks'
+import { ApiError, api, DUTIES, type Duty, type Me } from './api'
 import { notifyError } from './lib'
 
 /** The signed-in account, or null when signed out. Any 401 elsewhere resets it (see main.tsx). */
@@ -35,4 +36,16 @@ export function useSwitchFacility() {
     onSuccess: me => { qc.clear(); qc.setQueryData(['me'], me); navigate('/home') },
     onError: e => notifyError(e, 'Could not switch hospital'),
   })
+}
+
+/**
+ * The rota the pages work on (periods, leave, rota, tally). Officers are on one rota; admins pick among the rotas they run,
+ * and the choice is kept on this device. Every page using it updates together.
+ */
+export function useDuty(): { duty: Duty; duties: Duty[]; setDuty: (d: Duty) => void } {
+  const me = useMe().data
+  const duties = isAdmin(me) ? me?.duties ?? DUTIES : me?.duty ? [me.duty] : ['Primary' as Duty]
+  const [stored, setDuty] = useLocalStorage<Duty | null>({ key: 'rota-duty', defaultValue: null, getInitialValueInEffect: false })
+  const duty = stored && duties.includes(stored) ? stored : me?.duty && duties.includes(me.duty) ? me.duty : duties[0]
+  return { duty, duties, setDuty }
 }

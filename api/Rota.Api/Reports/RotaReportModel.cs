@@ -23,7 +23,11 @@ public sealed record RotaReportData(
     IReadOnlyList<ReportDay> Days,
     IReadOnlyList<ReportSwap> Swaps,
     IReadOnlyList<ReportChange> Changes,
-    IReadOnlyList<ReportFact> Rules);
+    IReadOnlyList<ReportFact> Rules,
+    // Day call or specialist cover: one column per slot. Null for a rota with only the on-call.
+    ReportSlots? Slots = null);
+
+public sealed record ReportSlots(IReadOnlyList<string> Columns, IReadOnlyList<Rota.Core.Excel.GridDay> Days);
 
 /// <summary>One step in the life of the rota (generated, sent for review, published...).</summary>
 public sealed record ReportStage(string When, string What, string By);

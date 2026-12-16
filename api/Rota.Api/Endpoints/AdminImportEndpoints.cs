@@ -1,11 +1,13 @@
 using Microsoft.EntityFrameworkCore;
+using Rota.Api.Auth;
 using Rota.Api.Data;
 using Rota.Api.Services;
 using static Rota.Api.Endpoints.AdminEndpoints;
 
 namespace Rota.Api.Endpoints;
 
-/// <summary>Adds many officers from a CSV file, each placed in a clinic and optionally invited by email.
+/// <summary>Adds many people from a CSV file, each on one rota: first callers in a clinic and invited by email; second callers,
+/// specialists and DSAs may come without a clinic or (as officers) without a sign-in.
 /// The file is checked first; nothing is saved unless every row is valid.</summary>
 public static class AdminImportEndpoints
 {
@@ -22,19 +24,38 @@ public static class AdminImportEndpoints
         ["state"] = "state", ["negeri"] = "state",
         ["district"] = "district", ["daerah"] = "district",
         ["clinic"] = "clinic", ["klinik"] = "clinic",
+        ["rota"] = "rota", ["duty"] = "rota",
+        ["department"] = "department", ["dept"] = "department", ["jabatan"] = "department",
     };
 
-    private static readonly string[] Required = ["name", "state", "district", "clinic"];
+    private static readonly string[] Place = ["state", "district", "clinic"];
 
     /// <summary>The headers of the downloadable template, in order.</summary>
-    private static readonly string[] Template = ["Name", "Code", "Email", "Role", "Phone", "State", "District", "Clinic"];
+    private static readonly string[] Template = ["Name", "Code", "Email", "Role", "Rota", "Department", "Phone", "State", "District", "Clinic"];
+
+    /// <summary>"First caller", "2nd", "Pakar"...; blank is a first caller.</summary>
+    private static Duty? ParseRota(string? text) => (text ?? "").ToLowerInvariant().Replace("caller", "").Trim() switch
+    {
+        "" or "first" or "1st" or "primary" => Duty.Primary,
+        "second" or "2nd" => Duty.Second,
+        "specialist" or "pakar" => Duty.Specialist,
+        "dsa" => Duty.Dsa,
+        _ => null,
+    };
+
+    private static Department? ParseDepartment(string? text) => (text ?? "").ToLowerInvariant().Trim() switch
+    {
+        "omfs" => Department.Omfs,
+        "paeds" or "paed" or "paediatric" or "paediatrics" or "pediatric" or "pediatrics" => Department.Paeds,
+        _ => null,
+    };
 
     public static void MapImportEndpoints(this RouteGroupBuilder admin)
     {
         admin.MapPost("/people/import", async (ImportPeopleRequest req, RotaDbContext db, Mailer mailer, HttpContext http,
             CancellationToken ct) =>
         {
-            var (rows, fileErrors) = await CheckAsync(db, req.Csv ?? "", ct);
+            var (rows, fileErrors) = await CheckAsync(db, req.Csv ?? "", http.User.DutyMask(), ct);
             if (!req.Commit || fileErrors.Count > 0 || rows.Count == 0 || rows.Any(r => r.Errors.Count > 0))
                 return Results.Ok(new ImportResultDto(rows.Select(r => r.ToDto()).ToList(), fileErrors, false, 0, 0, []));
 
@@ -47,10 +68,11 @@ public static class AdminImportEndpoints
                 var person = new Person
                 {
                     Name = row.Name, Code = row.Code ?? codes[next++], ClinicId = row.ClinicId, Phone = row.Phone, SortOrder = order + i,
-                    Email = row.Email, Role = row.Role,
+                    Email = row.Email, Role = row.Role, Duty = row.Duty, Department = row.Department,
                 };
                 db.People.Add(person);
 
+                if (row.Email is null) continue;   // on the rota without a sign-in
                 var invite = AdminAccountEndpoints.Invite(db, mailer, http, person);
                 invited++;
                 if (invite.TempPassword is { } temp) passwords.Add(new IssuedPasswordDto(row.Name, row.Email!, temp));
@@ -58,7 +80,7 @@ public static class AdminImportEndpoints
 
             Mapping.Log(db, http, "person.import", null, new
             {
-                added = rows.Select(r => new { r.Name, r.Code, r.Email, r.Clinic }).ToList(), invited,
+                added = rows.Select(r => new { r.Name, r.Code, r.Email, r.Clinic, r.Duty, r.Department }).ToList(), invited,
             });
             await db.SaveChangesAsync(ct);
             return Results.Ok(new ImportResultDto(rows.Select(r => r.ToDto()).ToList(), [], true, rows.Count, invited, passwords));
@@ -71,11 +93,14 @@ public static class AdminImportEndpoints
         public string Name = "";
         public string? Code, Email, Phone, State, District, Clinic;
         public AccountRole Role = AccountRole.Officer;
-        public string? RoleText;
+        public string? RoleText, RotaText, DepartmentText;
+        public Duty Duty = Duty.Primary;
+        public Department? Department;
         public Guid? ClinicId;
         public List<ImportErrorDto> Errors = [];
 
-        public ImportRowDto ToDto() => new(Line, Name, Code, Email, Email is null ? null : Role, Phone, State, District, Clinic, Errors);
+        public ImportRowDto ToDto() => new(Line, Name, Code, Email, Email is null ? null : Role, Phone, State, District, Clinic, Errors,
+            Duty, Department);
     }
 
     /// <summary>Spreadsheet column letter for a 0-based index: 0 = A, 25 = Z, 26 = AA.</summary>
@@ -86,7 +111,8 @@ public static class AdminImportEndpoints
         return letters;
     }
 
-    private static async Task<(List<Row> Rows, List<string> FileErrors)> CheckAsync(RotaDbContext db, string csv, CancellationToken ct)
+    private static async Task<(List<Row> Rows, List<string> FileErrors)> CheckAsync(RotaDbContext db, string csv, Duty? mine,
+        CancellationToken ct)
     {
         var lines = Csv.Read(csv);
         if (lines.Count == 0) return ([], ["The file is empty."]);
@@ -96,7 +122,8 @@ public static class AdminImportEndpoints
         var columns = new Dictionary<string, int>();
         foreach (var (name, i) in header.Select((h, i) => (h, i)))
             if (Headers.TryGetValue(name.Trim(), out var key)) columns.TryAdd(key, i);
-        var missing = Required.Where(c => !columns.ContainsKey(c)).ToList();
+        // Without a Rota column everyone is a first caller, who needs a clinic.
+        var missing = (columns.ContainsKey("rota") ? ["name"] : new[] { "name" }.Concat(Place)).Where(c => !columns.ContainsKey(c)).ToList();
         if (missing.Count > 0)
         {
             var found = header.Where(h => h.Length > 0).ToList();
@@ -122,7 +149,7 @@ public static class AdminImportEndpoints
             Line = l.Line, Name = Field(l.Fields, "name") ?? "", Code = Field(l.Fields, "code"),
             Email = Field(l.Fields, "email") is { } e ? AuthEndpoints.NormalizeEmail(e) : null, RoleText = Field(l.Fields, "role"),
             Phone = Field(l.Fields, "phone"), State = Field(l.Fields, "state"), District = Field(l.Fields, "district"),
-            Clinic = Field(l.Fields, "clinic"),
+            Clinic = Field(l.Fields, "clinic"), RotaText = Field(l.Fields, "rota"), DepartmentText = Field(l.Fields, "department"),
         }).ToList();
         if (rows.Count == 0) return ([], ["The file has a header but no officers."]);
 
@@ -152,19 +179,38 @@ public static class AdminImportEndpoints
                 else if (!seenCodes.TryAdd(code, r.Line)) Error(r, "code", $"Same code as row {seenCodes[code]}.");
             }
 
-            if (r.Email is not { } email) Error(r, "email", "Email is required: it's how they sign in.");
+            if (ParseRota(r.RotaText) is { } duty) r.Duty = duty;
+            else Error(r, "rota", $"Rota must be First caller, Second caller, Specialist or DSA, not {r.RotaText}.");
+            if (mine is { } m && !m.HasFlag(r.Duty)) Error(r, "rota", "You can only add people to the rotas you run.");
+            if (r.Duty is Duty.Second or Duty.Specialist)
+            {
+                r.Department = ParseDepartment(r.DepartmentText);
+                if (r.Department is null)
+                    Error(r, "department", r.DepartmentText is null ? "Department is required for this rota: OMFS or PAEDS."
+                        : $"Department must be OMFS or PAEDS, not {r.DepartmentText}.");
+            }
+
+            AccountRole? role = r.RoleText is null || r.RoleText.Equals("officer", StringComparison.OrdinalIgnoreCase) ? AccountRole.Officer
+                : r.RoleText.Equals("admin", StringComparison.OrdinalIgnoreCase) ? AccountRole.Admin
+                : r.RoleText.Equals("supervisor", StringComparison.OrdinalIgnoreCase) ? AccountRole.Supervisor : null;
+            r.Role = role ?? AccountRole.Officer;
+
+            // Second callers, specialists and DSAs may be on the rota without a sign-in (the admin enters their leave).
+            bool noLogin = r.Duty != Duty.Primary && r.Role == AccountRole.Officer;
+            if (r.Email is not { } email) { if (!noLogin) Error(r, "email", "Email is required: it's how they sign in."); }
             else if (!AdminAccountEndpoints.IsValidEmail(email)) Error(r, "email", $"{email} is not a valid email address.");
             else if (emails.Contains(email)) Error(r, "email", $"{email} is already used by someone else.");
             else if (!seenEmails.TryAdd(email, r.Line)) Error(r, "email", $"Same email as row {seenEmails[email]}.");
 
-            if (r.RoleText is null || r.RoleText.Equals("officer", StringComparison.OrdinalIgnoreCase)) r.Role = AccountRole.Officer;
-            else if (r.RoleText.Equals("admin", StringComparison.OrdinalIgnoreCase)) r.Role = AccountRole.Admin;
-            else if (r.RoleText.Equals("supervisor", StringComparison.OrdinalIgnoreCase)) r.Role = AccountRole.Supervisor;
-            else Error(r, "role", $"Role must be Officer, Admin or Supervisor, not {r.RoleText}.");
+            if (role is null) Error(r, "role", $"Role must be Officer, Admin or Supervisor, not {r.RoleText}.");
+            else if (mine is not null && role == AccountRole.Supervisor)
+                Error(r, "role", "Only a supervisor who runs every rota, or a master, can add supervisors.");
 
             if (r.Phone?.Length > 32) Error(r, "phone", "Phone number is too long (max 32 characters).");
 
-            CheckPlace(r, Error, states, districts, clinics);
+            // A first caller works at a clinic; the others may leave the place blank.
+            if (r.Duty == Duty.Primary || r.State is not null || r.District is not null || r.Clinic is not null)
+                CheckPlace(r, Error, states, districts, clinics);
         }
 
         return (rows, []);

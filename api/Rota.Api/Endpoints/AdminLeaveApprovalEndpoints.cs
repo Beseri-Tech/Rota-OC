@@ -224,9 +224,9 @@ public static class AdminLeaveApprovalEndpoints
         CancellationToken ct)
     {
         var warnings = new List<string>();
-        var periods = await db.Periods.Where(p => p.StartDate <= a.EndDate && p.EndDate >= a.StartDate)
+        var periods = await db.Periods.Where(p => p.Duty == person.Duty && p.StartDate <= a.EndDate && p.EndDate >= a.StartDate)
             .OrderBy(p => p.StartDate).ToListAsync(ct);
-        var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var names = await db.People.Where(p => p.Duty == person.Duty).ToDictionaryAsync(p => p.Id, p => p.Name, ct);   // this rota's people only
 
         foreach (var period in periods)
         {
@@ -284,24 +284,26 @@ public static class AdminLeaveApprovalEndpoints
             where r.IsPublished || r.IsInReview
             join p in db.Periods on r.PeriodId equals p.Id
             orderby l.Date
-            select new { ApprovalId = l.ApprovalId!.Value, RunId = r.Id, PeriodId = p.Id, PeriodName = p.Name, l.Date, r.IsPublished })
+            select new { ApprovalId = l.ApprovalId!.Value, RunId = r.Id, PeriodId = p.Id, PeriodName = p.Name, l.Date, r.IsPublished, p.Duty })
             .ToListAsync(ct);
 
         var runIds = clashes.Select(c => c.RunId).Distinct().ToList();
         var assignments = await db.Assignments.Where(s => runIds.Contains(s.RunId))
-            .Select(s => new { s.RunId, s.Date, s.PersonId }).ToListAsync(ct);
+            .Select(s => new { s.RunId, s.Date, s.PersonId, s.Slot }).ToListAsync(ct);
         var dates = clashes.Select(c => c.Date).Distinct().ToList();
         var leaveOn = (await db.LeaveDays.Where(l => dates.Contains(l.Date)).Select(l => new { l.PersonId, l.Date }).ToListAsync(ct))
             .Select(l => (l.PersonId, l.Date)).ToHashSet();
         var onCall = people.Where(p => p.Status == OfficerStatus.OnCall).ToList();
 
-        List<ShiftCandidateDto> Candidates(Guid runId, DateOnly date)
+        // From the same rota (duty); anyone with any shift that day is busy, and on-calls the day either side are back-to-back.
+        List<ShiftCandidateDto> Candidates(Guid runId, Duty duty, DateOnly date)
         {
-            var run = assignments.Where(s => s.RunId == runId).ToList();
-            var works = run.Where(s => s.PersonId != null).Select(s => (s.PersonId!.Value, s.Date)).ToHashSet();
-            var shifts = run.Where(s => s.PersonId != null).GroupBy(s => s.PersonId!.Value).ToDictionary(g => g.Key, g => g.Count());
+            var run = assignments.Where(s => s.RunId == runId && s.PersonId != null).ToList();
+            var busy = run.Select(s => (s.PersonId!.Value, s.Date)).ToHashSet();
+            var works = run.Where(s => s.Slot == ShiftSlot.OnCall).Select(s => (s.PersonId!.Value, s.Date)).ToHashSet();
+            var shifts = run.Where(s => s.Slot == ShiftSlot.OnCall).GroupBy(s => s.PersonId!.Value).ToDictionary(g => g.Key, g => g.Count());
             return onCall
-                .Where(p => !leaveOn.Contains((p.Id, date)) && !works.Contains((p.Id, date)) &&
+                .Where(p => p.OnRota && p.Duty == duty && !leaveOn.Contains((p.Id, date)) && !busy.Contains((p.Id, date)) &&
                             !works.Contains((p.Id, date.AddDays(-1))) && !works.Contains((p.Id, date.AddDays(1))))
                 .Select(p => new ShiftCandidateDto(p.Id, p.Name, shifts.GetValueOrDefault(p.Id)))
                 .OrderBy(c => c.Shifts).ThenBy(c => c.Name)
@@ -321,7 +323,7 @@ public static class AdminLeaveApprovalEndpoints
         {
             var person = byId.GetValueOrDefault(a.PersonId);
             var conflicts = clashes.Where(c => c.ApprovalId == a.Id)
-                .Select(c => new ApprovalConflictDto(c.RunId, c.PeriodId, c.PeriodName, c.Date, c.IsPublished, Candidates(c.RunId, c.Date)))
+                .Select(c => new ApprovalConflictDto(c.RunId, c.PeriodId, c.PeriodName, c.Date, c.IsPublished, Candidates(c.RunId, c.Duty, c.Date)))
                 .ToList();
             return new LeaveApprovalDto(a.Id, a.PersonId, person?.Code ?? "", person?.Name ?? "", a.StartDate, a.EndDate, a.Reason,
                 a.Reference, a.CreatedByAccountId is { } cid ? creatorName.GetValueOrDefault(cid) : null, a.CreatedAt, conflicts, a.Kind,

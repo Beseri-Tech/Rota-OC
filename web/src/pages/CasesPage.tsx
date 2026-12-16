@@ -120,21 +120,40 @@ function CaseForm({ editing, initial, onAdded, onSaved, onCancel }: {
   const nextDay = v.date !== shift
   const minutes = minutesBetween(v.timeStart, v.timeFinish)
   const officer = editing ? editing.officer : me?.personName
-  const canRecord = !!editing || !!me?.personId
+  const canRecord = !!editing || (!!me?.personId && me.duty !== 'Dsa')
+  // A new case names the DSA on the published DSA rota for the shift, until the officer types another.
+  const timetable = useQuery({ queryKey: ['timetable', shift.slice(0, 7)], queryFn: () => api.timetable(shift.slice(0, 7)) })
+  const rotaDsa = timetable.data?.days.find(d => d.date === shift)?.cells.find(c => c.duty === 'Dsa')?.name?.toUpperCase() ?? null
+  const [dsaTyped, setDsaTyped] = useState(!!editing || !!initial?.dsaName)
+  const dsaName = dsaTyped ? v.dsaName : rotaDsa
+
+  // Spoken to / Seen by: second callers and specialists, with the ones on call for this shift first (recommended).
+  const people = useQuery({ queryKey: ['people', 'seniors'], queryFn: api.seniors })
+  const onShift = (timetable.data?.days.find(d => d.date === shift)?.cells ?? [])
+    .filter(c => c.name && ((c.duty === 'Second' && c.slot === 'OnCall') || c.duty === 'Specialist'))
+    .map(c => c.name!.toUpperCase())
+  const recommended = [...new Set(onShift)]
+  const pool = (duty: 'Second' | 'Specialist') => [...new Set((people.data ?? []).filter(p => p.duty === duty).map(p => p.name.toUpperCase()))]
+    .filter(n => !recommended.includes(n)).sort()
+  const seniors = [
+    ...(recommended.length ? [{ group: 'On call this shift (recommended)', items: recommended }] : []),
+    { group: 'Second callers', items: pool('Second') },
+    { group: 'Specialists', items: pool('Specialist') },
+  ].filter(g => g.items.length)
 
   // A case starting before 08:00 is usually after midnight, on the day after the shift date; the officer can change it.
   const setStart = (t: string) => setV(s => ({ ...s, timeStart: t, date: t && t < '08:00' ? addDays(s.onCallDate ?? s.date, 1) : (s.onCallDate ?? s.date) }))
 
   const save = useMutation({
     mutationFn: async () => {
-      const body = { ...v, onCallDate: shift, timeStart: `${v.timeStart}:00`, timeFinish: `${v.timeFinish}:00` }
+      const body = { ...v, dsaName, onCallDate: shift, timeStart: `${v.timeStart}:00`, timeFinish: `${v.timeFinish}:00` }
       if (editing) await api.cases.update(editing.id, body)
       else return (await api.cases.create(body)).id
     },
     onSuccess: id => {
       qc.invalidateQueries({ queryKey: ['cases'] })
       if (editing) { notifyOk('Case saved.'); onSaved?.(); return }
-      if (id) onAdded?.(id, { ...blank(shift), taggers: v.taggers, dsaName: v.dsaName, dsaStatus: v.dsaStatus }, v.department)
+      if (id) onAdded?.(id, { ...blank(shift), taggers: v.taggers, dsaName, dsaStatus: v.dsaStatus }, v.department)
     },
     onError: e => notifyError(e, 'Could not save the case'),
   })
@@ -143,13 +162,16 @@ function CaseForm({ editing, initial, onAdded, onSaved, onCancel }: {
   const trauma = v.caseType === 'TRAUMA'
 
   const fromEd = v.referralSource === 'ED'
-  const ready = canRecord && v.department && v.caseType && (!fromEd || v.edZone) && v.date && minutes && v.patientName.trim() && v.patientIdNo.trim() && v.gender && v.dsaName?.trim() && v.dsaStatus
+  const ready = canRecord && v.department && v.caseType && (!fromEd || v.edZone) && v.date && minutes && v.patientName.trim() && v.patientIdNo.trim() && v.gender && dsaName?.trim() && v.dsaStatus
 
   return (
     <form onSubmit={e => { e.preventDefault(); if (ready) save.mutate() }}>
       <Stack gap="md">
         {!canRecord && (
-          <Alert color="orange" variant="light">Only officers on the rota record on-call cases. You can read the case log.</Alert>
+          <Alert color="orange" variant="light">
+            {me?.duty === 'Dsa' ? 'The officer on call records the case and names you as the DSA. ' : 'Only officers on the rota record on-call cases. '}
+            You can read the case log.
+          </Alert>
         )}
         <Fieldset legend="Shift">
           <Grid gap="md" align="flex-end">
@@ -183,8 +205,9 @@ function CaseForm({ editing, initial, onAdded, onSaved, onCancel }: {
           </Fieldset>
           <Fieldset legend="DSA">
             <Stack gap="sm">
-              <TextInput label="DSA on call" required placeholder="DSA's name" value={v.dsaName ?? ''} maxLength={200}
-                onChange={e => set('dsaName', e.currentTarget.value.toUpperCase() || null)} />
+              <TextInput label="DSA on call" required placeholder="DSA's name" value={dsaName ?? ''} maxLength={200}
+                description={!dsaTyped && rotaDsa ? 'From the DSA rota' : undefined}
+                onChange={e => { setDsaTyped(true); set('dsaName', e.currentTarget.value.toUpperCase() || null) }} />
               <Select label="DSA status" required placeholder="Was the DSA called?" value={v.dsaStatus} data={DSA_STATUSES}
                 onChange={x => set('dsaStatus', x)} />
             </Stack>
@@ -217,10 +240,12 @@ function CaseForm({ editing, initial, onAdded, onSaved, onCancel }: {
                 </Grid.Col>
               )}
               <Grid.Col span={{ base: 12, sm: 6, md: fromEd ? 3 : 4 }}>
-                <TextInput label="Spoken to (S/T)" placeholder="e.g. DR RIDWAN" value={v.spokenTo ?? ''} maxLength={200} onChange={upper('spokenTo')} />
+                <Autocomplete label="Spoken to (S/T)" placeholder="Pick or type a name" data={seniors} value={v.spokenTo ?? ''} maxLength={200}
+                  onChange={x => set('spokenTo', x.toUpperCase() || null)} openOnFocus comboboxProps={{ withinPortal: true }} />
               </Grid.Col>
               <Grid.Col span={{ base: 12, sm: 6, md: fromEd ? 3 : 4 }}>
-                <TextInput label="Seen by (S/B)" placeholder="e.g. DR KHONG" value={v.seenBy ?? ''} maxLength={200} onChange={upper('seenBy')} />
+                <Autocomplete label="Seen by (S/B)" placeholder="Pick or type a name" data={seniors} value={v.seenBy ?? ''} maxLength={200}
+                  onChange={x => set('seenBy', x.toUpperCase() || null)} openOnFocus comboboxProps={{ withinPortal: true }} />
               </Grid.Col>
               <Grid.Col span={{ base: 12, md: 8 }}>
                 <TextInput label="Patient name" required placeholder="e.g. MUHAMMAD HAZRIL BIN SYAMZUFARI" value={v.patientName} maxLength={200}

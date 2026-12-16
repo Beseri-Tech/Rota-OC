@@ -884,3 +884,53 @@ body {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
+
+/* Timetable: no day call on weekends and public holidays. */
+.day-blocked {
+  background: repeating-linear-gradient(135deg, transparent 0 6px, var(--line) 6px 7px);
+}
+
+/* Home: a small green dot for "on call right now". */
+.live-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #10b981; margin-right: 6px; vertical-align: 1px;
+}
+
+/* Rota colours: one per rota, none of them a day-type colour above (on call, leave, preferred, confirmed, holiday).
+   First caller teal, second caller blue (day call its lighter sky), DSA slate, specialist clay orange. */
+:root {
+  --rota-primary-bg: #ccfbf1; --rota-primary-fg: #115e59;
+  --rota-second-bg: #dbeafe; --rota-second-fg: #1e40af;
+  --rota-daycall-bg: #e0f2fe; --rota-daycall-fg: #075985;
+  --rota-dsa-bg: #e2e8f0; --rota-dsa-fg: #334155;
+  --rota-specialist-bg: #ffedd5; --rota-specialist-fg: #9a3412;
+}
+.duty-card { overflow: hidden; }
+.duty-head { border-bottom: 1px solid var(--line); }
+.duty-head.primary, .tt-table th.tt-group.primary { background: var(--rota-primary-bg); color: var(--rota-primary-fg); }
+.duty-head.second, .tt-table th.tt-group.second { background: var(--rota-second-bg); color: var(--rota-second-fg); }
+.duty-head.dsa, .tt-table th.tt-group.dsa { background: var(--rota-dsa-bg); color: var(--rota-dsa-fg); }
+.duty-head.daycall { background: var(--rota-daycall-bg); color: var(--rota-daycall-fg); }
+.duty-head.specialist, .tt-table th.tt-group.specialist { background: var(--rota-specialist-bg); color: var(--rota-specialist-fg); }
+
+/* Timetable: rota groups with hairline dividers, a sticky date column, week breaks, today marked. */
+.tt-table { border-collapse: separate; border-spacing: 0; }
+.tt-table .tt-head { background: var(--surface); color: var(--text-2); font-weight: 500; }
+.tt-table .tt-group { text-align: left; font-weight: 600; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.tt-table .tt-start { border-left: 1px solid var(--line); }
+.tt-table .tt-date { width: 112px; }
+.tt-table thead .tt-date { vertical-align: bottom; }
+.tt-table tbody tr.weekend td { background: var(--weekend-bg); }
+.tt-table tbody tr.week-start td { border-top: 1px solid var(--grid-line); }
+.tt-table tbody tr.today td { background: var(--brand-soft); }
+.tt-table tbody tr.today td.tt-date { box-shadow: inset 3px 0 0 var(--brand); }
+.tt-table tbody tr:hover td { background: var(--surface); }
+.tt-table tbody tr td.day-blocked { background: repeating-linear-gradient(135deg, #f1f5f9, #f1f5f9 4px, #e2e8f0 4px, #e2e8f0 8px); }
+/* The table scrolls with the page; its two header rows stick under the app bar (56px). */
+.tt-table thead th { position: sticky; top: 56px; z-index: 2; }
+.tt-table thead tr:nth-child(2) th { top: calc(56px + 37px); vertical-align: top; }
+.tt-table td { overflow-wrap: anywhere; }
+.tt-today-chip { font-size: 11px; font-weight: 600; color: var(--brand); }
+.tt-name { padding: 1px 6px; margin-left: -6px; border-radius: 6px; }
+.tt-name.mine { background: var(--shift-bg); color: var(--shift-text); font-weight: 600; }
+.tt-name.found { background: var(--warn-bg); font-weight: 600; }
+.tt-daycard.today { border-color: var(--brand); }

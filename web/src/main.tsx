@@ -32,6 +32,8 @@ const OverviewPage = lazy(() => import('./pages/OverviewPage').then(m => ({ defa
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const RotaPage = lazy(() => import('./pages/RotaPage').then(m => ({ default: m.RotaPage })))
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
+const TimetablePage = lazy(() => import('./pages/TimetablePage').then(m => ({ default: m.TimetablePage })))
+// oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const LeaveRequestsPage = lazy(() => import('./pages/LeaveRequestsPage').then(m => ({ default: m.LeaveRequestsPage })))
 // oxlint-disable-next-line react/only-export-components -- entry file, not hot-reloaded
 const PrivacyPage = lazy(() => import('./pages/PrivacyPage').then(m => ({ default: m.PrivacyPage })))
@@ -92,8 +94,12 @@ const signedOut = (e: unknown) => {
 }
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: signedOut }),
-  mutationCache: new MutationCache({ onError: signedOut }),
-  defaultOptions: { queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1, refetchOnWindowFocus: false } },
+  mutationCache: new MutationCache({
+    onError: signedOut,
+    // Any change (a swap, a rota edit, publishing, a rename) may show on the Timetable and Home's on-call cards.
+    onSuccess: () => { for (const key of ['timetable', 'oncall-now']) queryClient.invalidateQueries({ queryKey: [key] }) },
+  }),
+  defaultOptions: { queries: { retry: (n, e) => !(e instanceof ApiError && e.status < 500) && n < 1, refetchOnWindowFocus: false, staleTime: 60_000 } },   // as the app: back to a page within a minute, no refetch; changes invalidate
 })
 
 createRoot(document.getElementById('root')!).render(
@@ -122,6 +128,7 @@ createRoot(document.getElementById('root')!).render(
                   <Route path="hospitals" element={<Navigate to="/home" replace />} />
                   <Route path="overview" element={<Suspense fallback={<Loading />}><OverviewPage /></Suspense>} />
                   <Route path="rota" element={<Suspense fallback={<Loading />}><RotaPage /></Suspense>} />
+                  <Route path="timetable" element={<Suspense fallback={<Loading />}><TimetablePage /></Suspense>} />
                   <Route path="rules" element={<Navigate to="/help" replace />} />
                   <Route path="changelog" element={<Suspense fallback={<Loading />}><ChangelogPage /></Suspense>} />
                   <Route path="cases" element={<Suspense fallback={<Loading />}><CaseLogPage /></Suspense>} />

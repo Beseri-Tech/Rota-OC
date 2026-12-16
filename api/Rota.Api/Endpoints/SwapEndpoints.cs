@@ -41,7 +41,7 @@ public static class SwapEndpoints
             var run = await LockRunAsync(db, req.RunId, ct);
             if (run is null) return Results.NotFound();
 
-            var other = run.Assignments.FirstOrDefault(a => a.Date == req.ToDate)?.PersonId;
+            var other = run.Assignments.FirstOrDefault(a => a.Slot == ShiftSlot.OnCall && a.Date == req.ToDate)?.PersonId;
             if (other is null || other == me) return Problem("Pick a date someone else is on call.");
             if (Check(run, clock.Today, me, req.FromDate, other.Value, req.ToDate) is { } error) return Problem(error);
             if (await LeaveClashAsync(db, me, req.FromDate, other.Value, req.ToDate, ct) is { } clash) return Problem(clash);
@@ -85,8 +85,8 @@ public static class SwapEndpoints
             if (error is not null) return Problem(error);
 
             // The swap itself: each takes the other's day.
-            var fromSlot = run!.Assignments.Single(a => a.Date == swap.FromDate);
-            var toSlot = run.Assignments.Single(a => a.Date == swap.ToDate);
+            var fromSlot = run!.Assignments.Single(a => a.Slot == ShiftSlot.OnCall && a.Date == swap.FromDate);
+            var toSlot = run.Assignments.Single(a => a.Slot == ShiftSlot.OnCall && a.Date == swap.ToDate);
             (fromSlot.PersonId, toSlot.PersonId) = (swap.ToPersonId, swap.FromPersonId);
             fromSlot.IsManual = toSlot.IsManual = true;
             swap.Status = SwapStatus.Accepted;
@@ -151,7 +151,7 @@ public static class SwapEndpoints
     internal static async Task ExpireStaleAsync(RotaDbContext db, RotaRun run, Notifier notify, CancellationToken ct,
         string cause = "the rota has changed")
     {
-        var owner = run.Assignments.ToDictionary(a => a.Date, a => a.PersonId);
+        var owner = run.Assignments.Where(a => a.Slot == ShiftSlot.OnCall).ToDictionary(a => a.Date, a => a.PersonId);
         var pending = await db.SwapRequests.Where(s => s.RunId == run.Id && s.Status == SwapStatus.Pending).ToListAsync(ct);
         // Re-check in memory: a request accepted in this same request is still Pending in the database until saved.
         foreach (var s in pending.Where(s => s.Status == SwapStatus.Pending).Where(s => !run.IsInReview || owner.GetValueOrDefault(s.FromDate) != s.FromPersonId
@@ -169,7 +169,8 @@ public static class SwapEndpoints
     private static async Task<RotaRun?> LockRunAsync(RotaDbContext db, Guid runId, CancellationToken ct)
     {
         await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({runId.ToString()}, 1))", ct);
-        return await db.Runs.Include(r => r.Assignments).Include(r => r.Period).FirstOrDefaultAsync(r => r.Id == runId, ct);
+        // Swaps are between on-calls; second callers' day call is the admin's to move.
+        return await db.Runs.Include(r => r.Assignments.Where(a => a.Slot == ShiftSlot.OnCall)).Include(r => r.Period).FirstOrDefaultAsync(r => r.Id == runId, ct);
     }
 
     private static string? Check(RotaRun run, DateOnly today, Guid from, DateOnly fromDate, Guid to, DateOnly toDate)
@@ -178,7 +179,7 @@ public static class SwapEndpoints
         if (run.Period!.SwapDeadline is { } deadline && today > deadline)
             return $"Swaps closed on {Day(deadline)}. Ask the admin to change it.";
         if (fromDate == toDate || from == to) return "Pick two different dates and officers.";
-        var owner = run.Assignments.ToDictionary(a => a.Date, a => a.PersonId);
+        var owner = run.Assignments.Where(a => a.Slot == ShiftSlot.OnCall).ToDictionary(a => a.Date, a => a.PersonId);
         if (owner.GetValueOrDefault(fromDate) != from || owner.GetValueOrDefault(toDate) != to)
             return "The rota changed since this was requested; these dates no longer match.";
         return null;
@@ -205,8 +206,9 @@ public static class SwapEndpoints
     private static async Task<List<SwapDto>> ToDtosAsync(RotaDbContext db, List<SwapRequest> swaps, CancellationToken ct)
     {
         var runIds = swaps.Select(s => s.RunId).Distinct().ToList();
-        var runs = await db.Runs.Include(r => r.Assignments).Include(r => r.Period).Where(r => runIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
-        var names = await db.People.ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+        var runs = await db.Runs.Include(r => r.Assignments.Where(a => a.Slot == ShiftSlot.OnCall)).Include(r => r.Period).Where(r => runIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, ct);
+        var names = await Mapping.NamesAsync(db, swaps.SelectMany(s => new Guid?[] { s.FromPersonId, s.ToPersonId })
+            .Concat(runs.Values.SelectMany(r => r.Assignments.Select(a => a.PersonId))), ct);
 
         return swaps.Select(s =>
         {
@@ -223,7 +225,7 @@ public static class SwapEndpoints
         var warnings = new List<string>();
         void CheckFor(Guid person, DateOnly newDay, DateOnly givenUp)
         {
-            if (run.Assignments.Any(a => a.PersonId == person && a.Date != givenUp && Math.Abs(a.Date.DayNumber - newDay.DayNumber) == 1))
+            if (run.Assignments.Any(a => a.Slot == ShiftSlot.OnCall && a.PersonId == person && a.Date != givenUp && Math.Abs(a.Date.DayNumber - newDay.DayNumber) == 1))
                 warnings.Add($"{names.GetValueOrDefault(person)} would work the day before or after {Day(newDay)}.");
         }
         CheckFor(s.FromPersonId, s.ToDate, s.FromDate);
