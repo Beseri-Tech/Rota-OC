@@ -335,6 +335,14 @@ function Stats({ detail }: { detail: RunDetail }) {
   )
 }
 
+/** Officers who can take a date: everyone in the rota, plus on-call officers left out of this period. */
+function personChoices(detail: RunDetail) {
+  return [
+    ...detail.stats.map(s => ({ value: s.personId, label: s.name })),
+    ...(detail.others ?? []).map(o => ({ value: o.personId, label: `${o.name} (not in this rota)` })),
+  ]
+}
+
 /** Change a published rota in place: swap two officers' dates, or give one date to someone else. */
 function PublishedChangeModal({ day, detail, onClose, onApplied }: {
   day: RotaDay; detail: RunDetail; onClose: () => void; onApplied: () => void
@@ -348,7 +356,7 @@ function PublishedChangeModal({ day, detail, onClose, onApplied }: {
   const dayOptions = detail.days
     .filter(x => x.personId && x.personId !== day.personId)
     .map(x => ({ value: x.date, label: `${formatWeekday(x.date)}: ${names.get(x.personId!) ?? x.personName}` }))
-  const personOptions = detail.stats.filter(s => s.personId !== day.personId).map(s => ({ value: s.personId, label: s.name }))
+  const personOptions = personChoices(detail).filter(o => o.value !== day.personId)
   const current = day.personId ? names.get(day.personId) ?? day.personName : null
   const ready = kind === 'swap' ? !!dateB : !!personId
 
@@ -409,10 +417,13 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
   const [warnings, setWarnings] = useState<string[]>([])
 
   const counts = new Map(detail.stats.map(s => [s.personId, s]))
-  const options = detail.stats.map(s => ({
-    value: s.personId,
-    label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend`,
-  }))
+  const options = [
+    ...detail.stats.map(s => ({
+      value: s.personId,
+      label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend`,
+    })),
+    ...(detail.others ?? []).map(o => ({ value: o.personId, label: `${o.name} — not in this rota` })),
+  ]
 
   const save = useMutation({
     mutationFn: () => api.admin.override(detail.run.id, day.date, personId),

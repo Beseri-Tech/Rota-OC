@@ -226,7 +226,11 @@ public sealed record RunDto(
     Guid Id, Guid PeriodId, DateTimeOffset CreatedAt, int Seed, bool IsPublished, bool IsInReview,
     IReadOnlyList<string> Warnings, int Unassigned, int ConsecutivePairs, int ManualChanges);
 
-public sealed record RunDetailDto(RunDto Run, IReadOnlyList<RotaDayDto> Days, IReadOnlyList<RunStatDto> Stats);
+/// <summary>An on-call officer who was left out of this rota period; an admin can still pick them to cover a date.</summary>
+public sealed record RunOtherDto(Guid PersonId, string Name);
+
+public sealed record RunDetailDto(RunDto Run, IReadOnlyList<RotaDayDto> Days, IReadOnlyList<RunStatDto> Stats,
+    IReadOnlyList<RunOtherDto>? Others = null);
 
 public sealed record OverrideRequest(Guid? PersonId);
 
