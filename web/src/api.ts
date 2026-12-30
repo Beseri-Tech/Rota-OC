@@ -264,7 +264,8 @@ export interface RunStat {
   personId: string; code: string; name: string; total: number; weekday: number; weekendHoliday: number
   leaveDays: number; priorWeekendHoliday: number | null
 }
-export interface RunDetail { run: Run; days: RotaDay[]; stats: RunStat[] }
+export interface RunOther { personId: string; name: string }
+export interface RunDetail { run: Run; days: RotaDay[]; stats: RunStat[]; others?: RunOther[] }
 export interface PublishedChangeResponse { applied: boolean; warnings: string[] }
 export interface OverrideResponse { day: RotaDay; warnings: string[] }
 
