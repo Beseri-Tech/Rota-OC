@@ -239,7 +239,11 @@ public sealed record RunDto(
 /// <summary>One thing to look at before publishing; Date is the day it's about, if any.</summary>
 public sealed record RunCheckDto(DateOnly? Date, string Text);
 
-public sealed record RunDetailDto(RunDto Run, IReadOnlyList<RotaDayDto> Days, IReadOnlyList<RunStatDto> Stats);
+/// <summary>An on-call officer who was left out of this rota period; an admin can still pick them to cover a date.</summary>
+public sealed record RunOtherDto(Guid PersonId, string Name);
+
+public sealed record RunDetailDto(RunDto Run, IReadOnlyList<RotaDayDto> Days, IReadOnlyList<RunStatDto> Stats,
+    IReadOnlyList<RunOtherDto>? Others = null);
 
 /// <param name="Through">Also give the same slot every day up to this date (a specialist's block).</param>
 public sealed record OverrideRequest(Guid? PersonId, DateOnly? Through = null);

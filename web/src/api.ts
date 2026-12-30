@@ -295,7 +295,8 @@ export interface TimetableRange { duties: { duty: Duty; periods: string[] }[]; d
 export interface TimetableMonth { year: number; month: number; duties: { duty: Duty; periods: string[] }[]; days: TimetableDay[] }
 export interface TimetableDay { date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null; cells: TimetableCell[] }
 export interface TimetableCell { duty: Duty; slot: ShiftSlot; personId: string | null; name: string | null; phone: string | null; inReview?: boolean }
-export interface RunDetail { run: Run; days: RotaDay[]; stats: RunStat[] }
+export interface RunOther { personId: string; name: string }
+export interface RunDetail { run: Run; days: RotaDay[]; stats: RunStat[]; others?: RunOther[] }
 export interface PublishedChangeResponse { applied: boolean; warnings: string[] }
 export interface OverrideResponse { day: RotaDay; warnings: string[] }
 
