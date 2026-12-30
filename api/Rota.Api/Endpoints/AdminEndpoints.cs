@@ -480,11 +480,11 @@ public static class AdminEndpoints
                     .Select(a => a.PersonId!.Value).Distinct().ToListAsync(ct);
                 if (onCall.Count > 0)
                 {
-                    string day = SwapEndpoints.Day(req.Date);
-                    await notify.ToPeopleAsync(onCall, Notifier.ShiftChanged, $"{day} is now a public holiday",
-                        $"{name}: your on-call shift on {day} ({period.Name} rota) now counts as a holiday shift.",
+                    string dayText = SwapEndpoints.Day(req.Date);
+                    await notify.ToPeopleAsync(onCall, Notifier.ShiftChanged, $"{dayText} is now a public holiday",
+                        $"{name}: your on-call shift on {dayText} ({period.Name} rota) now counts as a holiday shift.",
                         $"/my-oncall?period={id}", email: true, ct,
-                        emailBody: $"{day} was added as a public holiday ({name}) in the {period.Name} rota. You are on call that day, so it now counts as a holiday shift.");
+                        emailBody: $"{dayText} was added as a public holiday ({name}) in the {period.Name} rota. You are on call that day, so it now counts as a holiday shift.");
                     await db.SaveChangesAsync(ct);
                 }
             }
