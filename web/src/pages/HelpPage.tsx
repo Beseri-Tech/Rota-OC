@@ -4,7 +4,7 @@ import {
 import { useWindowScroll } from '@mantine/hooks'
 import {
   IconArrowUp, IconArrowsExchange, IconBeach, IconBell, IconBook, IconBuildingHospital, IconCalendarStar, IconCalendarTime, IconCompass, IconDownload, IconFileCertificate,
-  IconGift, IconId, IconListCheck, IconPlaneDeparture, IconReceipt2, IconScale, IconSearch, IconShieldLock, IconStar, IconStethoscope, IconSum, IconUserCircle,
+  IconGift, IconId, IconLayersLinked, IconListCheck, IconPlaneDeparture, IconReceipt2, IconScale, IconSearch, IconShieldLock, IconStar, IconStethoscope, IconSum, IconUserCircle,
   IconUserOff, IconUsers, IconWand, IconBrandWhatsapp, IconX, type Icon,
 } from '@tabler/icons-react'
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
@@ -110,6 +110,51 @@ export function HelpPage() {
             <List.Item><b>Weekend weight:</b> sets how big a share of weekend/PH shifts the officer takes (2 = about twice as many).</List.Item>
           </Items>
           <Text size="sm" c="dimmed">Speak to the admin if you'd like one of these.</Text>
+        </>
+      ),
+    },
+    {
+      id: 'duties', chapter: 'rota', icon: IconLayersLinked, title: 'First caller, second caller, DSA and specialist', blurb: 'Separate rotas, one monthly timetable',
+      keywords: 'second caller 2nd call day call omfs paeds ward ot dsa specialist timetable duty rota',
+      body: (
+        <>
+          <Text size="sm">
+            Each on-call duty has <b>its own rota</b>: first caller (ED), second caller (ward/OT) and DSA. Each has its own periods,
+            leave, points, swaps and publish date, and you only see your own. <b>Timetable</b> puts every published rota for a month side by side; a rota still in review shows too, marked <b>in review</b>, as it can still change with swaps (the Excel and PDF stay published only). Specialist rotas have no review: the admin publishes them straight from the draft.
+          </Text>
+          <Text size="sm" fw={600} mt="xs">Second caller (OMFS and PAEDS officers)</Text>
+          <Items>
+            <List.Item><b>Day call, 8am–5pm, Monday to Friday:</b> one OMFS and one PAEDS officer each working day, for a whole week at a time. Weekends and public holidays have no day call.</List.Item>
+            <List.Item><b>On call, 5pm–8am, every day:</b> one second caller from either department, shared out by the same rules as the first caller.</List.Item>
+            <List.Item><b>Never on call on your own day-call day.</b></List.Item>
+            <List.Item><b>Day call is shared out in weeks, not days:</b> each week is one turn, even a short one with a public holiday, and turns even out within each department over time. On-call shifts even out across all second callers.</List.Item>
+            <List.Item><b>A rota that starts mid-week carries the week on:</b> if the last rota ended on a Tuesday, the officers who had that Monday and Tuesday keep the rest of the week, and it counts as one week. Publish the previous rota first.</List.Item>
+            <List.Item>The admin can enter day-call weeks done before the app in the tally.</List.Item>
+            <List.Item>Swaps are for on-call dates. The admin changes day call.</List.Item>
+          </Items>
+          <Text size="sm" fw={600} mt="xs">Switching rotas (admins)</Text>
+          <Items>
+            <List.Item>If you run more than one rota, pick it with the <b>rota switcher</b> at the top of the page (in the side menu on a phone). Leave, Overview, Rota, Generate rota, Periods and Tally then show only that rota's periods and people.</List.Item>
+            <List.Item>The Timetable and Home always show every rota together.</List.Item>
+          </Items>
+          <Text size="sm" fw={600} mt="xs">Specialist</Text>
+          <Items>
+            <List.Item>One OMFS and one PAEDS specialist on call every day, on their own specialist rota.</List.Item>
+            <List.Item>For now specialists don't enter leave and there's no generator: the admin or supervisor assigns them. A new specialist period starts as a blank rota.</List.Item>
+            <List.Item>Under <b>Rota</b>, click a day, pick the specialist and give an <b>Until</b> date to fill their whole block at once, then publish.</List.Item>
+            <List.Item>The app warns if a specialist is in the other department, or already on call for the other department that day.</List.Item>
+          </Items>
+          <Text size="sm" fw={600} mt="xs">Home</Text>
+          <Items>
+            <List.Item><b>Home</b> shows your name card (name, position, rota and hospital), your next shift, anything waiting for you, and who is on call on every rota: first caller, second caller, DSA, the day-call pair (8am–5pm) and the specialists.</List.Item>
+            <List.Item>Before 8am it still shows last night's people. On a working day before 5pm it shows tonight's.</List.Item>
+          </Items>
+          <Text size="sm" fw={600} mt="xs">DSA</Text>
+          <Items>
+            <List.Item>One DSA on call every day, 5pm–8am, shared out by the same rules as the first caller (equal shifts, no back-to-back, fair weekends).</List.Item>
+            <List.Item>A new case names the DSA on the DSA rota for that shift. The officer can change it if someone else came.</List.Item>
+            <List.Item>DSAs don't record cases themselves: the officer on call does. DSAs don't claim ETAP in the app either.</List.Item>
+          </Items>
         </>
       ),
     },
@@ -317,6 +362,7 @@ export function HelpPage() {
             <List.Item><b>Department and case type come first</b> and are required: the patient and clinical details open once they are chosen. Department is what the ETAP form shows under Catatan. For an ED referral, choose the zone (green, yellow or red).</List.Item>
             <List.Item><b>Trauma</b> cases are written as <i>presented with</i> (P/W), <b>non-trauma</b> cases as <i>complaint of</i> (C/O). Add investigations (Ix), diagnosis (Dx), management (Mx), prescription (Rx) and plan. Each field shows an example.</List.Item>
             <List.Item><b>You are the officer in charge.</b> Type taggers separately, and always name the <b>DSA on call</b> with their status.</List.Item>
+            <List.Item><b>Spoken to</b> and <b>Seen by</b> list the second callers and specialists, with the ones on call for that shift first. Pick one or type another name.</List.Item>
             <List.Item>The start and finish times set how long the patient took. The ETAP claim uses it (see below).</List.Item>
             <List.Item>Tick <b>Confidential</b> to leave the patient's name and registration number off the ETAP form.</List.Item>
             <List.Item>After a case, the shift, taggers and DSA stay filled in for your next patient, and the app offers the WhatsApp passover.</List.Item>
@@ -423,6 +469,7 @@ export function HelpPage() {
       body: (
         <Items>
           <List.Item>The <b>bell</b> shows rota, swap and leave updates, including when a rota period will open and when it has.</List.Item>
+          <List.Item><b>Shift reminders</b> (notification and phone push, no email), from published rotas: on call, at 09:00 the day before and again at 15:00 on the day (20:00 the evening before for a weekend or holiday shift that starts at 08:00); day call, at 09:00 and 20:00 the day before the week starts; specialists, at 09:00 the day before a block. A swap or an admin change moves them to whoever holds the date.</List.Item>
           <List.Item>You get an email when leave entry is scheduled, opens tomorrow or opens, when the draft rota is ready and when the final rota is published, for swap requests, for confirmed leave and leave request decisions, and when an admin changes your date on a published rota.</List.Item>
           <List.Item>Report a problem or share an idea with <b>Send feedback</b>: the speech-bubble icon in the header, or <b>Send feedback</b> in the side menu on a phone. You can choose whether your hospital's admins or the app team read it.</List.Item>
         </Items>
@@ -441,7 +488,7 @@ export function HelpPage() {
             <List.Item>Read the badges (unassigned, back-to-back, manual). The <b>notes from the generator</b> are folded into a one-line summary so the rota stays in view: press <b>Show all</b> to read them.</List.Item>
             <List.Item>Click a day to <b>change who is on call</b>. You get a warning if it clashes with leave.</List.Item>
             <List.Item><b>Send for review</b> with an optional swap deadline. Officers swap among themselves; <b>Back to draft</b> pulls it back.</List.Item>
-            <List.Item><b>Publish.</b> Everyone is told, open swaps close and the shifts go into the tally. A <b>PDF report</b> is saved to private storage automatically.</List.Item>
+            <List.Item><b>Publish.</b> First a checklist of what's worth a look: days with no one, someone on leave or not on call, blocked days, back-to-back nights, two slots on one day, a day-call week split between people, anyone with no shifts and uneven totals. It warns, never blocks: <b>Publish anyway</b> or cancel and fix. Then everyone is told, open swaps close and the shifts go into the tally. A <b>PDF report</b> is saved to private storage automatically.</List.Item>
           </List>
           <Text size="sm"><b>Changing a published rota.</b> You don't need to unpublish. On the Rota tab of a published rota, click a day and choose:</Text>
           <List size="sm" spacing={4}>
@@ -464,7 +511,10 @@ export function HelpPage() {
           <List.Item>Officers without an email from before the update stay on the rota and show <b>Email needed</b>: edit each one to add it.</List.Item>
           <List.Item>Status: <b>On call</b>, <b>Excluded</b> (temporarily out) or <b>Left</b> (hidden, history kept). Also set blocked weekdays, extra shift and weekend preference here.</List.Item>
           <List.Item><b>Moving to another hospital</b> that uses Rota-OC: use <b>Transfer to another hospital</b> on their row, not Left. They keep their sign-in, phone and ETAP profile at the new hospital, start its tally at zero, and stay here as Left (PINDAH) so this hospital's history keeps their name. It also works for someone already marked as left. The new hospital can't add them by email while they're still here: it asks for the transfer instead.</List.Item>
-          <List.Item><b>CSV import</b> needs an Email on every row and accepts the Supervisor role.</List.Item>
+          <List.Item><b>CSV import</b> takes a Rota (First caller, Second caller, Specialist or DSA) and a Department (OMFS or PAEDS, for second callers and specialists). First callers need an Email and a clinic; on the other rotas an officer can come without either and is on the rota without a sign-in. It accepts the Supervisor role.</List.Item>
+          <List.Item><b>Rota:</b> each person is on one rota (first caller, second caller, specialist or DSA); second callers and specialists also have a department (OMFS or PAEDS). For now, people on a rota other than the first caller's can be added without an email: they can't sign in, and you enter their leave.</List.Item>
+          <List.Item><b>Admins per rota:</b> an admin runs their own rota. A supervisor or master can tick extra rotas for them (for example the DSA admin runs only the DSA rota). An admin sees and changes only those rotas' periods, people and tally. A supervisor with none ticked runs every rota.</List.Item>
+          <List.Item><b>Periods</b> belong to one rota. Periods of different rotas may cover the same dates and open and publish on their own.</List.Item>
           <List.Item><b>Clinics tab:</b> pick a state or district, search, and add, rename or remove clinics. Clinic event days block a date for the whole clinic.</List.Item>
         </Items>
       ),

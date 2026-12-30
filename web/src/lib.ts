@@ -1,6 +1,6 @@
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import type { Period } from './api'
+import type { Duty, Department, Period, ShiftSlot } from './api'
 
 export function notifyError(e: unknown, title = 'Something went wrong') {
   notifications.show({ color: 'red', title, message: e instanceof Error ? e.message : String(e) })
@@ -29,3 +29,18 @@ export function pick<T extends { id: string }>(items: T[] | undefined, chosen: s
 export function usePhone() {
   return useMediaQuery('(max-width: 47.99em)', false, { getInitialValueInEffect: false })
 }
+
+export const DUTY_LABEL: Record<Duty, string> = {
+  Primary: 'First caller', Second: 'Second caller', Specialist: 'Specialist', Dsa: 'DSA',
+}
+export const DEPARTMENT_LABEL: Record<Department, string> = { Omfs: 'OMFS', Paeds: 'PAEDS' }
+/** Empty for the on-call, which is the only slot most rotas have. */
+export const SLOT_LABEL: Record<ShiftSlot, string> = {
+  OnCall: '', DayCallOmfs: 'Day call OMFS', DayCallPaeds: 'Day call PAEDS', SpecialistOmfs: 'Specialist OMFS', SpecialistPaeds: 'Specialist PAEDS',
+}
+/** The department alone, for lines under a day. */
+export const SLOT_SHORT: Record<ShiftSlot, string> = { OnCall: '', DayCallOmfs: 'OMFS', DayCallPaeds: 'PAEDS', SpecialistOmfs: 'OMFS', SpecialistPaeds: 'PAEDS' }
+export const isDayCall = (s: ShiftSlot) => s === 'DayCallOmfs' || s === 'DayCallPaeds'
+
+/** A period's name, with its rota unless it is the first caller's. */
+export const periodLabel = (p: Period) => (p.duty && p.duty !== 'Primary' ? `${DUTY_LABEL[p.duty]}: ${p.name}` : p.name)

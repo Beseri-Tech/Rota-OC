@@ -159,7 +159,7 @@ public sealed class LeaveRules
             .OrderBy(d => d.Date).ToListAsync(ct);
 
         var left = await db.PeriodExclusions.Where(x => x.PeriodId == period.Id).Select(x => x.PersonId).ToListAsync(ct);
-        var onCallPeople = await db.Officers.Where(p => p.Status == OfficerStatus.OnCall && !left.Contains(p.Id)).Select(p => new { p.Id, p.BlockedWeekdays }).ToListAsync(ct);
+        var onCallPeople = await db.Pool(period.Duty).Where(p => p.Status == OfficerStatus.OnCall && !left.Contains(p.Id)).Select(p => new { p.Id, p.BlockedWeekdays }).ToListAsync(ct);
         var onCall = onCallPeople.Select(p => p.Id).ToList();
         var leave = await db.LeaveDays
             .Where(l => l.Date >= period.StartDate && l.Date <= period.EndDate)
@@ -178,7 +178,7 @@ public sealed class LeaveRules
 
         // Reward points: busy-day shifts in the rota right before this one, if it was published. They are for this rota only.
         int weekendDays = await db.WeekendDaysAsync(period.FacilityId, ct);
-        var previous = await db.Periods.Where(p => p.EndDate < period.StartDate).OrderByDescending(p => p.EndDate).FirstOrDefaultAsync(ct);
+        var previous = await db.Periods.Where(p => p.Duty == period.Duty && p.EndDate < period.StartDate).OrderByDescending(p => p.EndDate).FirstOrDefaultAsync(ct);
         if (previous is not null && !await db.Runs.AnyAsync(r => r.PeriodId == previous.Id && r.IsPublished, ct)) previous = null;
         var rewards = new Dictionary<Guid, ShiftReward>();
         if (previous is not null)
@@ -187,7 +187,7 @@ public sealed class LeaveRules
             var prevPeaks = (await db.PeriodDays.Where(d => d.PeriodId == previous.Id && d.Kind == PeriodDayKind.Peak)
                 .Select(d => d.Date).ToListAsync(ct)).ToHashSet();
             var worked = await db.Assignments
-                .Where(a => a.PersonId != null && db.Runs.Any(r => r.Id == a.RunId && r.PeriodId == previous.Id && r.IsPublished))
+                .Where(a => a.PersonId != null && a.Slot == ShiftSlot.OnCall && db.Runs.Any(r => r.Id == a.RunId && r.PeriodId == previous.Id && r.IsPublished))
                 .Select(a => new { PersonId = a.PersonId!.Value, a.Date }).ToListAsync(ct);
             foreach (var g in worked.GroupBy(a => a.PersonId))
             {

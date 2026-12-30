@@ -17,6 +17,7 @@ import { defaultPeriod, notifyError, notifyOk, notifyWarning, pick } from '../li
 import { MonthGrid } from '../components/MonthGrid'
 import { dayOfWeek, diffDays, eachDay, formatCountdown, formatLong, formatMoment, formatRange, isFuture, monthsBetween, todayIso, toRanges } from '../dates'
 import { dayCap, dayKind, usage } from '../leaveRules'
+import { useDuty } from '../auth'
 
 /** Counts down to the moment leave opens, then refreshes the page's data so the editor unlocks by itself. */
 function OpensCountdown({ opensAt, name, onOpen }: { opensAt: string; name: string; onOpen: () => void }) {
@@ -90,13 +91,17 @@ export function LeavePage() {
   // Only the admin's period list says who was left out of a period.
   const adminPeriods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods, enabled: admin })
 
-  const visiblePeriods = useMemo(() => (periods.data ?? []).filter(p => p.status !== 'Published'), [periods.data])
+  // Only the chosen rota's periods and people (the switcher in the header).
+  const { duty } = useDuty()
+  const visiblePeriods = useMemo(() => (periods.data ?? []).filter(p => p.status !== 'Published' && p.duty === duty), [periods.data, duty])
   const period = pick(visiblePeriods, chosenPeriodId, defaultPeriod(visiblePeriods))
   const periodId = period?.id ?? null
   // Officers the admin left out of the chosen period are not offered (leave is closed for them).
   const leftOut = useMemo(
     () => new Set(adminPeriods.data?.find(p => p.id === periodId)?.excludedPersonIds ?? []), [adminPeriods.data, periodId])
-  const wantedPersonId = admin ? chosenPersonId ?? me?.personId ?? null : me?.personId ?? null
+  const onDuty = (people.data ?? []).filter(p => p.duty === duty)
+  const chosen = chosenPersonId && onDuty.some(p => p.id === chosenPersonId) ? chosenPersonId : null
+  const wantedPersonId = admin ? chosen ?? (me?.duty === duty ? me?.personId ?? null : null) : me?.personId ?? null
   const personId = admin && wantedPersonId && leftOut.has(wantedPersonId) ? null : wantedPersonId
   const editingOther = admin && personId !== null && personId !== me?.personId
 
@@ -114,7 +119,7 @@ export function LeavePage() {
               placeholder="Pick an officer"
               searchable
               w={340}
-              data={(people.data ?? []).filter(p => !leftOut.has(p.id)).map(p => ({ value: p.id, label: `${p.name} (${p.code})${p.id === me?.personId ? ' – you' : ''}` }))}
+              data={onDuty.filter(p => !leftOut.has(p.id)).map(p => ({ value: p.id, label: `${p.name} (${p.code})${p.id === me?.personId ? ' – you' : ''}` }))}
               value={personId}
               onChange={setPersonId}
               allowDeselect={false}

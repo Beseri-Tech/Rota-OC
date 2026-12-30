@@ -949,6 +949,15 @@ namespace Rota.Api.Data.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("Department")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<int>("Duty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Email")
                         .HasMaxLength(254)
                         .HasColumnType("character varying(254)");
@@ -967,6 +976,9 @@ namespace Rota.Api.Data.Migrations
 
                     b.Property<DateTimeOffset?>("LastLoginAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ManagesDuties")
+                        .HasColumnType("integer");
 
                     b.Property<bool>("MustChangePassword")
                         .HasColumnType("boolean");
@@ -1014,6 +1026,9 @@ namespace Rota.Api.Data.Migrations
                     b.Property<string>("StatusReason")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
+
+                    b.Property<int?>("TallyDayCallWeeksAdjust")
+                        .HasColumnType("integer");
 
                     b.Property<int?>("TallyWeekdayAdjust")
                         .HasColumnType("integer");
@@ -1114,6 +1129,11 @@ namespace Rota.Api.Data.Migrations
                     b.Property<DateTimeOffset?>("DayReminderSentAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int>("Duty")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<DateOnly>("EndDate")
                         .HasColumnType("date");
 
@@ -1207,6 +1227,9 @@ namespace Rota.Api.Data.Migrations
                     b.Property<Guid>("RunId")
                         .HasColumnType("uuid");
 
+                    b.Property<int>("Slot")
+                        .HasColumnType("integer");
+
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
@@ -1219,7 +1242,7 @@ namespace Rota.Api.Data.Migrations
                     b.Property<Guid?>("PersonId")
                         .HasColumnType("uuid");
 
-                    b.HasKey("RunId", "Date");
+                    b.HasKey("RunId", "Slot", "Date");
 
                     b.HasIndex("PersonId");
 

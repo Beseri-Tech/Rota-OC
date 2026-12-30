@@ -6,15 +6,16 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { queryClient } from '@/api/cache'
 import { useMe, usePeriods, useRota, useShifts } from '@/api/queries'
-import type { Period } from '@/api/types'
+import type { Period, ShiftSlot } from '@/api/types'
 import { ActionCard, Avatar, Card, Empty, ErrorState, Freshness, Icon, type IconName, Logo, styles as ui } from '@/components/ui'
 import { askForPush, declinePush, pushState } from '@/push'
+import { CARD_SHADOW, OtherRotas, useRotaTone } from '@/screens/home-oncall'
 import { SwapCard, useWaitingSwaps } from '@/screens/swaps/home-card'
 import { SmallButton } from '@/screens/swaps/confirm-sheet'
 import { radius, space, type Theme, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 import { leavePhase } from '@/utils/leave-phase'
-import { nextOnCall, onCallNow } from '@/utils/on-call-now'
+import { nextOnCall, onCallNow, useHandoverTick } from '@/utils/on-call-now'
 import { usePullRefresh } from '@/utils/pull-refresh'
 
 /** A leave deadline this close turns amber (design review: amber only when it needs attention soon). */
@@ -25,6 +26,9 @@ const greeting = (hour: number) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Go
 const daysUntil = (iso: string) => differenceInCalendarDays(parseISO(iso), new Date())
 const inDays = (n: number) => (n === 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`)
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+const SLOT_TEXT: Partial<Record<ShiftSlot, string>> = {
+  DayCallOmfs: 'Day call OMFS, 8am–5pm', DayCallPaeds: 'Day call PAEDS, 8am–5pm', SpecialistOmfs: 'Specialist OMFS', SpecialistPaeds: 'Specialist PAEDS',
+}
 
 export function Home() {
   const t = useTheme()
@@ -34,14 +38,18 @@ export function Home() {
   const shifts = useShifts(me.data?.personId)
   const periods = usePeriods()
   const push = pushState.useValue()
-  const now = new Date()
+  const now = useHandoverTick()   // re-renders Home (and the other rotas' tiles) at 08:00 and 17:00
   const today = todayIso()
   const month = today.slice(0, 7)
 
+  // The user's own rota's periods (an admin running several sees only their own here; the other rotas come from the timetable).
+  const own = me.data?.duty ?? 'Primary'
+  const tone = useRotaTone(own, undefined, true)
+  const mine = (periods.data ?? []).filter(p => (p.duty ?? 'Primary') === own)
   // Who's covering right now (before 08:00 that is yesterday's officer), from the rota of the period holding each day.
   const yesterday = format(addDays(parseISO(today), -1), 'yyyy-MM-dd')
   const tomorrow = format(addDays(parseISO(today), 1), 'yyyy-MM-dd')
-  const periodOf = (date: string) => (periods.data ?? []).find(p => p.startDate <= date && date <= p.endDate)
+  const periodOf = (date: string) => mine.find(p => p.startDate <= date && date <= p.endDate)
   const visible = (p: Period | undefined) => p?.status === 'Published' || p?.status === 'Review'
   const todayPeriod = periodOf(today)
   const yesterdayPeriod = periodOf(yesterday)
@@ -60,11 +68,11 @@ export function Home() {
   const next = all.find(s => s.date >= today)
   const thisMonth = all.filter(s => s.date.startsWith(month))
   // The period whose leave entry is coming, open or closed: it stays on Home until its rota goes to review.
-  const leavePeriod = (periods.data ?? [])
+  const leavePeriod = mine
     .filter(p => p.status === 'Open' || p.status === 'Locked')
     .sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
   // A rota in review: my provisional dates in it, so they can be checked (and swapped) before it is published.
-  const review = (periods.data ?? []).filter(p => p.status === 'Review').sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
+  const review = mine.filter(p => p.status === 'Review').sort((a, b) => a.startDate.localeCompare(b.startDate))[0]
   const reviewMine = all.filter(s => s.periodId === review?.id && s.date >= today)
   const [showAllReview, setShowAllReview] = useState(false)
   // Cards waiting for my reply go first, under the main card, in one labelled group.
@@ -134,7 +142,7 @@ export function Home() {
                     <Text style={[ui.meta, { color: t.onHero, fontWeight: '600' }]}>{capitalise(inDays(daysUntil(next.date)))}</Text>
                   </View>
                   <Text style={[ui.meta, { color: t.onHero, opacity: 0.8 }]}>
-                    {next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
+                    {(next.slot && SLOT_TEXT[next.slot]) ?? next.holidayName ?? (next.isWeekendHoliday ? 'Weekend shift' : 'Weekday shift')}
                     {next.inReview ? ' · provisional' : ''}
                   </Text>
                 </View>
@@ -161,17 +169,19 @@ export function Home() {
 
           {/* Who's covering right now (or from 17:00 on a working day): the officer to call. */}
           <Section title={cover.status === 'now' ? 'On call now' : 'On call tonight'}>
-            <View style={[styles.coverCard, { backgroundColor: t.card, borderColor: t.line }]}>
+            {/* Tinted in the user's own rota's colour, like the other rotas' cards under it. */}
+            <View style={[styles.coverCard, { backgroundColor: tone.bg, borderColor: tone.line, boxShadow: CARD_SHADOW }]}>
+              <Text style={[styles.coverTitle, { color: tone.fg }]} accessibilityRole="header">{tone.title}</Text>
               {/* Zone 1: the officer on call. The name gets the full width (two lines); status and Call sit below it. */}
               <Pressable
                 onPress={cover.day?.personName ? () => openDay(cover.date) : toRota}
                 accessibilityRole="button"
                 accessibilityHint={cover.day?.personName ? 'Shows the officer, with call and WhatsApp' : 'Opens the rota'}
-                style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: t.surface }]}>
+                style={({ pressed }) => [styles.coverRow, pressed && { backgroundColor: tone.press }]}>
                 {cover.day?.personName ? (
-                  <Avatar name={cover.day.personName} mine={coverMe} size={42} />
+                  <Avatar name={cover.day.personName} mine={coverMe} size={42} tone={tone.avatar} />
                 ) : (
-                  <View style={[styles.noAvatar, { backgroundColor: t.surface }]}>
+                  <View style={[styles.noAvatar, { backgroundColor: tone.avatar.bg }]}>
                     <Icon name={{ ios: 'person', md: 'person' }} color={t.text2} size={20} />
                   </View>
                 )}
@@ -194,14 +204,14 @@ export function Home() {
                   accessibilityRole="button"
                   accessibilityLabel={`Next on call: ${nameOf(after.day)}, ${after.hours}`}
                   accessibilityHint="Shows the officer, with call and WhatsApp"
-                  style={({ pressed }) => [styles.nextRow, { borderTopColor: t.line, backgroundColor: pressed ? t.surface : t.appBg }]}>
-                  {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} /> : <View style={{ width: 30 }} />}
+                  style={({ pressed }) => [styles.nextRow, { borderTopColor: tone.line }, pressed && { backgroundColor: tone.press }]}>
+                  {after.day.personName ? <Avatar name={after.day.personName} size={30} mine={after.day.personId === myId} tone={tone.avatar} /> : <View style={{ width: 30 }} />}
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <View style={styles.nextMeta}>
-                      <View style={[styles.nextBadge, { backgroundColor: t.line }]}>
-                        <Text style={[styles.nextBadgeText, { color: t.text2 }]}>NEXT</Text>
+                      <View style={[styles.nextBadge, { backgroundColor: tone.line }]}>
+                        <Text style={[styles.nextBadgeText, { color: tone.fg }]}>NEXT</Text>
                       </View>
-                      <Text style={[styles.metaSmall, { color: t.text2 }]}>{after.hours}</Text>
+                      <Text style={[styles.metaSmall, { color: tone.fg }]}>{after.hours}</Text>
                     </View>
                     <Text style={[styles.nextName, { color: t.ink }]} numberOfLines={2}>{nameOf(after.day)}</Text>
                   </View>
@@ -209,6 +219,11 @@ export function Home() {
                 </Pressable>
               ) : null}
             </View>
+            {/* The other rotas (second caller, DSA, specialist), in the same card: each opens the same day sheet. */}
+            <OtherRotas own={own} myId={myId ?? null} />
+            <Pressable onPress={() => router.push('/(tabs)/(rota)/timetable')} accessibilityRole="link" hitSlop={8} style={{ alignSelf: 'flex-end', paddingVertical: space.xs }}>
+              <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Full timetable →</Text>
+            </Pressable>
           </Section>
 
           {review ? (
@@ -266,13 +281,13 @@ export function Home() {
             <Section title={`My shifts in ${format(now, 'MMMM')}`}>
               <Card style={{ paddingVertical: 0, gap: 0, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line }}>
                 {thisMonth.map((s, i) => (
-                  <View key={s.date} style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line }, s.date < today && { opacity: 0.5 }]}>
+                  <View key={s.date + (s.slot ?? '')} style={[styles.row, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: t.line }, s.date < today && { opacity: 0.5 }]}>
                     <View style={[styles.dateTile, { backgroundColor: t.brandSoft }]}>
                       <Text style={{ fontSize: 11, color: t.brand }}>{format(parseISO(s.date), 'EEE')}</Text>
                       <Text style={{ fontSize: 16, fontWeight: '600', color: t.brand }}>{format(parseISO(s.date), 'd')}</Text>
                     </View>
                     <Text style={[ui.body, { flex: 1, color: t.ink }]}>
-                      {s.holidayName ?? (s.isWeekendHoliday ? 'Weekend on call' : 'Weekday on call')}
+                      {(s.slot && SLOT_TEXT[s.slot]) ?? s.holidayName ?? (s.isWeekendHoliday ? 'Weekend on call' : 'Weekday on call')}
                     </Text>
                     <Text style={[ui.meta, { color: t.text2 }]}>{s.date < today ? 'done' : inDays(daysUntil(s.date))}</Text>
                   </View>
@@ -482,6 +497,7 @@ const styles = StyleSheet.create({
   record: { minHeight: 48, borderRadius: radius.pill, borderWidth: 1.5, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm },
   coverCard: { borderRadius: 20, borderWidth: 1, overflow: 'hidden', boxShadow: '0 2px 10px -2px rgba(15, 23, 42, 0.04)' },
   coverRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16 },
+  coverTitle: { fontSize: 13, fontWeight: '700', paddingHorizontal: 16, paddingTop: 14, marginBottom: -6 },
   coverName: { fontSize: 16, fontWeight: '700', lineHeight: 20 },
   coverStatus: { marginTop: 6 },
   metaText: { fontSize: 12.5, fontWeight: '500' },

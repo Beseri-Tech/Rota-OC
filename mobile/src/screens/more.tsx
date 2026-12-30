@@ -4,6 +4,7 @@ import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View }
 
 import { appVersion, WEB_URL } from '@/api/client'
 import { useMe } from '@/api/queries'
+import type { Department, Duty, Me } from '@/api/types'
 import { AGENCY } from '@/agency'
 import { confirmSignOut } from '@/confirm-sign-out'
 import { useProfile } from '@/api/profile'
@@ -21,6 +22,17 @@ const MODES: { mode: AppearanceMode; label: string; icon: IconName }[] = [
 ]
 
 const MINT = '#99f6e4'
+
+const ROTA: Record<Duty, string> = { Primary: 'First caller', Second: 'Second caller', Specialist: 'Specialist', Dsa: 'DSA' }
+const DEPT: Record<Department, string> = { Omfs: 'OMFS', Paeds: 'PAEDS' }
+/** The name card's tags: position and grade (from the ETAP profile), rota and department (or the admin role), clinic, hospital. */
+const identity = (me: Me) => [
+  [me.card?.position, me.card?.grade && `Gred ${me.card.grade}`].filter(Boolean).join(', '),
+  me.duty ? `${ROTA[me.duty]}${me.card?.department ? ` · ${DEPT[me.card.department]}` : ''}` : me.role === 'Officer' ? 'On-call officer' : '',
+  me.role === 'Officer' ? '' : me.role,
+  me.card?.clinicName ?? '',
+  me.facility?.name ?? '',
+].filter(Boolean)
 
 export function More() {
   const t = useTheme()
@@ -52,8 +64,9 @@ export function More() {
             <Text style={[styles.name, { color: t.onHero }]} numberOfLines={2}>{name}</Text>
             <Text style={[ui.meta, { color: t.onHero, opacity: 0.8 }]} numberOfLines={1}>{me.data.email}</Text>
             <View style={styles.tags}>
-              <View style={styles.tag}><Text style={[styles.tagText, { color: t.onHero }]}>{me.data.role === 'Officer' ? 'On-call officer' : me.data.role}</Text></View>
-              {me.data.facility ? <View style={styles.tag}><Text style={[styles.tagText, { color: t.onHero }]} numberOfLines={1}>{me.data.facility.name}</Text></View> : null}
+              {identity(me.data).map(tag => (
+                <View key={tag} style={styles.tag}><Text style={[styles.tagText, { color: t.onHero }]} numberOfLines={1}>{tag}</Text></View>
+              ))}
             </View>
           </View>
         </View>

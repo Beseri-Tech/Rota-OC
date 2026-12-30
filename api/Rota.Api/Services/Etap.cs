@@ -83,7 +83,7 @@ public static class Etap
             .OrderBy(c => c.Date).ThenBy(c => c.TimeStart).ToListAsync(ct);
         var rotaDates = await (from a in db.Assignments
                                join r in db.Runs on a.RunId equals r.Id
-                               where a.PersonId == me.Id && r.IsPublished && a.Date >= first && a.Date < end
+                               where a.PersonId == me.Id && a.Slot != ShiftSlot.DayCallOmfs && a.Slot != ShiftSlot.DayCallPaeds && r.IsPublished && a.Date >= first && a.Date < end
                                select a.Date).Distinct().OrderBy(d => d).ToListAsync(ct);
         var profile = await db.Profiles.AsNoTracking().FirstOrDefaultAsync(p => p.PersonId == me.Id, ct);
         bool specialist = profile?.TarikhPewartaanPakar is not null;

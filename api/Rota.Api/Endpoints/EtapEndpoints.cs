@@ -106,7 +106,7 @@ public static class EtapEndpoints
     }
 
     private static async Task<Person?> MeAsync(RotaDbContext db, HttpContext http, CancellationToken ct) =>
-        http.User.PersonId() is { } id ? await db.People.FirstOrDefaultAsync(p => p.Id == id, ct) : null;
+        http.User.PersonId() is { } id ? await db.People.FirstOrDefaultAsync(p => p.Id == id && p.Duty != Duty.Dsa, ct) : null;   // DSAs don't claim ETAP
 
     private static IResult OfficersOnly() => Results.Problem("ETAP is for officers on the rota.", statusCode: StatusCodes.Status403Forbidden);
     private static IResult BadMonth() => Results.Problem("Month is yyyy-MM.", statusCode: StatusCodes.Status400BadRequest);

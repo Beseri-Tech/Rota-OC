@@ -155,12 +155,12 @@ public static partial class CaseEndpoints
     /// <summary>The signed-in user recorded it or is its officer in charge (only they make its WhatsApp passover; admins too only for their own).</summary>
     private static bool IsOwn(HttpContext http, OnCallCase c) => http.User.AccountId() == c.RecordedById || http.User.PersonId() == c.PersonId;
 
-    /// <summary>Whoever the published (or in-review) rota has on call on the date.</summary>
+    /// <summary>Whoever the published (or in-review) first-caller rota has on call on the date.</summary>
     internal static async Task<OnCallOfficerDto?> OnCallOfficerAsync(RotaDbContext db, DateOnly date, CancellationToken ct) =>
         await (from a in db.Assignments
                join r in db.Runs on a.RunId equals r.Id
                join p in db.People on a.PersonId equals p.Id
-               where a.Date == date && (r.IsPublished || r.IsInReview)
+               where a.Date == date && a.Slot == ShiftSlot.OnCall && (r.IsPublished || r.IsInReview) && r.Period!.Duty == Duty.Primary
                orderby r.IsPublished descending
                select new OnCallOfficerDto(p.Id, p.Name)).FirstOrDefaultAsync(ct);
 
@@ -172,7 +172,8 @@ public static partial class CaseEndpoints
         Guid? current, CancellationToken ct)
     {
         Guid? officer = input.OfficerId ?? current ?? http.User.PersonId();
-        if (officer is not { } id || !await db.Officers.AnyAsync(p => p.Id == id, ct))
+        // DSAs are named on the case (DSA on call), not its officer in charge.
+        if (officer is not { } id || !await db.Officers.AnyAsync(p => p.Id == id && p.Duty != Duty.Dsa, ct))
             return (Guid.Empty, Results.ValidationProblem(new Dictionary<string, string[]>
             {
                 ["officerId"] = ["Only officers on the rota record on-call cases."],

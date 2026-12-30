@@ -147,6 +147,55 @@ public class PersonnelTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             "/api/admin/people/import", new ImportPeopleRequest("Name,State,District\nDr X,Perlis,Kangar", true), ApiFixture.Json))).FileErrors));
     }
 
+    /// <summary>Second callers, specialists and DSAs come in one file: their rota and department, with no clinic or sign-in needed.</summary>
+    [Fact]
+    public async Task Csv_import_places_each_person_on_their_rota_and_department()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        var districts = await DistrictsAsync(admin);
+        await Read<Guid>(await admin.PostAsJsonAsync("/api/admin/clinics", new UpsertClinicRequest("KP Kangar", districts["Kangar"])));
+
+        const string bad = """
+            Name,Email,Role,Rota,Department,State,District,Clinic
+            Dr Nadiah,,,Second caller,,,,
+            Dr Fumin,,,2nd,Ortho,,,
+            Dr Wong,,,Head nurse,,,,
+            Dr Ali,,,First caller,,Perlis,Kangar,KP Kangar
+            """;
+        var check = await Read<ImportResultDto>(await admin.PostAsJsonAsync("/api/admin/people/import",
+            new ImportPeopleRequest(bad, Commit: true), ApiFixture.Json));
+        Assert.False(check.Committed);
+        Assert.Contains("required for this rota", Assert.Single(check.Rows[0].Errors).Message);
+        Assert.Equal(("Department", "E"), (check.Rows[1].Errors.Single().Column, check.Rows[1].Errors.Single().Letter));
+        Assert.Contains(check.Rows[2].Errors, e => e.Column == "Rota" && e.Message.Contains("not Head nurse"));
+        Assert.Equal("Email", Assert.Single(check.Rows[3].Errors).Column);   // a first caller still signs in
+
+        const string good = """
+            Name,Email,Role,Rota,Department,State,District,Clinic
+            Dr Nadiah,nadiah@test.local,,Second caller,OMFS,,,
+            Dr Fumin,,,2nd,paeds,,,
+            Dr Rahim,,,Specialist,OMFS,,,
+            Marina,marina@test.local,Admin,DSA,,Perlis,Kangar,KP Kangar
+            """;
+        var done = await Read<ImportResultDto>(await admin.PostAsJsonAsync("/api/admin/people/import",
+            new ImportPeopleRequest(good, Commit: true), ApiFixture.Json));
+        Assert.Equal((true, 4, 2), (done.Committed, done.Added, done.Invited));
+
+        var people = (await Read<List<AdminPersonDto>>(await admin.GetAsync("/api/admin/people"))).ToDictionary(p => p.Name);
+        Assert.Equal((Duty.Second, Department.Omfs, (string?)null), (people["Dr Nadiah"].Duty, people["Dr Nadiah"].Department, people["Dr Nadiah"].ClinicName));
+        Assert.Equal((Duty.Second, Department.Paeds, (string?)null), (people["Dr Fumin"].Duty, people["Dr Fumin"].Department, people["Dr Fumin"].Email));
+        Assert.Equal((Duty.Specialist, Department.Omfs), (people["Dr Rahim"].Duty, people["Dr Rahim"].Department));
+        Assert.Equal((Duty.Dsa, (Department?)null, "KP Kangar"), (people["Marina"].Duty, people["Marina"].Department, people["Marina"].ClinicName));
+
+        // Marina runs the DSA rota only: she can't import a first caller.
+        var marina = await ApiFixture.OfficerClientAsync(app, admin, people["Marina"].Id);
+        var refused = await Read<ImportResultDto>(await marina.PostAsJsonAsync("/api/admin/people/import",
+            new ImportPeopleRequest("Name,Rota\nDr Hafiz,First caller\nAzli,DSA", Commit: false), ApiFixture.Json));
+        Assert.Contains(refused.Rows[0].Errors, e => e.Column == "Rota" && e.Message.Contains("rotas you run"));
+        Assert.Empty(refused.Rows[1].Errors);
+    }
+
     /// <summary>The shape of a real export from Excel: BOM, CRLF, stray spaces in cells, then hundreds of rows of bare commas
     /// where the sheet once had content. Only the one officer in a state that isn't set up should be reported.</summary>
     [Fact]

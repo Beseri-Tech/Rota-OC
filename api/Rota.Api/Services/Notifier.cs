@@ -31,11 +31,12 @@ public sealed class Notifier
         Add(accounts, kind, title, body, link, email, emailBody);
     }
 
-    public async Task ToOnCallOfficersAsync(string kind, string title, string? body, string? link, bool email, CancellationToken ct,
+    /// <summary>Everyone on call on one duty's rota (a period's people).</summary>
+    public async Task ToOnCallOfficersAsync(Duty duty, string kind, string title, string? body, string? link, bool email, CancellationToken ct,
         IReadOnlyCollection<Guid>? except = null, Guid? facilityId = null, string? emailBody = null)
     {
         // facilityId is for background work, which has no signed-in hospital to scope the query by.
-        var accounts = await CanSignIn(_db.Officers).Where(a => a.Status == OfficerStatus.OnCall && (facilityId == null || a.FacilityId == facilityId))
+        var accounts = await CanSignIn(_db.Pool(duty)).Where(a => a.Status == OfficerStatus.OnCall && (facilityId == null || a.FacilityId == facilityId))
             .ToListAsync(ct);
         if (except is { Count: > 0 }) accounts = accounts.Where(a => !except.Contains(a.Id)).ToList();
         Add(accounts, kind, title, body, link, email, emailBody);

@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 
 import { get, post, put } from './client'
-import type { Entries, Holiday, LeaveRules, Me, Notifications, Period, PersonProfile, PublishedRota, Shift } from './types'
+import type { Entries, Holiday, LeaveRules, Me, Notifications, Period, PersonPlace, PersonProfile, PublishedRota, Shift, TimetableMonth, TimetableRange } from './types'
 
 export const useMe = () => useQuery({ queryKey: ['me'], queryFn: () => get<Me>('/api/auth/me') })
 
@@ -11,6 +11,17 @@ export const useShifts = (personId: string | null | undefined) =>
     queryFn: () => get<Shift[]>(`/api/people/${personId}/shifts`),
     enabled: !!personId,
   })
+
+/** Every rota's published shifts for the given months (YYYY-MM), for Home's on-call cards. */
+export const useTimetable = (months: string[]) =>
+  useQuery({ queryKey: ['timetable', ...months], queryFn: () => Promise.all(months.map(m => get<TimetableMonth>(`/api/timetable?month=${m}`))) })
+/** Home's on call now: three days, keyed by today so a new day fetches again. */
+export const useOnCallNow = (today: string, enabled = true) =>
+  useQuery({ queryKey: ['oncall-now', today], queryFn: () => get<TimetableRange>('/api/oncall/now'), enabled })
+
+/** A person's clinic and department; it rarely changes, so kept for a day. */
+export const usePersonPlace = (personId: string | null | undefined) =>
+  useQuery({ queryKey: ['place', personId], queryFn: () => get<PersonPlace>(`/api/people/${personId}/place`), enabled: !!personId, staleTime: 86_400_000 })
 
 export const usePeriods = () => useQuery({ queryKey: ['periods'], queryFn: () => get<Period[]>('/api/periods') })
 

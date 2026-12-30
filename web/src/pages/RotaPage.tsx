@@ -5,9 +5,10 @@ import { useMemo, useState } from 'react'
 import { api } from '../api'
 import { useMe } from '../auth'
 import { ErrorBox, Legend, Loading, PageHeader } from '../components/common'
-import { defaultPeriod, pick } from '../lib'
+import { defaultPeriod, pick, SLOT_LABEL } from '../lib'
 import { RotaCalendar } from '../components/RotaCalendar'
 import { formatLong, formatWeekday } from '../dates'
+import { useDuty } from '../auth'
 
 export function RotaPage() {
   const [chosenId, setPeriodId] = useState<string | null>(null)
@@ -16,7 +17,8 @@ export function RotaPage() {
 
   // Published rotas, plus drafts shown for review (marked as such).
   const allPeriods = useQuery({ queryKey: ['periods'], queryFn: () => api.periods() })
-  const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.status === 'Published' || p.status === 'Review') }
+  const { duty } = useDuty()
+  const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty && (p.status === 'Published' || p.status === 'Review')) }
   const periodId = pick(periods.data, chosenId, defaultPeriod(periods.data, () => true))?.id ?? null
 
   const rota = useQuery({ queryKey: ['rota', periodId], queryFn: () => api.rota(periodId!), enabled: !!periodId })
@@ -24,7 +26,7 @@ export function RotaPage() {
   const perPerson = useMemo(() => {
     const map = new Map<string, { name: string; dates: string[]; weekend: number }>()
     for (const d of rota.data?.days ?? []) {
-      if (!d.personId) continue
+      if (!d.personId || d.slot !== 'OnCall') continue
       const e = map.get(d.personId) ?? { name: d.personName ?? '', dates: [], weekend: 0 }
       e.dates.push(d.date)
       if (d.isWeekendHoliday) e.weekend++
@@ -78,7 +80,7 @@ export function RotaPage() {
               {mine.length === 0
                 ? <Text size="sm" c="dimmed">You have no shifts in this rota.</Text>
                 : <Group gap={6}>{mine.map(d => (
-                    <span key={d.date} className="shift-chip">{formatWeekday(d.date)}</span>
+                    <span key={d.date + d.slot} className="shift-chip">{formatWeekday(d.date)}{d.slot !== 'OnCall' && `, ${SLOT_LABEL[d.slot]}`}</span>
                   ))}</Group>}
             </Paper>
           )}

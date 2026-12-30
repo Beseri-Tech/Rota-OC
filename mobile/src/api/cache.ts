@@ -1,4 +1,4 @@
-import { type Query, QueryClient, focusManager, onlineManager } from '@tanstack/react-query'
+import { MutationCache, type Query, QueryClient, focusManager, onlineManager } from '@tanstack/react-query'
 import type { Persister } from '@tanstack/react-query-persist-client'
 import NetInfo from '@react-native-community/netinfo'
 import * as Crypto from 'expo-crypto'
@@ -18,8 +18,12 @@ focusManager.setEventListener(setFocused => {
 const DAY = 24 * 60 * 60 * 1000
 export const CACHE_MAX_AGE = 7 * DAY
 
-export const queryClient = new QueryClient({
+export const queryClient: QueryClient = new QueryClient({
   defaultOptions: { queries: { staleTime: 60_000, gcTime: CACHE_MAX_AGE, retry: 1 } },
+  // Any change (a swap above all) may show on the Timetable and Home's tiles.
+  mutationCache: new MutationCache({
+    onSuccess: () => { for (const key of ['timetable', 'oncall-now']) queryClient.invalidateQueries({ queryKey: [key] }) },
+  }),
 })
 
 // Encrypted persistence: expo-sqlite built with SQLCipher, random key kept in SecureStore.

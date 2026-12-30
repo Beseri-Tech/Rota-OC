@@ -12,7 +12,7 @@ namespace Rota.Api.Tests;
 /// <summary>Role=api runs no background jobs, Role=worker runs them and answers only /api/health, unset runs both.</summary>
 public class RoleTests(ApiFixture fixture) : IClassFixture<ApiFixture>
 {
-    private static readonly Type[] Jobs = [typeof(Mailer), typeof(PeriodOpener), typeof(PushSender), typeof(DocumentCleanup), typeof(DatabaseBackup)];
+    private static readonly Type[] Jobs = [typeof(Mailer), typeof(PeriodOpener), typeof(ShiftReminder), typeof(PushSender), typeof(DocumentCleanup), typeof(DatabaseBackup)];
 
     private static HashSet<Type> HostedTypes(IServiceProvider sp) =>
         sp.GetServices<IHostedService>().Select(h => h.GetType()).ToHashSet();

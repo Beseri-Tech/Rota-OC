@@ -24,3 +24,25 @@ public class ExcelTests
         Assert.Equal("Dr Beta", oct.Cell(3, 4).GetString());
     }
 }
+
+public class ExcelGridTests
+{
+    [Fact]
+    public void Grid_export_puts_each_slot_in_its_own_column_and_names_holidays()
+    {
+        var days = new List<GridDay>
+        {
+            new(new DateOnly(2026, 12, 24), false, null, ["Dr Alpha", "Dr Beta", "Dr Gamma"]),
+            new(new DateOnly(2026, 12, 25), true, "Christmas", [null, null, "Dr Delta"]),
+        };
+
+        using var wb = new XLWorkbook(new MemoryStream(ExcelExports.Grid(["Day call OMFS", "Day call PAEDS", "On call"], days)));
+
+        var ws = wb.Worksheet("December 2026");
+        Assert.Equal("Day call PAEDS", ws.Cell(1, 4).GetString());
+        Assert.Equal("Dr Beta", ws.Cell(2, 4).GetString());
+        Assert.Equal("", ws.Cell(3, 3).GetString());
+        Assert.Equal("Dr Delta", ws.Cell(3, 5).GetString());
+        Assert.Equal("Friday (Christmas)", ws.Cell(3, 2).GetString());
+    }
+}

@@ -1,11 +1,13 @@
 import { NativeTabs } from 'expo-router/native-tabs'
 
-import { useNotifications } from '@/api/queries'
+import { useMe, useNotifications } from '@/api/queries'
 import { useTheme } from '@/theme'
 
 export default function TabsLayout() {
   const t = useTheme()
   const unread = useNotifications().data?.unread ?? 0
+  // Specialists don't enter leave for now: the admin assigns their shifts.
+  const noLeave = useMe().data?.duty === 'Specialist'
   return (
     <NativeTabs
       tintColor={t.brand}
@@ -22,7 +24,7 @@ export default function TabsLayout() {
         <NativeTabs.Trigger.Icon sf="calendar" md="calendar_month" />
         <NativeTabs.Trigger.Label>Rota</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="(leave)">
+      <NativeTabs.Trigger name="(leave)" hidden={noLeave}>
         <NativeTabs.Trigger.Icon sf="calendar.badge.plus" md="edit_calendar" />
         <NativeTabs.Trigger.Label>My Leave</NativeTabs.Trigger.Label>
       </NativeTabs.Trigger>

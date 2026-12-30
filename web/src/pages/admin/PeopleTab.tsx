@@ -10,11 +10,11 @@ import {
 } from '@tabler/icons-react'
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
-import { api, type AccountRole, type AdminPerson, type Clinic, type InviteResult, type OfficerStatus, type UpsertPerson } from '../../api'
+import { api, DUTIES, type AccountRole, type AdminPerson, type Clinic, type Department, type Duty, type InviteResult, type OfficerStatus, type UpsertPerson } from '../../api'
 import { useMe } from '../../auth'
 import { ErrorBox, Loading } from '../../components/common'
 import { formatLong, todayIso } from '../../dates'
-import { notifyError, notifyOk } from '../../lib'
+import { DEPARTMENT_LABEL, DUTY_LABEL, notifyError, notifyOk } from '../../lib'
 import { ImportModal } from './ImportModal'
 import { ClinicEventsModal } from './ClinicEventsModal'
 import { type IssuedLogin, TempPasswordsModal } from './TempPasswords'
@@ -22,8 +22,15 @@ import { type IssuedLogin, TempPasswordsModal } from './TempPasswords'
 const blank: UpsertPerson = {
   name: '', code: null, status: 'OnCall', extraShift: false, preferWeekendHoliday: false, weekendWeight: 1,
   statusReason: null, excludedUntil: null, clinicId: null, phone: null, email: '', role: 'Officer', enabled: true,
-  blockedWeekdays: [], blockedReason: null,
+  blockedWeekdays: [], blockedReason: null, duty: 'Primary', department: null, managesDuties: [],
 }
+
+/** Second callers and specialists are OMFS or PAEDS. */
+const hasDepartment = (d: Duty) => d === 'Second' || d === 'Specialist'
+/** People on a rota other than the first caller's may be added without a sign-in (e.g. DSAs during the trial). */
+const loginOptional = (v: { duty: Duty; role: AccountRole }) => v.duty !== 'Primary' && v.role === 'Officer'
+const dutyText = (p: { duty: Duty; department: Department | null }) =>
+  DUTY_LABEL[p.duty] + (p.department ? ` ${DEPARTMENT_LABEL[p.department]}` : '')
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -82,9 +89,10 @@ export function PeopleTab() {
   const [account, setAccount] = useState<AccountFilter | null>(null)
   const [role, setRole] = useState<string | null>(null)
   const [flag, setFlag] = useState<FlagFilter | null>(null)
-  const filtered = !!(search.trim() || stateId || districtId || clinicId || account || role || flag)
+  const [duty, setDuty] = useState<string | null>(null)
+  const filtered = !!(search.trim() || stateId || districtId || clinicId || account || role || flag || duty)
   const clearFilters = () => {
-    setSearch(''); setStateId(null); setDistrictId(null); setClinicId(null); setAccount(null); setRole(null); setFlag(null)
+    setSearch(''); setStateId(null); setDistrictId(null); setClinicId(null); setAccount(null); setRole(null); setFlag(null); setDuty(null)
   }
   const [editing, setEditing] = useState<{ person: AdminPerson | null; value: UpsertPerson } | null>(null)
   const [changing, setChanging] = useState<{ person: AdminPerson; to: 'Excluded' | 'Left' } | null>(null)
@@ -150,6 +158,7 @@ export function PeopleTab() {
         && (!account || accountMatches(p, account))
         && (!role || p.role === role)
         && (!flag || flagMatches(p, flag))
+        && (!duty || (onRota(p.role) && p.duty === duty))
         && (!s || p.name.toLowerCase().includes(s) || p.code.toLowerCase().includes(s) || p.email?.includes(s)
           || p.phone?.replace(/\D/g, '').includes(s.replace(/\D/g, '') || '-')))
       // Like the sheet: grouped by state, district, then clinic.
@@ -157,9 +166,10 @@ export function PeopleTab() {
         || last(a.district).localeCompare(last(b.district))
         || last(a.clinicName).localeCompare(last(b.clinicName))
         || a.sortOrder - b.sortOrder)
-  }, [people.data, search, status, stateId, districtId, clinicId, account, role, flag])
+  }, [people.data, search, status, stateId, districtId, clinicId, account, role, flag, duty])
 
-  const needEmail = (people.data ?? []).filter(p => !p.email && p.status !== 'Left').length
+  const needEmail = (people.data ?? []).filter(p => !p.email && p.status !== 'Left' && !loginOptional(p)).length
+  const dutiesHere = new Set((people.data ?? []).filter(p => onRota(p.role)).map(p => p.duty))
 
   if (people.isLoading || clinics.isLoading || states.isLoading) return <Loading />
   if (people.error || clinics.error || states.error) return <ErrorBox error={people.error ?? clinics.error ?? states.error} />
@@ -205,6 +215,10 @@ export function PeopleTab() {
         <Select placeholder="All districts" clearable searchable w={170} value={districtId} data={districtOptions}
           onChange={v => { setDistrictId(v); setClinicId(null) }} />
         <Select placeholder="All clinics" clearable searchable w={200} value={clinicId} data={clinicChoices} onChange={setClinicId} />
+        {dutiesHere.size > 1 && (
+          <Select placeholder="Every rota" clearable w={170} value={duty} onChange={setDuty}
+            data={DUTIES.filter(d => dutiesHere.has(d)).map(d => ({ value: d, label: DUTY_LABEL[d] }))} />
+        )}
         <Select placeholder="Any role" clearable w={170} value={role} onChange={setRole}
           data={ROLES.map(r => ({ value: r.value, label: r.label }))} />
         <Select placeholder="Any sign-in" clearable w={220} value={account} data={ACCOUNT_FILTERS}
@@ -239,6 +253,7 @@ export function PeopleTab() {
                   <Table.Td><Text size="sm" c="var(--text-2)">{p.code}</Text></Table.Td>
                   <Table.Td>
                     <Text fw={500} size="sm">{p.name}</Text>
+                    {onRota(p.role) && p.duty !== 'Primary' && <Badge size="xs" variant="light" mr={4}>{dutyText(p)}</Badge>}
                     {p.role !== 'Officer' && (
                       <Badge size="xs" variant="light" color="gray">
                         {p.role === 'Supervisor' ? 'Supervisor, not on rota' : 'Admin'}
@@ -258,6 +273,7 @@ export function PeopleTab() {
                             : !p.invited ? <Badge size="xs" color="gray" variant="light">Not invited</Badge>
                             : p.invitePending && <Badge size="xs" color="yellow" variant="light">Invited</Badge>}
                         </>
+                      : loginOptional(p) ? <Text span size="sm" c="dimmed">No sign-in</Text>
                       : <Badge size="sm" color="yellow" variant="light">Email needed</Badge>}
                   </Table.Td>
                   <Table.Td>
@@ -376,6 +392,7 @@ const toUpsert = (p: AdminPerson): UpsertPerson => ({
   weekendWeight: p.weekendWeight, statusReason: p.statusReason, excludedUntil: p.excludedUntil,
   clinicId: p.clinicId, phone: p.phone, email: p.email ?? '', role: p.role, enabled: p.enabled,
   blockedWeekdays: p.blockedWeekdays, blockedReason: p.blockedReason,
+  duty: p.duty, department: p.department, managesDuties: p.managesDuties ?? [],
 })
 
 /** Clinics grouped under "District, State". */
@@ -476,12 +493,18 @@ function PersonModal({ editing, clinics, onClose, onSaved, onInvited }: {
   onInvited: (name: string, email: string, invite: InviteResult) => void
 }) {
   const { person } = editing
-  const meId = useMe().data?.accountId
+  const me = useMe().data
+  const meId = me?.accountId
   const isSelf = !!person && person.id === meId
   const [v, setV] = useState(editing.value)
   const set = <K extends keyof UpsertPerson>(k: K, value: UpsertPerson[K]) => setV(s => ({ ...s, [k]: value }))
   const rota = onRota(v.role)
-  const willInvite = !person?.invited && (!rota || v.status !== 'Left')
+  const noLogin = loginOptional(v) && !v.email.trim()
+  const willInvite = !noLogin && !person?.invited && (!rota || v.status !== 'Left')
+  // An admin who runs some rotas only adds people to those; giving someone rotas to run is for whoever runs them all.
+  const myDuties = me?.duties ?? DUTIES
+  const allDuties = me?.duties == null
+  const roles = allDuties ? ROLES : ROLES.filter(r => r.value !== 'Supervisor')
 
   const save = useMutation({
     mutationFn: () => {
@@ -508,22 +531,49 @@ function PersonModal({ editing, clinics, onClose, onSaved, onInvited }: {
               onChange={e => set('code', e.currentTarget.value || null)} maxLength={32} />
           </SimpleGrid>
           <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput label="Email" type="email" required value={v.email} onChange={e => set('email', e.currentTarget.value)}
-              maxLength={254} description={willInvite ? 'Their sign-in. Saving sends them a temporary password.' : 'Their sign-in.'} />
+            <TextInput label="Email" type="email" required={!loginOptional(v)} value={v.email} onChange={e => set('email', e.currentTarget.value)}
+              maxLength={254} description={noLogin ? 'Optional for this rota: without one they stay on the rota but can’t sign in; you enter their leave.'
+                : willInvite ? 'Their sign-in. Saving sends them a temporary password.' : 'Their sign-in.'} />
             <TextInput label="Phone" value={v.phone ?? ''} onChange={e => set('phone', e.currentTarget.value || null)} maxLength={32} />
           </SimpleGrid>
           <Stack gap={4}>
             <Text fw={500} size="sm">Role</Text>
             <SegmentedControl value={v.role} onChange={x => set('role', x as AccountRole)} disabled={isSelf}
-              data={ROLES.map(r => ({ value: r.value, label: r.label }))} />
+              data={roles.map(r => ({ value: r.value, label: r.label }))} />
             <Text size="xs" c="dimmed">{isSelf ? "You can't change your own role." : ROLES.find(r => r.value === v.role)?.help}</Text>
           </Stack>
+          {rota && (
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <Select label="Rota" description="Each rota has its own periods, leave and publish." allowDeselect={false}
+                data={myDuties.map(d => ({ value: d, label: DUTY_LABEL[d] }))} value={v.duty}
+                onChange={x => setV(s => ({ ...s, duty: x as Duty, department: hasDepartment(x as Duty) ? s.department : null }))} />
+              {hasDepartment(v.duty) && (
+                <Stack gap={4}>
+                  <Text fw={500} size="sm">Department</Text>
+                  <SegmentedControl value={v.department ?? ''} onChange={x => set('department', x as Department)}
+                    data={[{ value: 'Omfs', label: 'OMFS' }, { value: 'Paeds', label: 'PAEDS' }]} />
+                </Stack>
+              )}
+            </SimpleGrid>
+          )}
+          {allDuties && (v.role === 'Admin' || v.role === 'Supervisor') && (
+            <Chip.Group multiple value={v.managesDuties} onChange={x => set('managesDuties', x as Duty[])}>
+              <Text size="sm" fw={500}>{v.role === 'Admin' ? 'Also runs these rotas' : 'Runs these rotas'}</Text>
+              <Text size="xs" c="dimmed">
+                {v.role === 'Admin' ? 'An admin always runs their own rota. ' : 'None ticked: every rota. '}
+                They see and change only these rotas' periods and people.
+              </Text>
+              <Group gap={6}>
+                {DUTIES.filter(d => v.role === 'Supervisor' || d !== v.duty).map(d => <Chip key={d} value={d} size="xs">{DUTY_LABEL[d]}</Chip>)}
+              </Group>
+            </Chip.Group>
+          )}
           {person && (
             <Switch label="Can sign in" checked={v.enabled} disabled={isSelf} onChange={e => set('enabled', e.currentTarget.checked)}
               description={isSelf ? "You can't disable yourself." : 'Switching it off signs them out straight away.'} />
           )}
           {rota && (
-            <Select label="Clinic" required={!person}
+            <Select label="Clinic" required={!person && v.duty === 'Primary'}
               placeholder={clinics.length ? 'Pick a clinic' : 'Add clinics first (Clinics & districts)'}
               data={clinicOptions(clinics)} value={v.clinicId} onChange={id => set('clinicId', id)} clearable={!!person} searchable />
           )}
@@ -567,7 +617,8 @@ function PersonModal({ editing, clinics, onClose, onSaved, onInvited }: {
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>Cancel</Button>
             <Button type="submit" loading={save.isPending}
-              disabled={!v.name.trim() || !v.email.trim() || (!person && rota && !v.clinicId)
+              disabled={!v.name.trim() || (!v.email.trim() && !loginOptional(v)) || (!person && rota && v.duty === 'Primary' && !v.clinicId)
+                || (rota && hasDepartment(v.duty) && !v.department)
                 || (rota && v.status !== 'OnCall' && !v.statusReason?.trim())}>
               {willInvite ? (person ? 'Save and invite' : 'Add and invite') : 'Save'}
             </Button>

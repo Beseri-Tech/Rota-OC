@@ -176,7 +176,13 @@ public static class RotaReportPdf
         {
             s.Spacing(6);
             s.Item().Text("One row per day, as published. Weekend and public holiday shifts are shaded.").FontColor(Muted);
-            s.Item().Table(t =>
+            if (d.Slots is { } slots)
+            {
+                s.Item().Text(d.Days.Count > 0 ? "Day call" : "Specialist cover").Bold().FontColor(BrandDark);
+                s.Item().Element(x => Grid(x, slots.Columns, slots.Days));
+                if (d.Days.Count > 0) s.Item().PaddingTop(4).Text("On call").Bold().FontColor(BrandDark);
+            }
+            if (d.Days.Count > 0) s.Item().Table(t =>
             {
                 t.ColumnsDefinition(cd => { cd.ConstantColumn(78); cd.ConstantColumn(36); cd.RelativeColumn(); cd.ConstantColumn(110); });
                 t.Header(h =>
@@ -200,6 +206,11 @@ public static class RotaReportPdf
         col.Item().Element(x => Section(x, "3", "Why each officer is on each day", s =>
         {
             s.Spacing(6);
+            if (d.Days.Count == 0)
+            {
+                s.Item().Text("This rota is entered by hand, so there are no generator reasons to show.").FontColor(Muted);
+                return;
+            }
             s.Item().Text(
                 "The generator spreads shifts so everyone gets the same number of shifts, weekend and public holiday duty is shared fairly " +
                 "(taking earlier rotas into account), nobody is placed on leave, blocked or clinic-blocked days, and preferred dates are " +
@@ -357,6 +368,44 @@ public static class RotaReportPdf
     });
 
     // ---------------- building blocks ----------------
+
+    /// <summary>The month timetable everyone works from: every rota's slots side by side, one row per day, on landscape pages.</summary>
+    public static byte[] Timetable(string title, IReadOnlyList<string> columns, IReadOnlyList<Rota.Core.Excel.GridDay> days) => Document.Create(doc =>
+        doc.Page(p =>
+        {
+            Setup(p, 28);
+            p.Size(PageSizes.A4.Landscape());
+            p.Header().PaddingBottom(8).Row(r =>
+            {
+                r.RelativeItem().Text(title).FontSize(15).Bold().FontColor(BrandDark);
+                r.AutoItem().AlignBottom().Text(Credit).FontSize(7).FontColor(Muted);
+            });
+            p.Content().Element(x => Grid(x, columns, days));
+            p.Footer().AlignRight().Text(t => { t.CurrentPageNumber(); t.Span(" / "); t.TotalPages(); });
+        }))
+        .WithMetadata(new DocumentMetadata { Title = title, Author = Credit, Creator = "Rota-OC" })
+        .GeneratePdf();
+
+    /// <summary>Date, day, then one column per slot; weekends and public holidays shaded, the holiday named under the day.</summary>
+    private static void Grid(IContainer c, IReadOnlyList<string> columns, IReadOnlyList<Rota.Core.Excel.GridDay> days) => c.Table(t =>
+    {
+        t.ColumnsDefinition(cd => { cd.ConstantColumn(70); cd.ConstantColumn(60); foreach (var _ in columns) cd.RelativeColumn(); });
+        t.Header(h =>
+        {
+            HeadCell(h.Cell(), "Date"); HeadCell(h.Cell(), "Day");
+            foreach (var col in columns) HeadCell(h.Cell(), col);
+        });
+        foreach (var day in days)
+        {
+            string bg = day.IsWeekendHoliday ? Tint : "#ffffff";
+            // Shaded edge to edge, and tight enough for a 31-day month on one page.
+            IContainer C(IContainer x) => x.Background(bg).BorderBottom(0.5f).BorderColor(Line).PaddingVertical(1.6f).PaddingHorizontal(3);
+            t.Cell().Element(C).Text(Date(day.Date));
+            t.Cell().Element(C).Text(day.HolidayName ?? day.Date.ToString("ddd", CultureInfo.InvariantCulture))
+                .FontColor(day.HolidayName is null ? Muted : "#067647");
+            foreach (var name in day.Cells) t.Cell().Element(C).Text(name ?? "");
+        }
+    });
 
     private static void Section(IContainer c, string number, string title, Action<ColumnDescriptor> content) => c.Column(col =>
     {

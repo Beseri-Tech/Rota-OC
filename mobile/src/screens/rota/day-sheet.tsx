@@ -3,21 +3,33 @@ import { useRouter } from 'expo-router'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
-import { useMe, useRota } from '@/api/queries'
+import { useMe, usePersonPlace, useRota } from '@/api/queries'
+import type { Duty, ShiftSlot } from '@/api/types'
 import { ContactButtons } from '@/components/contact'
 import { Avatar, Button, Icon, styles as ui } from '@/components/ui'
+import { SLOT_ROLE, useTimetableCell } from '@/screens/home-oncall'
 import { canAskForSwap } from '@/screens/swaps/logic'
 import { radius, space, useTheme } from '@/theme'
 import { todayIso } from '@/utils/dates'
 
-/** Who is on call on one day. Sized to its content (sheet detent fitToContents), so no flex: 1 here. */
-export function DaySheet({ date, periodId }: { date: string; periodId: string }) {
+/**
+ * Who is on call on one day: from the user's own rota (periodId), or another rota's slot (duty and slot, from Home's
+ * other cards) read from the timetable. Sized to its content (sheet detent fitToContents), so no flex: 1 here.
+ */
+export function DaySheet({ date, periodId, duty, slot }: { date: string; periodId?: string; duty?: Duty; slot?: ShiftSlot }) {
   const t = useTheme()
   const { bottom } = useSafeAreaInsets()   // room for Android's 3-button bar (0 with gesture navigation)
   const router = useRouter()
   const rota = useRota(periodId)
   const me = useMe()
-  const day = rota.data?.days.find(d => d.date === date)
+  const other = useTimetableCell(date, duty, slot)
+  const day = duty
+    ? other.day && { ...other.day, personId: other.cell?.personId ?? null, personName: other.cell?.name ?? null, personPhone: other.cell?.phone }
+    : rota.data?.days.find(d => d.date === date)
+  // Their clinic, else their department (second callers and specialists).
+  const place = usePersonPlace(day?.personId).data
+  const placeText = place?.clinicName ?? (place?.department ? `${place.department === 'Paeds' ? 'PAEDS' : 'OMFS'} department` : null)
+  const role = duty && slot ? SLOT_ROLE[duty][slot] ?? 'On call' : 'On-call officer'
   const mine = !!day?.personId && day.personId === me.data?.personId
   const chip = day?.holidayName ?? (day?.isWeekendHoliday ? 'Weekend' : 'Weekday')
 
@@ -40,18 +52,19 @@ export function DaySheet({ date, periodId }: { date: string; periodId: string })
         <View style={styles.person}>
           <Avatar name={day.personName} mine={mine} />
           <View style={{ flex: 1, gap: 2 }}>
-            <Text style={[ui.meta, { color: t.text2 }]}>{mine ? 'On-call officer · You' : 'On-call officer'}</Text>
+            <Text style={[ui.meta, { color: t.text2 }]}>{mine ? `${role} · You` : role}</Text>
             <Text style={[ui.body, { color: t.ink, fontWeight: '600' }]}>{day.personName}</Text>
+            {placeText ? <Text style={[ui.meta, { color: t.text2 }]}>{placeText}</Text> : null}
           </View>
         </View>
       ) : (
         <Text style={[ui.body, { color: t.text2 }]}>
-          {day ? 'No one assigned' : rota.isLoading ? 'Loading...' : 'No rota for this day'}
+          {day ? 'No one assigned' : rota.isLoading || other.isLoading ? 'Loading...' : 'No rota for this day'}
         </Text>
       )}
       {day?.personName && day.personPhone && !mine ? <ContactButtons name={day.personName} phone={day.personPhone} /> : null}
-      {rota.data?.inReview ? <Text style={[ui.meta, { color: t.text2 }]}>This rota is in review and may change.</Text> : null}
-      {mine && canAskForSwap(rota.data, date, todayIso()) ? (
+      {!duty && rota.data?.inReview ? <Text style={[ui.meta, { color: t.text2 }]}>This rota is in review and may change.</Text> : null}
+      {mine && periodId && canAskForSwap(rota.data, date, todayIso()) ? (
         <Button title="Ask for a swap" kind="quiet" onPress={() => router.replace({ pathname: '/swap/new', params: { date, periodId } })} />
       ) : null}
     </View>

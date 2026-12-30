@@ -72,9 +72,8 @@ export function toRanges(dates: Iterable<IsoDate>): [IsoDate, IsoDate][] {
 export const formatRange = ([a, b]: [IsoDate, IsoDate]) =>
   a === b ? formatShort(a) : `${formatShort(a)} – ${formatShort(b)}`
 
-export function todayIso(): IsoDate {
+export function todayIso(now = new Date()): IsoDate {
   // Local calendar date of the user.
-  const now = new Date()
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 

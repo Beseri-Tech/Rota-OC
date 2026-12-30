@@ -5,6 +5,9 @@ namespace Rota.Core.Excel;
 
 public sealed record TimetableDay(DateOnly Date, string? PersonName, bool IsWeekendHoliday, bool IsPublicHoliday);
 
+/// <summary>One day of a timetable with several columns (one name per column; null = nobody or no shift that day).</summary>
+public sealed record GridDay(DateOnly Date, bool IsWeekendHoliday, string? HolidayName, IReadOnlyList<string?> Cells);
+
 public sealed record PersonTotalsRow(string Code, string Name, int Total, int Weekday, int WeekendHoliday);
 
 public sealed record LeaveExportRow(string Name, IReadOnlyCollection<DateOnly> Leave);
@@ -71,6 +74,35 @@ public static class ExcelExports
             ws.Columns().AdjustToContents();
         }
 
+        return Save(wb);
+    }
+
+    /// <summary>One sheet per month: Date, Day, then one column per slot; weekends shaded, public holidays named and green.</summary>
+    public static byte[] Grid(IReadOnlyList<string> columns, IReadOnlyList<GridDay> days)
+    {
+        using var wb = new XLWorkbook();
+        foreach (var month in days.GroupBy(d => (d.Date.Year, d.Date.Month)).OrderBy(g => g.Key))
+        {
+            var ws = wb.Worksheets.Add(new DateOnly(month.Key.Year, month.Key.Month, 1).ToString("MMMM yyyy", CultureInfo.InvariantCulture));
+            ws.Cell(1, 1).Value = "Date";
+            ws.Cell(1, 2).Value = "Day";
+            for (int c = 0; c < columns.Count; c++) ws.Cell(1, c + 3).Value = columns[c];
+            Header(ws.Range(1, 1, 1, columns.Count + 2));
+
+            int row = 2;
+            foreach (var d in month.OrderBy(d => d.Date))
+            {
+                ws.Cell(row, 1).Value = d.Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
+                ws.Cell(row, 2).Value = d.Date.DayOfWeek + (d.HolidayName is { } h ? $" ({h})" : "");
+                for (int c = 0; c < d.Cells.Count; c++) ws.Cell(row, c + 3).Value = d.Cells[c] ?? "";
+                if (d.HolidayName is not null) ws.Cell(row, 2).Style.Fill.BackgroundColor = HolidayFill;
+                else if (d.IsWeekendHoliday) ws.Range(row, 1, row, columns.Count + 2).Style.Fill.BackgroundColor = WeekendFill;
+                row++;
+            }
+            ws.SheetView.FreezeRows(1);
+            ws.Columns().AdjustToContents();
+        }
+        if (wb.Worksheets.Count == 0) wb.Worksheets.Add("Timetable");
         return Save(wb);
     }
 

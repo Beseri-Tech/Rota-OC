@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Badge, Button, Checkbox, Group, Menu, Modal, NumberInput, Paper, SegmentedControl, SimpleGrid, Stack, Table, Text, TextInput,
+  ActionIcon, Badge, Button, Checkbox, Group, Menu, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput,
   Title,
 } from '@mantine/core'
 import { DatePickerInput, DateTimePicker } from '@mantine/dates'
@@ -10,10 +10,12 @@ import {
   IconLockOpen, IconPlus, IconTrash,
 } from '@tabler/icons-react'
 import { useState } from 'react'
-import { api, type IsoDate, type Period, type PeriodDay, type PeriodDayKind, type PointsRow, type UpsertPeriod } from '../../api'
+import { api, DUTIES, type Duty, type IsoDate, type Period, type PeriodDay, type PeriodDayKind, type PointsRow, type UpsertPeriod } from '../../api'
 import { ErrorBox, Loading, StatusBadge } from '../../components/common'
-import { notifyError, notifyOk } from '../../lib'
+import { DUTY_LABEL, notifyError, notifyOk } from '../../lib'
+import { useMe } from '../../auth'
 import { formatLong, formatMoment, formatWeekday, isFuture, todayIso } from '../../dates'
+import { useDuty } from '../../auth'
 
 export function PeriodsTab() {
   return (
@@ -29,7 +31,9 @@ export function PeriodsTab() {
 
 function Periods() {
   const qc = useQueryClient()
-  const periods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods })
+  const { duty } = useDuty()
+  const allPeriods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods })
+  const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty) }
   const [editing, setEditing] = useState<{ id: string | null; value: UpsertPeriod } | null>(null)
   const [pointsFor, setPointsFor] = useState<Period | null>(null)
   const [daysFor, setDaysFor] = useState<Period | null>(null)
@@ -56,13 +60,15 @@ function Periods() {
   return (
     <Paper className="panel" p="md">
       <Group justify="space-between" mb="sm">
-        <Title order={4}>Rota periods</Title>
-        <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ id: null, value: nextPeriod(periods.data!) })}>
+        <Title order={4}>{DUTY_LABEL[duty]} periods</Title>
+        <Button leftSection={<IconPlus size={16} />} onClick={() => setEditing({ id: null, value: { ...nextPeriod(periods.data!), duty } })}>
           New period
         </Button>
       </Group>
       <Text size="sm" c="dimmed" mb="sm">
-        People can enter leave while a period is <b>Open</b> (until its deadline). Lock it to freeze leave, then generate the rota.
+        {duty === 'Specialist'
+          ? <>Specialists don't enter leave: a new period starts as a blank rota. Assign them under <b>Rota</b>, then publish.</>
+          : <>People can enter leave while a period is <b>Open</b> (until its deadline). Lock it to freeze leave, then generate the rota.</>}
       </Text>
       <Table.ScrollContainer minWidth={560}>
       <Table highlightOnHover style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -99,7 +105,7 @@ function Periods() {
                         Lock leave
                       </Menu.Item>
                     )}
-                    {p.status === 'Locked' && (
+                    {p.status === 'Locked' && p.duty !== 'Specialist' && (
                       <Menu.Item leftSection={<IconLockOpen size={16} />} onClick={() => action.mutate({ kind: 'unlock', id: p.id })}>
                         Reopen for leave
                       </Menu.Item>
@@ -139,7 +145,7 @@ function Periods() {
 }
 
 const toUpsert = (p: Period): UpsertPeriod =>
-  ({ name: p.name, startDate: p.startDate, endDate: p.endDate, leaveDeadline: p.leaveDeadline, pointsBudget: p.pointsBudget, excludedPersonIds: p.excludedPersonIds ?? [], opensAt: isFuture(p.opensAt) ? p.opensAt : null })
+  ({ name: p.name, startDate: p.startDate, endDate: p.endDate, leaveDeadline: p.leaveDeadline, pointsBudget: p.pointsBudget, excludedPersonIds: p.excludedPersonIds ?? [], opensAt: isFuture(p.opensAt) ? p.opensAt : null, duty: p.duty })
 
 /** Who used how many leave points, with per-officer top-ups for this period. */
 function PointsModal({ period, onClose }: { period: Period; onClose: () => void }) {
@@ -248,7 +254,8 @@ function PeriodModal({ editing, onClose, onSaved }: {
     ? Math.round((Date.parse(`${range[1]}T00:00:00Z`) - Date.parse(`${range[0]}T00:00:00Z`)) / 86400000) + 1
     : null
   const people = useQuery({ queryKey: ['admin', 'people'], queryFn: api.admin.people })
-  const onCall = (people.data ?? []).filter(x => x.status === 'OnCall' && x.role !== 'Supervisor')
+  const onCall = (people.data ?? []).filter(x => x.status === 'OnCall' && x.role !== 'Supervisor' && x.duty === (v.duty ?? 'Primary'))
+  const myDuties = useMe().data?.duties ?? DUTIES
   const left = new Set(v.excludedPersonIds ?? [])
   const toggle = (id: string, included: boolean) => {
     const next = new Set(left)
@@ -264,6 +271,12 @@ function PeriodModal({ editing, onClose, onSaved }: {
     <Modal opened onClose={onClose} title={editing.id ? 'Edit period' : 'New rota period'}>
       <form onSubmit={e => { e.preventDefault(); save.mutate() }}>
         <Stack>
+          {myDuties.length > 1 && (
+            <Select label="Rota" allowDeselect={false} disabled={!!editing.id}
+              description={editing.id ? 'A period stays on its rota.' : 'Each rota has its own periods; their dates may overlap other rotas’.'}
+              data={myDuties.map(d => ({ value: d, label: DUTY_LABEL[d] }))} value={v.duty ?? 'Primary'}
+              onChange={d => setV({ ...v, duty: d as Duty, excludedPersonIds: [] })} />
+          )}
           <TextInput label="Name" required value={v.name} onChange={e => setV({ ...v, name: e.currentTarget.value })} />
           <DatePickerInput
             type="range"
@@ -286,6 +299,7 @@ function PeriodModal({ editing, onClose, onSaved }: {
             valueFormat="D MMM YYYY"
             numberOfColumns={2}
           />
+          {(v.duty ?? 'Primary') !== 'Specialist' && <>
           <DatePickerInput
             label="Leave deadline"
             description="Last day people can edit their leave. Leave empty to keep it open until you lock it."
@@ -337,6 +351,7 @@ function PeriodModal({ editing, onClose, onSaved }: {
               {people.data && onCall.length === 0 && <Text size="sm" c="dimmed">No officers are on call.</Text>}
             </Stack>
           </Stack>
+          </>}
           {save.error && <Text c="red" size="sm">{save.error.message}</Text>}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>Cancel</Button>

@@ -3,10 +3,10 @@ import { useMutation } from '@tanstack/react-query'
 import { IconAlertTriangle, IconDownload, IconUpload } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api, type Clinic, type ImportResult } from '../../api'
-import { notifyError, notifyOk } from '../../lib'
+import { DEPARTMENT_LABEL, DUTY_LABEL, notifyError, notifyOk } from '../../lib'
 import type { IssuedLogin } from './TempPasswords'
 
-const HEADER = ['Name', 'Code', 'Email', 'Role', 'Phone', 'State', 'District', 'Clinic']
+const HEADER = ['Name', 'Code', 'Email', 'Role', 'Rota', 'Department', 'Phone', 'State', 'District', 'Clinic']
 
 const csvField = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s)
 
@@ -16,8 +16,11 @@ function downloadTemplate(clinics: Clinic[]) {
   const place = c ? [c.state, c.district, c.name] : ['Perlis', 'Kangar', 'KP KANGAR']
   const rows = [
     HEADER,
-    ['Dr Ahmad bin Ali', '', 'ahmad@example.com', 'Officer', '012-3456789', ...place],
-    ['Dr Siti binti Abu', 'D050', 'siti@example.com', 'Supervisor', '', ...place],
+    ['Dr Ahmad bin Ali', '', 'ahmad@example.com', 'Officer', 'First caller', '', '012-3456789', ...place],
+    ['Dr Siti binti Abu', 'D050', 'siti@example.com', 'Supervisor', 'First caller', '', '', ...place],
+    ['Dr Nadia binti Hassan', '', '', 'Officer', 'Second caller', 'OMFS', '', '', '', ''],
+    ['Dr Lim Wei', '', 'lim@example.com', 'Officer', 'Specialist', 'PAEDS', '', '', '', ''],
+    ['Rosnah binti Omar', '', '', 'Officer', 'DSA', '', '', ...place],
   ]
   const blob = new Blob(['﻿' + rows.map(r => r.map(csvField).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' })
   const a = document.createElement('a')
@@ -27,7 +30,7 @@ function downloadTemplate(clinics: Clinic[]) {
   URL.revokeObjectURL(a.href)
 }
 
-/** Officers from a CSV file (or a paste from a spreadsheet): checked first, then added all at once. */
+/** People from a CSV file (or a paste from a spreadsheet): checked first, then added all at once. */
 export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
   clinics: Clinic[]; onClose: () => void; onSaved: () => void; onIssued: (logins: IssuedLogin[]) => void
 }) {
@@ -45,7 +48,7 @@ export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
       if (!result.committed) { setChecked({ csv, result }); return }
       onSaved()
       onClose()
-      notifyOk(`${result.added} officer(s) added${result.invited ? `, ${result.invited} invited` : ''}.`)
+      notifyOk(`${result.added} people added${result.invited ? `, ${result.invited} invited` : ''}.`)
       if (result.passwords.length) onIssued(result.passwords)
     },
     onError: e => notifyError(e, 'Import failed'),
@@ -65,12 +68,15 @@ export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
   const ready = !!result && result.fileErrors.length === 0 && result.rows.length > 0 && problems === 0
 
   return (
-    <Modal opened onClose={onClose} title="Import officers" size="xl">
+    <Modal opened onClose={onClose} title="Import people" size="xl">
       <Stack>
         <Text size="sm">
-          One person per row with the columns <b>{HEADER.join(', ')}</b>. Name, Email, State, District and Clinic are required, and the
-          state, district and clinic must already exist under <i>Clinics &amp; districts</i>. Everyone is invited by email
-          (Role: Officer, Admin or Supervisor, default Officer). A blank Code gets the next D-number. Nothing is added unless every row is valid. Blank rows are skipped.
+          One person per row with the columns <b>{HEADER.join(', ')}</b>. Rota is First caller, Second caller, Specialist or DSA
+          (blank: First caller); second callers and specialists need a Department, OMFS or PAEDS.
+          First callers need an Email and a State, District and Clinic, which must already exist under <i>Clinics &amp; districts</i>.
+          On the other rotas these can be blank: an officer with no email is on the rota without a sign-in, and you enter their leave.
+          Everyone with an email is invited (Role: Officer, Admin or Supervisor, default Officer). A blank Code gets the next D-number.
+          Nothing is added unless every row is valid. Blank rows are skipped.
         </Text>
         <Group>
           <Button variant="default" leftSection={<IconDownload size={16} />} onClick={() => downloadTemplate(clinics)}>
@@ -106,7 +112,7 @@ export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
         {result && result.rows.length > 0 && (
           <>
             <Text size="sm" fw={500} c={problems ? 'red' : 'green'}>
-              {result.rows.length} officer(s){problems ? `, ${problems} with problems (listed above, and at the top of the table)` : ', all ready'}
+              {result.rows.length} people{problems ? `, ${problems} with problems (listed above, and at the top of the table)` : ', all ready'}
             </Text>
             <Paper className="panel">
               <Table.ScrollContainer minWidth={760} mah={360}>
@@ -114,7 +120,7 @@ export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
                   <Table.Thead>
                     <Table.Tr>
                       <Table.Th fw={500} c="var(--text-2)">Row</Table.Th><Table.Th fw={500} c="var(--text-2)">Name</Table.Th><Table.Th fw={500} c="var(--text-2)">Problems</Table.Th><Table.Th fw={500} c="var(--text-2)">Sign-in</Table.Th>
-                      <Table.Th fw={500} c="var(--text-2)">Clinic</Table.Th>
+                      <Table.Th fw={500} c="var(--text-2)">Rota</Table.Th><Table.Th fw={500} c="var(--text-2)">Clinic</Table.Th>
                     </Table.Tr>
                   </Table.Thead>
                   <Table.Tbody>
@@ -130,7 +136,11 @@ export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
                         <Table.Td>
                           {r.email
                             ? <><Text size="sm">{r.email}</Text>{r.role === 'Admin' && <Badge size="xs" color="gray" variant="light">Admin</Badge>}</>
-                            : <Text size="sm" c="dimmed">No invite</Text>}
+                            : <Text size="sm" c="dimmed">{r.duty === 'Primary' ? 'No invite' : 'No sign-in'}</Text>}
+                        </Table.Td>
+                        <Table.Td>
+                          {DUTY_LABEL[r.duty]}
+                          {r.department && <Text size="xs" c="dimmed">{DEPARTMENT_LABEL[r.department]}</Text>}
                         </Table.Td>
                         <Table.Td>
                           {r.clinic ?? '–'}
@@ -148,7 +158,7 @@ export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
           {ready
-            ? <Button onClick={() => commit.mutate()} loading={commit.isPending}>Add {result.rows.length} officer(s)</Button>
+            ? <Button onClick={() => commit.mutate()} loading={commit.isPending}>Add {result.rows.length} people</Button>
             : <Button onClick={() => check.mutate(csv)} loading={check.isPending} disabled={!csv.trim()}>Check</Button>}
         </Group>
       </Stack>

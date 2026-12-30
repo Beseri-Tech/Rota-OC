@@ -35,6 +35,12 @@ const toInput = (d: Draft): EtapRowInput => ({
 /** The officer's monthly ETAP claim: their on-call days, worked out against the rota and their cases, then the filled-in form. */
 export function EtapPage() {
   const me = useMe().data
+  if (me?.duty === 'Dsa') return <Navigate to="/home" replace />
+  return <Etap />
+}
+
+function Etap() {
+  const me = useMe().data
   const [month, setMonth] = useState(todayIso().slice(0, 7) + '-01')
   const ym = month.slice(0, 7)
   const claim = useQuery({ queryKey: ['etap', ym], queryFn: () => api.etap.get(ym), enabled: !!me?.personId, gcTime: 0 })

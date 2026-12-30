@@ -17,6 +17,16 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
     /// <summary>The hospital this request works in, from the login cookie.</summary>
     public Guid? FacilityId => http?.HttpContext?.User.FacilityId();
 
+    /// <summary>
+    /// The duties (rotas) this request sees, from the login: an officer their own, an admin their own plus the ones they run.
+    /// null = all (masters, supervisors without a list, background services). Scopes periods, runs and people like
+    /// <see cref="FacilityId"/> scopes hospitals.
+    /// </summary>
+    public int? DutyMask => (int?)http?.HttpContext?.User.DutyMask();
+
+    /// <summary><see cref="DutyMask"/> for the query filters: every bit set when there is none.</summary>
+    public int DutyBits => DutyMask ?? -1;
+
     public DbSet<Facility> Facilities => Set<Facility>();
     public DbSet<AppSetting> Settings => Set<AppSetting>();
     public DbSet<OnCallCase> Cases => Set<OnCallCase>();
@@ -28,6 +38,9 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
 
     /// <summary>The people on the rota (officers and on-call admins): every rota, leave and tally list starts here.</summary>
     public IQueryable<Person> Officers => People.Where(p => p.Role == AccountRole.Officer || p.Role == AccountRole.Admin);
+
+    /// <summary>The people on one duty's rota: a period's pool.</summary>
+    public IQueryable<Person> Pool(Duty duty) => Officers.Where(p => p.Duty == duty);
     public DbSet<State> States => Set<State>();
     public DbSet<District> Districts => Set<District>();
     public DbSet<Clinic> Clinics => Set<Clinic>();
@@ -70,6 +83,9 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
             e.Property(p => p.ResetTokenHash).HasMaxLength(64);
             e.Ignore(p => p.OnRota);
             e.Ignore(p => p.IsAdmin);
+            e.Ignore(p => p.VisibleDuties);
+            e.Property(p => p.Duty).HasDefaultValue(Duty.Primary).HasSentinel((Duty)0);
+            e.Property(p => p.Department).HasConversion<string>().HasMaxLength(8);
             e.ToTable(t => t.HasCheckConstraint("ck_people_facility", "\"Role\" = 'Master' OR \"FacilityId\" IS NOT NULL"));
             e.Property(p => p.Code).HasMaxLength(32);
             e.Property(p => p.Name).HasMaxLength(200);
@@ -120,6 +136,7 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
             e.Property(p => p.Name).HasMaxLength(100);
             e.Property(p => p.Status).HasConversion<string>().HasMaxLength(16);
             e.HasIndex(p => p.FacilityId);
+            e.Property(p => p.Duty).HasDefaultValue(Duty.Primary).HasSentinel((Duty)0);
             e.HasOne<Facility>().WithMany().HasForeignKey(p => p.FacilityId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(p => p.Runs).WithOne(r => r.Period).HasForeignKey(r => r.PeriodId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -222,7 +239,7 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
         b.Entity<ShiftAssignment>(e =>
         {
             e.ToTable("shift_assignments");
-            e.HasKey(a => new { a.RunId, a.Date });
+            e.HasKey(a => new { a.RunId, a.Slot, a.Date });
             e.HasIndex(a => a.PersonId);
             e.HasOne(a => a.Person).WithMany().HasForeignKey(a => a.PersonId).OnDelete(DeleteBehavior.Restrict);
         });
@@ -415,8 +432,11 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
     {
         // EF reads FacilityId afresh for every query. Children are scoped through their officer or period, so a lookup by
         // their own id (a run, a leave approval, a swap...) can't reach another hospital either.
-        b.Entity<Person>().HasQueryFilter(p => FacilityId == null || p.FacilityId == FacilityId);
-        b.Entity<RotaPeriod>().HasQueryFilter(p => FacilityId == null || p.FacilityId == FacilityId);
+        // Duties: someone who runs only the DSA rota sees DSA people and periods (plus themself and the supervisors).
+        b.Entity<Person>().HasQueryFilter(p => (FacilityId == null || p.FacilityId == FacilityId) &&
+            (p.Role == AccountRole.Supervisor || p.Role == AccountRole.Master || ((int)p.Duty & DutyBits) != 0));
+        b.Entity<RotaPeriod>().HasQueryFilter(p => (FacilityId == null || p.FacilityId == FacilityId) &&
+            ((int)p.Duty & DutyBits) != 0);
         b.Entity<ChangeLog>().HasQueryFilter(c => FacilityId == null || c.FacilityId == FacilityId);
         b.Entity<Feedback>().HasQueryFilter(f => FacilityId == null || f.FacilityId == FacilityId);
         b.Entity<SuratArahan>().HasQueryFilter(s => FacilityId == null || s.FacilityId == FacilityId);
@@ -432,10 +452,12 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
         b.Entity<PeakDay>().HasQueryFilter(h => FacilityId == null ||
             Set<Facility>().Any(f => f.Id == FacilityId && f.District!.StateId == h.StateId));
 
-        b.Entity<RotaRun>().HasQueryFilter(r => FacilityId == null ||
-            Set<RotaPeriod>().Any(p => p.Id == r.PeriodId && p.FacilityId == FacilityId));
-        b.Entity<ShiftAssignment>().HasQueryFilter(a => FacilityId == null ||
-            Set<RotaRun>().Any(r => r.Id == a.RunId && Set<RotaPeriod>().Any(p => p.Id == r.PeriodId && p.FacilityId == FacilityId)));
+        b.Entity<RotaRun>().HasQueryFilter(r => 
+            Set<RotaPeriod>().Any(p => p.Id == r.PeriodId && (FacilityId == null || p.FacilityId == FacilityId) &&
+                                       ((int)p.Duty & DutyBits) != 0));
+        b.Entity<ShiftAssignment>().HasQueryFilter(a => 
+            Set<RotaRun>().Any(r => r.Id == a.RunId && Set<RotaPeriod>().Any(p => p.Id == r.PeriodId &&
+                (FacilityId == null || p.FacilityId == FacilityId) && ((int)p.Duty & DutyBits) != 0)));
         b.Entity<PeriodDay>().HasQueryFilter(d => FacilityId == null ||
             Set<RotaPeriod>().Any(p => p.Id == d.PeriodId && p.FacilityId == FacilityId));
         b.Entity<PeriodExclusion>().HasQueryFilter(x => FacilityId == null ||

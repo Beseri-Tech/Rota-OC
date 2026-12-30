@@ -1,5 +1,5 @@
 import { addDays, eachMonthOfInterval, endOfMonth, format, getDay, parseISO } from 'date-fns'
-import { useLocalSearchParams, useRouter } from 'expo-router'
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 
@@ -76,6 +76,14 @@ export function Rota() {
     router.push({ pathname: '/day/[date]', params: { date: d.date, periodId: period!.id } })
 
   return (
+    <>
+    {/* Every rota's shifts for the month (first and second caller, DSA, specialists). */}
+    <Stack.Screen options={{ headerRight: () => (
+      <Pressable onPress={() => router.push('/(tabs)/(rota)/timetable')} accessibilityRole="button" hitSlop={8} style={styles.headerButton}>
+        <Icon name={{ ios: 'tablecells', md: 'table_view' }} color={t.brand} size={20} />
+        <Text style={[ui.meta, { color: t.brand, fontWeight: '600' }]}>Timetable</Text>
+      </Pressable>
+    ) }} />
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       contentContainerStyle={styles.page}
@@ -200,6 +208,7 @@ export function Rota() {
       )}
       <Freshness updatedAt={rota.dataUpdatedAt} error={rota.data ? rota.error : null} onRetry={refresh} />
     </ScrollView>
+    </>
   )
 }
 
@@ -221,6 +230,7 @@ function Legend({ t }: { t: Theme }) {
 }
 
 const styles = StyleSheet.create({
+  headerButton: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 4 },
   page: { paddingHorizontal: space.page, paddingTop: space.md, gap: space.md, paddingBottom: space.xl },
   picker: { flexDirection: 'row', alignItems: 'center', gap: space.sm + 4, minHeight: 60, borderRadius: radius.card, borderWidth: 1, paddingHorizontal: space.md },
   backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', justifyContent: 'flex-end' },

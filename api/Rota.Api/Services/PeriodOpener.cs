@@ -48,7 +48,7 @@ public sealed class PeriodOpener(IServiceScopeFactory scopes, TimeProvider time,
 
             if (left <= TimeSpan.Zero)
             {
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"Apply leave: {p.Name}",
+                await notify.ToOnCallOfficersAsync(p.Duty, Notifier.PeriodOpen, $"Apply leave: {p.Name}",
                     $"Open now for {range}.{deadline}", $"/my-leave?period={p.Id}", email: true, ct, excluded, p.FacilityId,
                     emailBody: $"Leave entry for the {p.Name} rota ({range}) is now open.{deadline}");
                 p.OpenNoticeSentAt = now;
@@ -56,13 +56,13 @@ public sealed class PeriodOpener(IServiceScopeFactory scopes, TimeProvider time,
             }
             else if (left <= TimeSpan.FromHours(1) && p.HourReminderSentAt is null)
             {
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{p.Name} leave opens in 1 hour",
+                await notify.ToOnCallOfficersAsync(p.Duty, Notifier.PeriodOpen, $"{p.Name} leave opens in 1 hour",
                     $"Opens {clock.Format(p.OpensAt.Value)} ({range}).", $"/my-leave?period={p.Id}", email: false, ct, excluded, p.FacilityId);
                 p.HourReminderSentAt = p.DayReminderSentAt = now;
             }
             else if (left <= TimeSpan.FromHours(24) && p.DayReminderSentAt is null)
             {
-                await notify.ToOnCallOfficersAsync(Notifier.PeriodOpen, $"{p.Name} leave opens tomorrow",
+                await notify.ToOnCallOfficersAsync(p.Duty, Notifier.PeriodOpen, $"{p.Name} leave opens tomorrow",
                     $"Opens {clock.Format(p.OpensAt.Value)} for {range}.", $"/my-leave?period={p.Id}", email: true, ct, excluded, p.FacilityId);
                 p.DayReminderSentAt = now;
             }

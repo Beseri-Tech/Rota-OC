@@ -7,6 +7,7 @@ import { useMe } from '../auth'
 import { ErrorBox, Legend, Loading, PageHeader, PeriodSelect, StatusBadge } from '../components/common'
 import { defaultPeriod, pick, usePhone } from '../lib'
 import { dayOfMonth, formatDow, formatLong, formatMonth, monthsBetween, todayIso } from '../dates'
+import { useDuty } from '../auth'
 
 const ALL = 'all'
 
@@ -19,7 +20,9 @@ export function OverviewPage() {
   const myId = useMe().data?.personId ?? null
   const phone = usePhone()
 
-  const periods = useQuery({ queryKey: ['periods'], queryFn: () => api.periods() })
+  const { duty } = useDuty()
+  const allPeriods = useQuery({ queryKey: ['periods'], queryFn: () => api.periods() })
+  const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty) }
   const periodId = pick(periods.data, chosenId, defaultPeriod(periods.data))?.id ?? null
 
   const overview = useQuery({
