@@ -29,6 +29,9 @@ export function DaySheet({ date, periodId, duty, slot }: { date: string; periodI
   // Their clinic, else their department (second callers and specialists).
   const place = usePersonPlace(day?.personId).data
   const placeText = place?.clinicName ?? (place?.department ? `${place.department === 'Paeds' ? 'PAEDS' : 'OMFS'} department` : null)
+  // The same rota's other lines that day: second callers' day call, the PAEDS specialist.
+  const ownDuty = rota.data?.period.duty ?? 'Primary'
+  const others = duty ? [] : (rota.data?.days ?? []).filter(d => d.date === date && d !== day && d.personName)
   const role = duty && slot ? SLOT_ROLE[duty][slot] ?? 'On call' : 'On call'
   const mine = !!day?.personId && day.personId === me.data?.personId
   const chip = day?.holidayName ?? (day?.isWeekendHoliday ? 'Weekend' : 'Weekday')
@@ -63,6 +66,11 @@ export function DaySheet({ date, periodId, duty, slot }: { date: string; periodI
         </Text>
       )}
       {day?.personName && day.personPhone && !mine ? <ContactButtons name={day.personName} phone={day.personPhone} /> : null}
+      {others.map(d => (
+        <Text key={d.slot} style={[ui.body, { color: t.text2 }]}>
+          {(d.slot && SLOT_ROLE[ownDuty][d.slot]) ?? 'On call'}: <Text style={{ color: t.ink, fontWeight: '600' }}>{d.personName}{d.personId === me.data?.personId ? ' (you)' : ''}</Text>
+        </Text>
+      ))}
       {!duty && rota.data?.inReview ? <Text style={[ui.meta, { color: t.text2 }]}>This rota is in review and may change.</Text> : null}
       {mine && periodId && canAskForSwap(rota.data, date, todayIso()) ? (
         <Button title="Ask for a swap" kind="quiet" onPress={() => router.replace({ pathname: '/swap/new', params: { date, periodId } })} />

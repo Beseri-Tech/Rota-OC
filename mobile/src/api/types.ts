@@ -14,6 +14,8 @@ export interface Period {
 export interface RotaDay {
   date: IsoDate; isWeekendHoliday: boolean; holidayName: string | null
   personId: string | null; personName: string | null; isManual: boolean
+  /** Second callers have up to three rows a day (on call, two day calls), specialists two; on call comes first. */
+  slot?: ShiftSlot
   /** The assigned officer's phone, when they have one: for Call and WhatsApp. */
   personPhone?: string | null
 }

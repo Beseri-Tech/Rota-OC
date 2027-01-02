@@ -109,6 +109,23 @@ public class AuthTests(ApiFixture fixture) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Signing_in_works_while_someone_on_another_rota_is_still_signed_in()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        async Task<string> Add(string name, string email, Duty duty) => (await Read<SavePersonResult>(await admin.PostAsJsonAsync("/api/admin/people",
+            new UpsertPersonRequest(name, null, Email: email, Duty: duty), ApiFixture.Json))).Invite!.TempPassword!;
+        string first = await Add("Dr First", "first@test.local", Duty.Primary);
+        string dsa = await Add("Dsa Two", "dsa@test.local", Duty.Dsa);
+
+        var browser = NewClient(app);   // one browser, one cookie jar
+        (await browser.PostAsJsonAsync("/api/auth/login", new { email = "first@test.local", password = first })).EnsureSuccessStatusCode();
+        var me = await Read<MeDto>(await browser.PostAsJsonAsync("/api/auth/login", new { email = "dsa@test.local", password = dsa }));
+        Assert.Equal("Dsa Two", me.PersonName);
+        Assert.Equal("dsa@test.local", (await Read<MeDto>(await browser.GetAsync("/api/auth/me"))).Email);
+    }
+
+    [Fact]
     public async Task Officers_only_touch_their_own_leave_and_admins_bypass_the_limits()
     {
         await using var app = fixture.CreateApp();

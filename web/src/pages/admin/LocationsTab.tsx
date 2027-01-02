@@ -118,13 +118,13 @@ export function LocationsTab() {
                   onClick={() => setForm({ level: 'clinic', id: null, name: '', parentId: newClinicDistrict })}>Add clinic</Button>
               </Group>
             </Group>
-            <Table.ScrollContainer minWidth={560}>
+            <Table.ScrollContainer minWidth={300}>
               <Table highlightOnHover verticalSpacing={6} style={{ fontVariantNumeric: 'tabular-nums' }}>
                 <Table.Thead>
                   <Table.Tr>
                     <Table.Th fw={500} c="var(--text-2)">Clinic</Table.Th>
                     <Table.Th fw={500} c="var(--text-2)">District</Table.Th>
-                    <Table.Th ta="right" fw={500} c="var(--text-2)">People here</Table.Th>
+                    <Table.Th ta="right" fw={500} c="var(--text-2)">People</Table.Th>
                     <Table.Th w={90} />
                   </Table.Tr>
                 </Table.Thead>
@@ -275,12 +275,12 @@ function LocationModal({ form: initial, states, onClose, onSaved }: {
             </Stack>
           )}
           {save.error && <Text c="red" size="sm">{save.error.message}</Text>}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>Cancel</Button>
+          <Group justify="flex-end" gap="xs">
+            {(id || level === 'state') && <Button variant="default" onClick={onClose}>Cancel</Button>}
             {!id && level !== 'state' && (
-              <Button variant="light" loading={save.isPending && save.variables} disabled={!ready || save.isPending} onClick={() => save.mutate(true)}>Save and add another</Button>
+              <Button variant="light" px="sm" loading={save.isPending && save.variables} disabled={!ready || save.isPending} onClick={() => save.mutate(true)}>Save and add another</Button>
             )}
-            <Button type="submit" loading={save.isPending && !save.variables} disabled={!ready || save.isPending}>{id ? 'Save' : `Add ${level}`}</Button>
+            <Button type="submit" px="sm" loading={save.isPending && !save.variables} disabled={!ready || save.isPending}>{id ? 'Save' : `Add ${level}`}</Button>
           </Group>
         </Stack>
       </form>

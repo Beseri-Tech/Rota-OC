@@ -38,7 +38,9 @@ const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Frida
 const STATUS_LABEL: Record<OfficerStatus, string> = { OnCall: 'On call', Excluded: 'Excluded', Left: 'Left' }
 const STATUS_COLOR: Record<OfficerStatus, string> = { OnCall: 'green', Excluded: 'yellow', Left: 'gray' }
 
-type StatusFilter = OfficerStatus | 'All'
+type StatusFilter = OfficerStatus | 'OffRota' | 'All'
+/** Everyone is in one tab: someone not on any rota isn't "On call" (unless they have left or are excluded). */
+const tabOf = (p: AdminPerson): Exclude<StatusFilter, 'All'> => (p.status === 'OnCall' && !p.onRota ? 'OffRota' : p.status)
 
 /** Sign-in state, for the sign-in filter. */
 type AccountFilter = 'email' | 'pending' | 'active' | 'disabled'
@@ -146,22 +148,22 @@ export function PeopleTab() {
   }, [clinics.data, states.data, stateId, districtId])
 
   const counts = useMemo(() => {
-    const c: Record<OfficerStatus, number> = { OnCall: 0, Excluded: 0, Left: 0 }
-    for (const p of people.data ?? []) c[p.status]++
+    const c = { OnCall: 0, OffRota: 0, Excluded: 0, Left: 0 }
+    for (const p of people.data ?? []) c[tabOf(p)]++
     return c
   }, [people.data])
 
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase()
     return (people.data ?? [])
-      .filter(p => (status === 'All' || p.status === status)
+      .filter(p => (status === 'All' || tabOf(p) === status)
         && (!stateId || p.stateId === stateId)
         && (!districtId || p.districtId === districtId)
         && (!clinicId || (clinicId === NO_CLINIC ? !p.clinicId : p.clinicId === clinicId))
         && (!account || accountMatches(p, account))
         && (!role || p.role === role)
         && (!flag || flagMatches(p, flag))
-        && (!duty || (duty === OFF_ROTA ? !p.onRota : p.onRota && p.duty === duty))
+        && (!duty || (p.onRota && p.duty === duty))
         && (!s || p.name.toLowerCase().includes(s) || p.code.toLowerCase().includes(s) || p.email?.includes(s)
           || p.phone?.replace(/\D/g, '').includes(s.replace(/\D/g, '') || '-')))
       // Like the sheet: grouped by state, district, then clinic.
@@ -184,6 +186,7 @@ export function PeopleTab() {
       <Group justify="space-between" wrap="wrap">
         <SegmentedControl value={status} onChange={v => setStatus(v as StatusFilter)} data={[
           { value: 'OnCall', label: `On call (${counts.OnCall})` },
+          { value: 'OffRota', label: `Not on call (${counts.OffRota})` },
           { value: 'Excluded', label: `Excluded (${counts.Excluded})` },
           { value: 'Left', label: `Left (${counts.Left})` },
           { value: 'All', label: 'All' },
@@ -218,7 +221,7 @@ export function PeopleTab() {
           <TextInput aria-label="Search" placeholder="Name, code, email or phone" leftSection={<IconSearch size={16} />} value={search}
             onChange={e => setSearch(e.currentTarget.value)} />
           <Select aria-label="Position" placeholder="Any position" clearable value={duty} onChange={setDuty}
-            data={[...DUTIES.map(d => ({ value: d as string, label: DUTY_LABEL[d] })), { value: OFF_ROTA, label: 'Not on call' }]} />
+            data={DUTIES.map(d => ({ value: d, label: DUTY_LABEL[d] }))} />
           <Select aria-label="Access" placeholder="Any access" clearable value={role} onChange={setRole}
             data={ACCESS.map(r => ({ value: r.value, label: ACCESS_LABEL[r.value] }))} />
           <Select aria-label="Sign-in" placeholder="Any sign-in" clearable value={account} data={ACCOUNT_FILTERS}

@@ -40,7 +40,7 @@ public static class AuthEndpoints
             // A temporary password is never remembered: the officer must choose their own password first.
             await Session.SignInAsync(http, account, null, req.RememberMe && !account.MustChangePassword);
             return Results.Ok(await ToMeAsync(db, account, account.FacilityId, ct));
-        }).AllowAnonymous().RequireRateLimiting(RateLimit);
+        }).AllowAnonymous().AddEndpointFilter(AsVisitor).RequireRateLimiting(RateLimit);
 
         // The phone app's sign-in: same checks as /login, but answers with a bearer access token and a refresh token.
         g.MapPost("/token", async (TokenRequest req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
@@ -67,7 +67,7 @@ public static class AuthEndpoints
             string secret = RotateRefresh(device);
             await db.SaveChangesAsync(ct);
             return Results.Ok(Issue(http, account, device, secret));
-        }).AllowAnonymous().RequireRateLimiting(RateLimit);
+        }).AllowAnonymous().AddEndpointFilter(AsVisitor).RequireRateLimiting(RateLimit);
 
         // Swaps a refresh token for a new pair. A refresh token is good once: a spent one coming back means it leaked.
         g.MapPost("/token/refresh", async (RefreshRequest req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
@@ -167,7 +167,7 @@ public static class AuthEndpoints
                       "If you didn't ask for this, you can ignore this email; your password won't change."), http);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
-        }).AllowAnonymous().RequireRateLimiting(RateLimit);
+        }).AllowAnonymous().AddEndpointFilter(AsVisitor).RequireRateLimiting(RateLimit);
 
         g.MapPost("/reset", async (ResetPasswordRequest req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
         {
@@ -182,7 +182,17 @@ public static class AuthEndpoints
             Mapping.Log(db, http, "account.reset-password", account.OnRota ? account.Id : null, new { account.Email }, account.Id);
             await db.SaveChangesAsync(ct);
             return Results.NoContent();
-        }).AllowAnonymous().RequireRateLimiting(RateLimit);
+        }).AllowAnonymous().AddEndpointFilter(AsVisitor).RequireRateLimiting(RateLimit);
+    }
+
+    /// <summary>
+    /// Runs the request as nobody, even when the browser still holds someone's session: the query filters would
+    /// otherwise hide people outside that person's hospital and rotas, and their sign-in or reset would fail.
+    /// </summary>
+    private static ValueTask<object?> AsVisitor(EndpointFilterInvocationContext ctx, EndpointFilterDelegate next)
+    {
+        ctx.HttpContext.User = new ClaimsPrincipal(new ClaimsIdentity());
+        return next(ctx);
     }
 
     /// <summary>New refresh secret for the device (only its hash is kept), good for 60 days from now.</summary>

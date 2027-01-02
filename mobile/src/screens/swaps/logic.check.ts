@@ -18,6 +18,7 @@ assert.equal(swapText(s({}), 'a'), "You asked Dr B for their Wed 4 Feb; you'd gi
 const rota = (inReview: boolean, swapDeadline: string | null) => ({
   inReview, period: { swapDeadline }, days: [
     { date: '2026-02-01', personId: 'b' }, { date: '2026-02-02', personId: 'a' }, { date: '2026-02-03', personId: null }, { date: '2026-02-04', personId: 'b' },
+    { date: '2026-02-04', personId: 'c', slot: 'DayCallOmfs' },   // day call: never offered
   ],
 }) as unknown as PublishedRota
 assert.equal(canAskForSwap(rota(true, null), '2026-02-02', '2026-02-01'), true)

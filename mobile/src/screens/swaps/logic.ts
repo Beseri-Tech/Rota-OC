@@ -28,7 +28,7 @@ export function canAskForSwap(rota: PublishedRota | undefined, date: string, tod
   return !!rota?.inReview && date >= today && (!deadline || today <= deadline)
 }
 
-/** Other officers' coming days in this rota: what the requester can ask for. */
+/** Other officers' coming on-call days in this rota: what the requester can ask for (day call isn't swapped). */
 export function swapChoices(rota: PublishedRota, me: string, today: string) {
-  return rota.days.filter(d => d.personId && d.personId !== me && d.date >= today)
+  return rota.days.filter(d => (d.slot ?? 'OnCall') === 'OnCall' && d.personId && d.personId !== me && d.date >= today)
 }
