@@ -97,13 +97,16 @@ const dayCallsByDate = (days: RotaDay[], main: RotaDay['slot']) => {
 /** The day's other slots under its main line (second callers' day call, the PAEDS specialist); each line opens its own slot. */
 function DayCalls({ days, highlightPersonId, onDayClick }: { days?: RotaDay[] } & Pick<Props, 'highlightPersonId' | 'onDayClick'>) {
   if (!days) return null
-  return days.map(d => (
-    <Text key={d.slot} size="xs" c="var(--text-2)" truncate fw={highlightPersonId && d.personId === highlightPersonId ? 600 : undefined}
+  // A specialist's line counts as much as the main one: same type, never cut off, red while it's empty.
+  return days.map(d => { const full = d.slot === 'SpecialistPaeds'; return (
+    <Text key={d.slot} className={full ? 'rota-name' : undefined} size="xs" truncate={!full}
+      c={!d.personId ? 'var(--leave-text)' : full ? 'var(--ink)' : 'var(--text-2)'}
+      fw={highlightPersonId && d.personId === highlightPersonId ? 600 : undefined}
       td={d.isManual ? 'underline dotted' : undefined}
       onClick={onDayClick ? e => { e.stopPropagation(); onDayClick(d) } : undefined}>
       {SLOT_SHORT[d.slot]}: {d.personName ?? 'Unassigned'}
     </Text>
-  ))
+  ) })
 }
 
 /** Phone layout: one row per day, grouped by month, so full names fit. */

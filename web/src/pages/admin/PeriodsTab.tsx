@@ -1,5 +1,5 @@
 import {
-  ActionIcon, Badge, Button, Checkbox, Group, Menu, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack, Table, Text, TextInput,
+  ActionIcon, Badge, Button, Checkbox, Group, Menu, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack, Switch, Table, Text, TextInput,
   Title,
 } from '@mantine/core'
 import { DatePickerInput, DateTimePicker } from '@mantine/dates'
@@ -13,9 +13,8 @@ import { useState } from 'react'
 import { api, DUTIES, type Duty, type IsoDate, type Period, type PeriodDay, type PeriodDayKind, type PointsRow, type UpsertPeriod } from '../../api'
 import { ErrorBox, Loading, StatusBadge } from '../../components/common'
 import { DUTY_LABEL, notifyError, notifyOk } from '../../lib'
-import { useMe } from '../../auth'
 import { formatLong, formatMoment, formatWeekday, isFuture, todayIso } from '../../dates'
-import { useDuty } from '../../auth'
+import { isManualRota, useDuty, useMe } from '../../auth'
 
 export function PeriodsTab() {
   return (
@@ -32,6 +31,7 @@ export function PeriodsTab() {
 function Periods() {
   const qc = useQueryClient()
   const { duty } = useDuty()
+  const manual = isManualRota(useMe().data, duty)
   const allPeriods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods })
   const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty) }
   const [editing, setEditing] = useState<{ id: string | null; value: UpsertPeriod } | null>(null)
@@ -54,6 +54,15 @@ function Periods() {
     onError: e => notifyError(e),
   })
 
+  const setManual = useMutation({
+    mutationFn: (on: boolean) => api.admin.setManualRota(duty, on),
+    onSuccess: (_, on) => {
+      qc.invalidateQueries({ queryKey: ['me'] })
+      notifyOk(on ? `You now assign the ${DUTY_LABEL[duty]} rota by hand.` : `The ${DUTY_LABEL[duty]} rota uses leave entry and the generator again.`)
+    },
+    onError: e => notifyError(e),
+  })
+
   if (periods.isLoading) return <Loading />
   if (periods.error) return <ErrorBox error={periods.error} />
 
@@ -66,10 +75,25 @@ function Periods() {
         </Button>
       </Group>
       <Text size="sm" c="dimmed" mb="sm">
-        {duty === 'Specialist'
-          ? <>Specialists don't enter leave: a new period starts as a blank rota. Assign them under <b>Rota</b>, then publish.</>
+        {manual
+          ? <>This rota is assigned by hand: there is no leave entry, and a new period starts as a blank rota. Assign people under <b>Generate rota</b>, then publish.</>
           : <>People can enter leave while a period is <b>Open</b> (until its deadline). Lock it to freeze leave, then generate the rota.</>}
       </Text>
+      {(duty === 'Second' || duty === 'Dsa') && (
+        <Switch mb="md" label="Assign this rota by hand" checked={manual} disabled={setManual.isPending}
+          description={`Until every ${duty === 'Dsa' ? 'DSA' : 'second caller'} has an account. Turn it off to go back to leave entry and the generator; rotas already made stay as they are.`}
+          onChange={e => {
+            const on = e.currentTarget.checked
+            modals.openConfirmModal({
+              title: on ? `Assign the ${DUTY_LABEL[duty]} rota by hand?` : `Use leave entry and the generator for the ${DUTY_LABEL[duty]} rota?`,
+              children: <Text size="sm">{on
+                ? 'Leave entry is hidden for the people on this rota, and new periods start as a blank rota for you to fill in. You can switch back any time.'
+                : 'New periods open for leave and the people on this rota are told. Periods you already made stay closed until you reopen them for leave.'}</Text>,
+              labels: { confirm: on ? 'Assign by hand' : 'Use the generator', cancel: 'Cancel' },
+              onConfirm: () => setManual.mutate(on),
+            })
+          }} />
+      )}
       <Table.ScrollContainer minWidth={560}>
       <Table highlightOnHover style={{ fontVariantNumeric: 'tabular-nums' }}>
         <Table.Thead>
@@ -105,7 +129,7 @@ function Periods() {
                         Lock leave
                       </Menu.Item>
                     )}
-                    {p.status === 'Locked' && p.duty !== 'Specialist' && (
+                    {p.status === 'Locked' && !manual && (
                       <Menu.Item leftSection={<IconLockOpen size={16} />} onClick={() => action.mutate({ kind: 'unlock', id: p.id })}>
                         Reopen for leave
                       </Menu.Item>
@@ -255,7 +279,8 @@ function PeriodModal({ editing, onClose, onSaved }: {
     : null
   const people = useQuery({ queryKey: ['admin', 'people'], queryFn: api.admin.people })
   const onCall = (people.data ?? []).filter(x => x.status === 'OnCall' && x.role !== 'Supervisor' && x.duty === (v.duty ?? 'Primary'))
-  const myDuties = useMe().data?.duties ?? DUTIES
+  const me = useMe().data
+  const myDuties = me?.duties ?? DUTIES
   const left = new Set(v.excludedPersonIds ?? [])
   const toggle = (id: string, included: boolean) => {
     const next = new Set(left)
@@ -299,7 +324,7 @@ function PeriodModal({ editing, onClose, onSaved }: {
             valueFormat="D MMM YYYY"
             numberOfColumns={2}
           />
-          {(v.duty ?? 'Primary') !== 'Specialist' && <>
+          {!isManualRota(me, v.duty ?? 'Primary') && <>
           <DatePickerInput
             label="Leave deadline"
             description="Last day people can edit their leave. Leave empty to keep it open until you lock it."

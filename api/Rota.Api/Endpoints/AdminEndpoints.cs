@@ -310,9 +310,8 @@ public static class AdminEndpoints
             CancellationToken ct) =>
         {
             if (await ValidatePeriodAsync(db, http, req, null, clock, ct) is { } problem) return problem;
-            // ponytail: specialists don't enter leave for now; the admin assigns them straight onto a blank draft.
-            // The leave and generator code stays for them; drop this to switch it back on.
-            if (req.Duty == Duty.Specialist) return Results.Ok(await SpecialistPeriodAsync(db, req, clock, http, ct));
+            // A rota assigned by hand has no leave entry: the admin fills in a blank draft.
+            if (await db.IsManualAsync(req.Duty, null, ct)) return Results.Ok(await ManualPeriodAsync(db, req, clock, http, ct));
 
             var now = DateTimeOffset.UtcNow;
             var period = new RotaPeriod
@@ -348,7 +347,9 @@ public static class AdminEndpoints
             var period = await db.Periods.FindAsync([id], ct);
             if (period is null) return Results.NotFound();
             req = req with { Duty = period.Duty };   // a period's duty is fixed once it is made
-            if (period.Duty == Duty.Specialist) req = req with { LeaveDeadline = null, PointsBudget = null, OpensAt = null };
+            // Assigned by hand: the form has no leave settings, so keep what the period had.
+            if (await db.IsManualAsync(period.Duty, period.FacilityId, ct))
+                req = req with { LeaveDeadline = period.LeaveDeadline, PointsBudget = period.PointsBudget, OpensAt = period.OpensAt };
             if (await ValidatePeriodAsync(db, http, req, id, clock, ct) is { } problem) return problem;
 
             bool datesChanged = period.StartDate != req.StartDate || period.EndDate != req.EndDate;
@@ -516,6 +517,26 @@ public static class AdminEndpoints
             return Results.Ok(new { added });
         });
 
+        // Assign a rota by hand (no leave entry, no generator) or go back to the normal flow. Periods keep their rotas either way.
+        g.MapPut("/manual", async (ManualDutyRequest req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
+        {
+            if (req.Duty is not (Duty.Second or Duty.Dsa))
+                return Results.Problem("Only the second caller and DSA rotas can be switched.", statusCode: StatusCodes.Status400BadRequest);
+            if (http.User.DutyMask() is { } mine && !mine.HasFlag(req.Duty))
+                return Results.Problem("You don't run this rota.", statusCode: StatusCodes.Status403Forbidden);
+            if (await db.Facilities.FirstOrDefaultAsync(f => f.Id == db.FacilityId, ct) is not { } facility) return Results.NotFound();
+            // People may be entering leave in an open (or scheduled) period: it has to be closed first.
+            if (req.Manual && await db.Periods.Where(p => p.Duty == req.Duty && p.Status == PeriodStatus.Open).Select(p => p.Name).FirstOrDefaultAsync(ct) is { } open)
+                return Results.Problem($"{open} is open for leave. Lock it first.", statusCode: StatusCodes.Status409Conflict);
+
+            var before = Mapping.DutyList(facility.ManualDuties);
+            facility.ManualDuties = req.Manual ? facility.ManualDuties | req.Duty : facility.ManualDuties & ~req.Duty;
+            Mapping.Log(db, http, "rota.manual", null, new { rota = DutyText.Name(req.Duty), req.Manual }, facility.Id,
+                new { ManualDuties = before }, new { ManualDuties = Mapping.DutyList(facility.ManualDuties) });
+            await db.SaveChangesAsync(ct);
+            return Results.NoContent();
+        });
+
         g.MapPost("/{id:guid}/lock", (Guid id, RotaDbContext db, Notifier notify, LocalClock clock, HttpContext http, CancellationToken ct) =>
             SetStatusAsync(id, PeriodStatus.Open, PeriodStatus.Locked, db, clock, http, ct, notify));
 
@@ -529,8 +550,8 @@ public static class AdminEndpoints
     {
         var period = await db.Periods.FindAsync([id], ct);
         if (period is null) return Results.NotFound();
-        if (to == PeriodStatus.Open && period.Duty == Duty.Specialist)
-            return Results.Problem("Specialists don't enter leave: assign them on the rota.", statusCode: StatusCodes.Status409Conflict);
+        if (to == PeriodStatus.Open && await db.IsManualAsync(period.Duty, period.FacilityId, ct))
+            return Results.Problem("This rota is assigned by hand, so there is no leave entry: assign people on the rota.", statusCode: StatusCodes.Status409Conflict);
 
         // Same lock as an officer's leave save, so a save in flight finishes before the period locks.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -553,17 +574,17 @@ public static class AdminEndpoints
         return Results.Ok(period.ToDto(clock.Today));
     }
 
-    /// <summary>A specialist period: closed to leave from the start (nobody is told), with a blank draft ready to fill.</summary>
-    private static async Task<PeriodDto> SpecialistPeriodAsync(RotaDbContext db, UpsertPeriodRequest req, LocalClock clock, HttpContext http,
+    /// <summary>A period of a rota assigned by hand: closed to leave from the start (nobody is told), with a blank draft ready to fill.</summary>
+    private static async Task<PeriodDto> ManualPeriodAsync(RotaDbContext db, UpsertPeriodRequest req, LocalClock clock, HttpContext http,
         CancellationToken ct)
     {
-        var period = new RotaPeriod { Name = req.Name.Trim(), Duty = Duty.Specialist, StartDate = req.StartDate, EndDate = req.EndDate,
+        var period = new RotaPeriod { Name = req.Name.Trim(), Duty = req.Duty, StartDate = req.StartDate, EndDate = req.EndDate,
             Status = PeriodStatus.Locked };
         db.Periods.Add(period);
         await PeriodDays.CopyFromMasterAsync(db, period, period.StartDate, period.EndDate, ct);
         Mapping.Log(db, http, "period.create", null, null, period.Id, after: Audit.Period(period));
         await db.SaveChangesAsync(ct);
-        await AdminRotaEndpoints.BlankSpecialistRunAsync(db, period, http, ct);
+        await AdminRotaEndpoints.BlankRunAsync(db, period, http, ct);
         return period.ToDto(clock.Today);
     }
 

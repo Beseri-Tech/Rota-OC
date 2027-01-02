@@ -153,6 +153,8 @@ export interface Me {
   duty: Duty | null
   /** The rotas they see and, for admins, run; null = all. */
   duties: Duty[] | null
+  /** The hospital's rotas the admin assigns by hand: no leave entry, no generator. */
+  manualDuties?: Duty[]
   /** Their name card: position and grade come from the ETAP profile. */
   card: { department: Department | null; clinicName: string | null; position: string | null; grade: string | null; phone: string | null } | null
 }
@@ -534,6 +536,7 @@ export const api = {
     deletePeriod: (id: string) => del<void>(`/api/admin/periods/${id}`),
     lock: (id: string) => post<Period>(`/api/admin/periods/${id}/lock`),
     unlock: (id: string) => post<Period>(`/api/admin/periods/${id}/unlock`),
+    setManualRota: (duty: Duty, manual: boolean) => put<void>('/api/admin/periods/manual', { duty, manual }),
     points: (id: string) => get<PointsRow[]>(`/api/admin/periods/${id}/points`),
     grantPoints: (id: string, personId: string, points: number, reason: string | null) =>
       put<void>(`/api/admin/periods/${id}/points/${personId}`, { points, reason }),

@@ -23,6 +23,10 @@ export function useMe() {
 export const isMaster = (me: Me | null | undefined) => me?.role === 'Master'
 export const isAdmin = (me: Me | null | undefined) => me?.role === 'Admin' || me?.role === 'Supervisor' || isMaster(me)
 
+/** Is this rota assigned by hand (no leave entry, no generator)? Specialists always are. */
+export const isManualRota = (me: Me | null | undefined, duty: Duty | null | undefined) =>
+  duty === 'Specialist' || (!!duty && !!me?.manualDuties?.includes(duty))
+
 export { safeNext } from './safeNext'
 
 export const MIN_PASSWORD = 10

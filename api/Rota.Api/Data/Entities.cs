@@ -211,6 +211,12 @@ public sealed class Facility
 
     public Guid DistrictId { get; set; }
     public District? District { get; set; }
+
+    /// <summary>
+    /// Rotas the admin fills in by hand, without leave entry or the generator (e.g. until those people have accounts).
+    /// Specialists always are: read it with <see cref="RotaDbContext.ManualDutiesAsync"/>.
+    /// </summary>
+    public Duty ManualDuties { get; set; }
 }
 
 public sealed class Clinic

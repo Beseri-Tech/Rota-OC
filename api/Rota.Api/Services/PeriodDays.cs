@@ -51,7 +51,8 @@ public static class PeriodDays
     /// <summary>
     /// After the period's holidays change (saved): sets each generated shift's weekend/holiday flag from the period's
     /// weekend days and its current holidays, in every run of the period, published or not. The tally, rota colours and
-    /// Excel read that flag. Nobody is reassigned. Returns how many shifts changed (saved).
+    /// Excel read that flag. Nobody is reassigned, but an unpublished rota made by hand gains or loses its empty day-call slots
+    /// (a public holiday has none). Returns how many shifts changed (saved).
     /// </summary>
     public static async Task<int> SyncShiftFlagsAsync(RotaDbContext db, RotaPeriod period, CancellationToken ct)
     {
@@ -67,6 +68,18 @@ public static class PeriodDays
             a.IsWeekendHoliday = flag;
             changed++;
         }
+        if (period.Duty == Duty.Second)
+            foreach (var run in await db.Runs.Include(r => r.Assignments).Where(r => r.PeriodId == period.Id && r.Seed == 0 && !r.IsPublished).ToListAsync(ct))
+                foreach (var onCall in run.Assignments.Where(a => a.Slot == ShiftSlot.OnCall).ToList())
+                    foreach (var slot in new[] { ShiftSlot.DayCallOmfs, ShiftSlot.DayCallPaeds })
+                    {
+                        var dayCall = run.Assignments.FirstOrDefault(a => a.Slot == slot && a.Date == onCall.Date);
+                        if (onCall.IsWeekendHoliday && dayCall is { PersonId: null }) db.Assignments.Remove(dayCall);
+                        else if (!onCall.IsWeekendHoliday && dayCall is null)
+                            db.Assignments.Add(new ShiftAssignment { RunId = run.Id, Slot = slot, Date = onCall.Date });
+                        else continue;
+                        changed++;
+                    }
         if (changed > 0) await db.SaveChangesAsync(ct);
         return changed;
     }

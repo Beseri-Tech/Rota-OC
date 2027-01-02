@@ -6,8 +6,9 @@ import { useTheme } from '@/theme'
 export default function TabsLayout() {
   const t = useTheme()
   const unread = useNotifications().data?.unread ?? 0
-  // Specialists don't enter leave for now: the admin assigns their shifts.
-  const noLeave = useMe().data?.duty === 'Specialist'
+  // No leave entry on a rota the admin assigns by hand (specialists always).
+  const me = useMe().data
+  const noLeave = me?.duty === 'Specialist' || (!!me?.duty && !!me.manualDuties?.includes(me.duty))
   return (
     <NativeTabs
       tintColor={t.brand}

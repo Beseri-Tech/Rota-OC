@@ -137,11 +137,18 @@ export function HelpPage() {
             <List.Item>If you run more than one rota, pick it with the <b>rota switcher</b> at the top of the page (in the side menu on a phone). Leave, Overview, Rota, Generate rota, Periods and Tally then show only that rota's periods and people.</List.Item>
             <List.Item>The Timetable and Home always show every rota together.</List.Item>
           </Items>
+          <Text size="sm" fw={600} mt="xs">Assigning a rota by hand (admins)</Text>
+          <Items>
+            <List.Item>Until all your second callers or DSAs have an account, turn on <b>Assign this rota by hand</b> under <b>Periods &amp; holidays</b> (pick the rota first). Each rota has its own switch.</List.Item>
+            <List.Item>While it's on, people on that rota have no leave entry and no swap review. A new period starts as a blank rota: under <b>Generate rota</b>, click each day to pick who is on, then publish.</List.Item>
+            <List.Item>For second callers, a day shows the on-call and both day calls. An <b>Until</b> date fills a whole day-call week at once. Public holidays have no day call.</List.Item>
+            <List.Item>Lock any period that is open for leave before turning it on. Turn it off for the normal rota: new periods open for leave and the generator is back. Rotas already made stay as they are.</List.Item>
+          </Items>
           <Text size="sm" fw={600} mt="xs">Specialist</Text>
           <Items>
             <List.Item>One OMFS and one PAEDS specialist on call every day, on their own specialist rota.</List.Item>
             <List.Item>For now specialists don't enter leave and there's no generator: the admin or supervisor assigns them. A new specialist period starts as a blank rota.</List.Item>
-            <List.Item>Under <b>Rota</b>, click a day, pick the specialist and give an <b>Until</b> date to fill their whole block at once, then publish.</List.Item>
+            <List.Item>Under <b>Generate rota</b>, click a day and pick the OMFS and the PAEDS specialist. An <b>Until</b> date fills that specialist's whole block at once. Then publish.</List.Item>
             <List.Item>The app warns if a specialist is in the other department, or already on call for the other department that day.</List.Item>
           </Items>
           <Text size="sm" fw={600} mt="xs">Home</Text>
@@ -377,6 +384,7 @@ export function HelpPage() {
       body: (
         <Items>
           <List.Item>The <b>Case log</b> tab on Cases lists the hospital's cases by month. Everyone in the hospital can read it.</List.Item>
+          <List.Item><b>Click a case</b> to open its full report: shift, patient, referral and clinical details.</List.Item>
           <List.Item>Search by patient, IC or diagnosis, and filter by officer.</List.Item>
           <List.Item><b>Excel</b> downloads a month, or the whole year.</List.Item>
           <List.Item>The green WhatsApp icon opens the passover (for your own cases), the pencil edits and the bin removes. You can edit or remove your own cases; admins can edit any.</List.Item>

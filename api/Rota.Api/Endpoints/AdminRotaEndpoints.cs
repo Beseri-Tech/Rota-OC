@@ -26,8 +26,8 @@ public static class AdminRotaEndpoints
                 return Results.Problem("Lock the period first so leave can't change while you generate.",
                     statusCode: StatusCodes.Status409Conflict);
 
-            // ponytail: specialists are entered by hand for now; a block planner (length per department) when the owner wants one.
-            if (period.Duty == Duty.Specialist) return Results.Ok(await BlankSpecialistRunAsync(db, period, http, ct));
+            // ponytail: specialists are always by hand for now; a block planner (length per department) when the owner wants one.
+            if (await db.IsManualAsync(period.Duty, period.FacilityId, ct)) return Results.Ok(await BlankRunAsync(db, period, http, ct));
             var input = await BuildInputAsync(db, period, req?.Seed, ct);
             if (input.People.Count == 0)
                 return Results.Problem("There are no active people.", statusCode: StatusCodes.Status409Conflict);
@@ -491,7 +491,7 @@ public static class AdminRotaEndpoints
             int lo = counts.Min(c => c.N), hi = counts.Max(c => c.N);
             if (hi - lo > 1)
                 checks.Add(new RunCheckDto(null, $"On-call shifts per person range from {lo} to {hi} (fewest: {string.Join(", ", counts.Where(c => c.N == lo).Select(c => c.Name))}). " +
-                    "The generator also evens out earlier rotas, so this can be intended."));
+                    (run.Seed == 0 ? "Earlier rotas are not counted here." : "The generator also evens out earlier rotas, so this can be intended.")));
         }
         return checks;
     }
@@ -566,8 +566,11 @@ public static class AdminRotaEndpoints
         return (carry, null);
     }
 
-    /// <summary>A specialist rota to fill in by hand: an OMFS and a PAEDS slot every day, nobody assigned yet.</summary>
-    internal static async Task<RunDetailDto> BlankSpecialistRunAsync(RotaDbContext db, RotaPeriod period, HttpContext http, CancellationToken ct)
+    /// <summary>
+    /// A rota to fill in by hand, nobody assigned yet. Specialists: an OMFS and a PAEDS slot every day. Others: the on-call every
+    /// day, plus (second callers) the OMFS and PAEDS day call on working days. Seed 0 marks it as made by hand.
+    /// </summary>
+    internal static async Task<RunDetailDto> BlankRunAsync(RotaDbContext db, RotaPeriod period, HttpContext http, CancellationToken ct)
     {
         var holidays = (await Mapping.HolidaysAsync(db, period.Id, ct)).Keys.ToHashSet();
         int weekend = await db.WeekendDaysAsync(period.FacilityId, ct);
@@ -575,11 +578,19 @@ public static class AdminRotaEndpoints
         var run = new RotaRun
         {
             PeriodId = period.Id,
-            Warnings = ["Specialists are assigned by hand: click a day to pick the specialist, and give a last day to fill a block."],
-            Assignments = [.. days.SelectMany(d => new[] { ShiftSlot.SpecialistOmfs, ShiftSlot.SpecialistPaeds }.Select(s => new Data.ShiftAssignment
+            Warnings = [period.Duty == Duty.Dsa ? "This rota is assigned by hand: click a day to pick who is on call."
+                : "This rota is assigned by hand: click a day to pick who is on, and give a last day to fill a block."],
+            Assignments = [.. days.SelectMany(d =>
             {
-                Slot = s, Date = d, IsWeekendHoliday = holidays.Contains(d) || Rota.Core.Weekends.Is(d, weekend),
-            }))],
+                bool rest = holidays.Contains(d) || Rota.Core.Weekends.Is(d, weekend);
+                ShiftSlot[] slots = period.Duty switch
+                {
+                    Duty.Specialist => [ShiftSlot.SpecialistOmfs, ShiftSlot.SpecialistPaeds],
+                    Duty.Second when !rest => [ShiftSlot.OnCall, ShiftSlot.DayCallOmfs, ShiftSlot.DayCallPaeds],
+                    _ => [ShiftSlot.OnCall],
+                };
+                return slots.Select(s => new Data.ShiftAssignment { Slot = s, Date = d, IsWeekendHoliday = rest });
+            })],
         };
         db.Runs.Add(run);
         Mapping.Log(db, http, "run.generate", null, new { period = period.Name, blank = true }, run.Id);

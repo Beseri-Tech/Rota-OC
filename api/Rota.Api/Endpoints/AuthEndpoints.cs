@@ -226,7 +226,8 @@ public static class AuthEndpoints
                 a.ClinicId is { } cid ? await db.Clinics.IgnoreQueryFilters().Where(c => c.Id == cid).Select(c => c.Name).FirstOrDefaultAsync(ct) : null,
                 await db.Profiles.IgnoreQueryFilters().Where(o => o.PersonId == a.Id).Select(o => o.Jawatan).FirstOrDefaultAsync(ct),
                 await db.Profiles.IgnoreQueryFilters().Where(o => o.PersonId == a.Id).Select(o => o.Gred).FirstOrDefaultAsync(ct),
-                a.Phone));
+                a.Phone),
+            Mapping.DutyList(await db.ManualDutiesAsync(facilityId, ct)));
 
     private static string? NewPasswordError(string? password, string? current) =>
         (password?.Length ?? 0) < Passwords.MinLength ? $"Use at least {Passwords.MinLength} characters."

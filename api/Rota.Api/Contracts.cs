@@ -83,8 +83,10 @@ public sealed record LoginRequest(string Email, string Password, bool RememberMe
 /// <param name="Facility">The hospital the user works in (for a master: the one they picked, or null).</param>
 /// <param name="Duty">The rota the user is on (people on a rota only).</param>
 /// <param name="Duties">The duties the user sees and, for admins, runs; null = all.</param>
+/// <param name="ManualDuties">The hospital's rotas the admin assigns by hand: no leave entry, no generator.</param>
 public sealed record MeDto(Guid AccountId, string Email, AccountRole Role, Guid? PersonId, string? PersonName, bool MustChangePassword,
-    FacilityRef? Facility, Duty? Duty = null, IReadOnlyList<Duty>? Duties = null, MeCardDto? Card = null);
+    FacilityRef? Facility, Duty? Duty = null, IReadOnlyList<Duty>? Duties = null, MeCardDto? Card = null,
+    IReadOnlyList<Duty>? ManualDuties = null);
 
 /// <summary>What the signed-in person's name card shows: department, clinic and position (from their ETAP profile).</summary>
 public sealed record MeCardDto(Department? Department, string? ClinicName, string? Position, string? Grade, string? Phone);
@@ -202,6 +204,9 @@ public sealed record ReorderRequest(IReadOnlyList<Guid> Ids);
 /// <param name="Duty">Whose rota it is; set when the period is made and kept after.</param>
 public sealed record UpsertPeriodRequest(string Name, DateOnly StartDate, DateOnly EndDate, DateOnly? LeaveDeadline, int? PointsBudget = null,
     IReadOnlyList<Guid>? ExcludedPersonIds = null, DateTimeOffset? OpensAt = null, Duty Duty = Duty.Primary);
+
+/// <summary>Switches one rota between assigned by hand and the normal leave + generator flow.</summary>
+public sealed record ManualDutyRequest(Duty Duty, bool Manual);
 
 /// <summary>Leave limits for one officer in one period. Budget excludes Extra (admin top-up).</summary>
 public sealed record LeaveRulesDto(
