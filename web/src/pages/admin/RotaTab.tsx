@@ -387,6 +387,14 @@ function useCanTake() {
   }
 }
 
+/** Officers who can take a date: everyone in the rota, plus on-call officers left out of this period. */
+function personChoices(detail: RunDetail) {
+  return [
+    ...detail.stats.map(s => ({ value: s.personId, label: s.name })),
+    ...(detail.others ?? []).map(o => ({ value: o.personId, label: `${o.name} (not in this rota)` })),
+  ]
+}
+
 /** Change a published rota in place: swap two officers' dates, or give one date to someone else. */
 function PublishedChangeModal({ day: clicked, detail, onClose, onApplied }: {
   day: RotaDay; detail: RunDetail; onClose: () => void; onApplied: () => void
@@ -402,7 +410,7 @@ function PublishedChangeModal({ day: clicked, detail, onClose, onApplied }: {
   const dayOptions = detail.days
     .filter(x => x.slot === day.slot && x.personId && x.personId !== day.personId)
     .map(x => ({ value: x.date, label: `${formatWeekday(x.date)}: ${names.get(x.personId!) ?? x.personName}` }))
-  const personOptions = detail.stats.filter(s => s.personId !== day.personId && canTake(day, s.personId)).map(s => ({ value: s.personId, label: s.name }))
+  const personOptions = personChoices(detail).filter(o => o.value !== day.personId && canTake(day, o.value))
   const current = day.personId ? names.get(day.personId) ?? day.personName : null
   const ready = kind === 'swap' ? !!dateB : !!personId
 
@@ -482,10 +490,13 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
   const lastDay = detail.days.reduce((m, d) => (d.date > m ? d.date : m), day.date)
 
   const counts = new Map(detail.stats.map(s => [s.personId, s]))
-  const options = (slot: RotaDay) => detail.stats.filter(s => canTake(slot, s.personId)).map(s => ({
-    value: s.personId,
-    label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend${s.dayCallWeeks ? `, ${s.dayCallWeeks} day-call wk` : ''}`,
-  }))
+  const options = (slot: RotaDay) => [
+    ...detail.stats.map(s => ({
+      value: s.personId,
+      label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend${s.dayCallWeeks ? `, ${s.dayCallWeeks} day-call wk` : ''}`,
+    })),
+    ...(detail.others ?? []).map(o => ({ value: o.personId, label: `${o.name} — not in this rota` })),
+  ].filter(o => canTake(slot, o.value))
 
   const save = useMutation({
     mutationFn: async () => {

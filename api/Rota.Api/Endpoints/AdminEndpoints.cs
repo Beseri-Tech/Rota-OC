@@ -454,7 +454,7 @@ public static class AdminEndpoints
                     .Select(d => new PeriodDayDto(d.Date, d.Kind, d.Name)).ToListAsync(ct))
                 : Results.NotFound());
 
-        g.MapPut("/{id:guid}/days", async (Guid id, PeriodDayDto req, RotaDbContext db, HttpContext http, CancellationToken ct) =>
+        g.MapPut("/{id:guid}/days", async (Guid id, PeriodDayDto req, RotaDbContext db, Notifier notify, HttpContext http, CancellationToken ct) =>
         {
             var period = await db.Periods.FindAsync([id], ct);
             if (period is null) return Results.NotFound();
@@ -471,6 +471,24 @@ public static class AdminEndpoints
             Mapping.Log(db, http, "period-day.upsert", null, new { period = period.Name }, id, before, new { req.Kind, req.Date, Name = name });
             await db.SaveChangesAsync(ct);
             if (req.Kind == PeriodDayKind.Holiday) await PeriodDays.SyncShiftFlagsAsync(db, period, ct);
+
+            // A holiday added to a published rota changes what the shift counts as: tell whoever is on call that day.
+            if (req.Kind == PeriodDayKind.Holiday && before is null)
+            {
+                var onCall = await db.Assignments
+                    .Where(a => a.PersonId != null && a.Date == req.Date &&
+                                db.Runs.Any(r => r.Id == a.RunId && r.PeriodId == id && r.IsPublished))
+                    .Select(a => a.PersonId!.Value).Distinct().ToListAsync(ct);
+                if (onCall.Count > 0)
+                {
+                    string dayText = SwapEndpoints.Day(req.Date);
+                    await notify.ToPeopleAsync(onCall, Notifier.ShiftChanged, $"{dayText} is now a public holiday",
+                        $"{name}: your on-call shift on {dayText} ({period.Name} rota) now counts as a holiday shift.",
+                        $"/my-oncall?period={id}", email: true, ct,
+                        emailBody: $"{dayText} was added as a public holiday ({name}) in the {period.Name} rota. You are on call that day, so it now counts as a holiday shift.");
+                    await db.SaveChangesAsync(ct);
+                }
+            }
             return Results.NoContent();
         });
 

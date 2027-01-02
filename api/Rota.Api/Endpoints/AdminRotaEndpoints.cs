@@ -638,6 +638,10 @@ public static class AdminRotaEndpoints
             })
             .ToList();
 
-        return new RunDetailDto(ToDto(run), Mapping.ToDays(run.Assignments, names, holidays), stats);
+        // On-call officers left out of this period: not in the stats, but an admin may pick them to cover a date.
+        var others = people.Where(p => p.Status == OfficerStatus.OnCall && left.Contains(p.Id) && !byPerson.ContainsKey(p.Id))
+            .Select(p => new RunOtherDto(p.Id, p.Name)).ToList();
+
+        return new RunDetailDto(ToDto(run), Mapping.ToDays(run.Assignments, names, holidays), stats, others);
     }
 }
