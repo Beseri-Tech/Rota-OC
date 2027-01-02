@@ -101,6 +101,56 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Second_caller_and_DSA_rotas_can_be_switched_to_assigning_by_hand()
+    {
+        await using var app = fixture.CreateApp();
+        var admin = await ApiFixture.AdminClientAsync(app);
+        var omfs = await Read<AdminPersonDto>(await Add(admin, "Dr Hafiz", Duty.Second, Department.Omfs, email: false));
+        await Add(admin, "Rosnah", Duty.Dsa, email: false);
+        Task<HttpResponseMessage> Switch(Duty d, bool manual) =>
+            admin.PutAsJsonAsync("/api/admin/periods/manual", new ManualDutyRequest(d, manual), ApiFixture.Json);
+        async Task<PeriodDto> NewPeriod(Duty d, string name, DateOnly start, DateOnly end) => await Read<PeriodDto>(
+            await admin.PostAsJsonAsync("/api/admin/periods", new UpsertPeriodRequest(name, start, end, null, Duty: d), ApiFixture.Json));
+        async Task<RunDetailDto> OnlyDraft(PeriodDto p) => await Read<RunDetailDto>(await admin.GetAsync(
+            $"/api/admin/runs/{Assert.Single(await Read<List<RunDto>>(await admin.GetAsync($"/api/admin/periods/{p.Id}/runs"))).Id}"));
+
+        // The first caller's rota can't be switched, and an open period must be locked first.
+        Assert.Equal(HttpStatusCode.BadRequest, (await Switch(Duty.Primary, true)).StatusCode);
+        var open = await NewPeriod(Duty.Dsa, "Nov DSA", new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30));
+        Assert.Equal(PeriodStatus.Open, open.Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await Switch(Duty.Dsa, true)).StatusCode);
+        (await admin.PostAsync($"/api/admin/periods/{open.Id}/lock", null)).EnsureSuccessStatusCode();
+        (await Switch(Duty.Dsa, true)).EnsureSuccessStatusCode();
+        (await Switch(Duty.Second, true)).EnsureSuccessStatusCode();
+        Assert.Equal([Duty.Second, Duty.Specialist, Duty.Dsa], (await Read<MeDto>(await admin.GetAsync("/api/auth/me"))).ManualDuties);
+
+        // DSA: one blank on-call a day, closed to leave.
+        var dsa = await NewPeriod(Duty.Dsa, "Dec DSA", Dec1, Dec31);
+        Assert.Equal(PeriodStatus.Locked, dsa.Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/admin/periods/{dsa.Id}/unlock", null)).StatusCode);
+        Assert.Equal(31, (await OnlyDraft(dsa)).Days.Count(d => d.Slot == ShiftSlot.OnCall && d.PersonId is null));
+
+        // Second callers: on call every day, day call on the 23 weekdays. A holiday added later takes its day call away.
+        var second = await NewPeriod(Duty.Second, "Dec second", Dec1, Dec31);
+        var days = (await OnlyDraft(second)).Days;
+        Assert.Equal((31, 23, 23), (days.Count(d => d.Slot == ShiftSlot.OnCall), days.Count(d => d.Slot == ShiftSlot.DayCallOmfs), days.Count(d => d.Slot == ShiftSlot.DayCallPaeds)));
+        (await admin.PutAsJsonAsync($"/api/admin/periods/{second.Id}/days", new PeriodDayDto(Christmas, PeriodDayKind.Holiday, "Christmas"), ApiFixture.Json)).EnsureSuccessStatusCode();
+        var run = await OnlyDraft(second);
+        Assert.Equal(ShiftSlot.OnCall, Assert.Single(run.Days, d => d.Date == Christmas).Slot);
+
+        // A day-call week in one go (Mon 7 to Fri 11 Dec).
+        await Read<OverrideResponse>(await admin.PutAsJsonAsync($"/api/admin/runs/{run.Run.Id}/assignments/2026-12-07?kind=DayCallOmfs",
+            new OverrideRequest(omfs.Id, new DateOnly(2026, 12, 13)), ApiFixture.Json));
+        Assert.Equal(5, (await OnlyDraft(second)).Days.Count(d => d.PersonId == omfs.Id));
+
+        // Switched back: the generator and leave entry work again, on the same period too.
+        (await Switch(Duty.Dsa, false)).EnsureSuccessStatusCode();
+        var generated = await Read<RunDetailDto>(await admin.PostAsJsonAsync($"/api/admin/periods/{dsa.Id}/generate", new GenerateRequest(3)));
+        Assert.Contains(generated.Days, d => d.PersonId is not null);
+        (await admin.PostAsync($"/api/admin/periods/{dsa.Id}/unlock", null)).EnsureSuccessStatusCode();
+    }
+
+    [Fact]
     public async Task The_name_card_shows_the_rota_and_DSAs_do_not_claim_ETAP()
     {
         await using var app = fixture.CreateApp();

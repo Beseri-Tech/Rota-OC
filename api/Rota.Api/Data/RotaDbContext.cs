@@ -520,6 +520,14 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
               ?? Rota.Core.Weekends.SaturdaySunday
             : Rota.Core.Weekends.SaturdaySunday;
 
+    /// <summary>The hospital's rotas assigned by hand: specialists always, others by the admin's switch (Periods page).</summary>
+    public async Task<Duty> ManualDutiesAsync(Guid? facilityId, CancellationToken ct) =>
+        Duty.Specialist | ((facilityId ?? FacilityId) is { } id
+            ? await Facilities.Where(f => f.Id == id).Select(f => f.ManualDuties).FirstOrDefaultAsync(ct) : 0);
+
+    public async Task<bool> IsManualAsync(Duty duty, Guid? facilityId, CancellationToken ct) =>
+        (await ManualDutiesAsync(facilityId, ct)).HasFlag(duty);
+
     public Task<Guid> StateOfAsync(Guid facilityId, CancellationToken ct) =>
         Facilities.Where(f => f.Id == facilityId).Select(f => f.District!.StateId).FirstAsync(ct);
 }

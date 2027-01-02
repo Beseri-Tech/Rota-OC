@@ -35,6 +35,8 @@ export interface Me {
   mustChangePassword: boolean; facility: FacilityRef | null
   /** The rota they are on (people on a rota only). */
   duty?: Duty | null
+  /** The hospital's rotas the admin assigns by hand: no leave entry. */
+  manualDuties?: Duty[]
   /** Their name card: position and grade come from the ETAP profile. */
   card?: { department: Department | null; clinicName: string | null; position: string | null; grade: string | null; phone: string | null } | null
 }

@@ -7,7 +7,7 @@ import {
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
-import { isAdmin, isMaster, useMe } from '../auth'
+import { isAdmin, isManualRota, isMaster, useMe } from '../auth'
 import { ADMIN_SECTIONS, adminSectionOf } from '../pages/admin/adminSections'
 import { FacilitySwitcher } from './FacilitySwitcher'
 import { Loading } from './common'
@@ -59,8 +59,8 @@ export function Layout() {
     ? [{ items: [{ to: '/hospitals', label: 'Hospitals', icon: IconBuildingHospital, end: true }] }]
     : [
         { items: [{ to: '/home', label: 'Home', icon: IconHome, end: true }] },
-        // Specialists don't enter leave for now: the admin assigns their shifts.
-        ...(me?.duty === 'Specialist' ? [] : [{ heading: 'Leave', items: me?.personId
+        // No leave entry on a rota the admin assigns by hand.
+        ...(isManualRota(me, me?.duty) ? [] : [{ heading: 'Leave', items: me?.personId
           ? [
               { to: '/my-leave', label: 'My leave', icon: IconCalendarUser, end: true },
               { to: '/leave-requests', label: 'Request leave', icon: IconPlaneDeparture },

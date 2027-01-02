@@ -1,6 +1,6 @@
 import {
   ActionIcon, Alert, Anchor, Autocomplete, Badge, Button, Checkbox, CopyButton, Fieldset, FileButton, Grid, Group, Input, Menu, Modal, Paper,
-  SegmentedControl, Select, SimpleGrid, Stack, Table, TagsInput, Text, TextInput, Textarea, Tooltip,
+  SegmentedControl, Select, SimpleGrid, Stack, Table, TagsInput, Text, TextInput, Textarea, Title, Tooltip, UnstyledButton,
 } from '@mantine/core'
 import { DatePickerInput, MonthPickerInput, TimeInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
@@ -358,6 +358,59 @@ function WhatsAppModal({ caseId, onClose }: { caseId: string; onClose: () => voi
   )
 }
 
+/** One case in full, read only. The sections follow the case form. */
+function CaseReport({ c, onClose, onEdit, onShare }: { c: OnCallCase; onClose: () => void; onEdit: () => void; onShare: () => void }) {
+  const phone = usePhone()
+  const sections: [string, [string, string | null][]][] = [
+    ['On call', [
+      ['On-call date', formatLong(c.onCallDate)], ['Seen on', c.date !== c.onCallDate ? formatLong(c.date) : null],
+      ['Time', `${hm(c.timeStart)}–${hm(c.timeFinish)} (${duration(c.minutes)})`], ['Officer in charge', c.officer], ['Taggers', c.taggers],
+      ['DSA', c.dsaName && c.dsaStatus ? `${c.dsaName} (${c.dsaStatus})` : c.dsaName ?? c.dsaStatus],
+    ]],
+    ['Patient', [
+      ['Name', c.patientName], ['IC / passport', c.patientIdNo], ['Gender', c.gender], ['Age', c.age], ['Race', c.race],
+      ['Underlying condition', c.underlyingCondition],
+    ]],
+    ['Referral', [
+      ['Department', c.department], ['Referred from', c.edZone ? `${c.referralSource} (${c.edZone} zone)` : c.referralSource],
+      ['Spoken to', c.spokenTo], ['Seen by', c.seenBy],
+    ]],
+    ['Clinical', [
+      ['Case type', c.caseType], [c.caseType === 'TRAUMA' ? 'Presented with (P/W)' : 'Complaint of (C/O)', c.presentation],
+      ['Investigations (Ix)', c.investigations], ['Diagnosis (Dx)', c.diagnosis], ['Management (Mx)', c.management],
+      ['Prescription (Rx)', c.prescription], ['Plan', c.plan],
+    ]],
+  ]
+  return (
+    <Modal opened onClose={onClose} title="Case report" size="lg" fullScreen={phone}>
+      <Stack gap="lg">
+        {c.confidential && <Badge color="red" variant="light" style={{ alignSelf: 'flex-start' }}>Confidential</Badge>}
+        {sections.filter(([, rows]) => rows.some(r => r[1])).map(([title, rows]) => (
+          <section key={title}>
+            <Title order={5} mb={4}>{title}</Title>
+            <Table withRowBorders={false} verticalSpacing={3} horizontalSpacing={0} layout="fixed">
+              <Table.Tbody>
+                {rows.filter(r => r[1]).map(([label, value]) => (
+                  <Table.Tr key={label}>
+                    <Table.Th w={phone ? 120 : 180} fw={400} c="var(--text-2)" style={{ verticalAlign: 'top' }}>{label}</Table.Th>
+                    <Table.Td style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{value}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </Table>
+          </section>
+        ))}
+        <Text size="xs" c="dimmed">Recorded by {c.recordedBy}. Last updated {new Date(c.updatedAt).toLocaleString()}.</Text>
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>Close</Button>
+          {c.canShare && <Button variant="default" leftSection={<IconBrandWhatsapp size={16} />} onClick={onShare}>WhatsApp passover</Button>}
+          {c.canEdit && <Button leftSection={<IconEdit size={16} />} onClick={onEdit}>Edit</Button>}
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
 function CaseLog() {
   const qc = useQueryClient()
   const me = useMe().data
@@ -365,6 +418,7 @@ function CaseLog() {
   const [month, setMonth] = useState<string>(todayIso().slice(0, 7) + '-01')
   const [personId, setPersonId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
+  const [viewing, setViewing] = useState<OnCallCase | null>(null)
   const [editing, setEditing] = useState<OnCallCase | null>(null)
   const [shareId, setShareId] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
@@ -436,19 +490,19 @@ function CaseLog() {
                   <Table.Tr><Table.Td colSpan={7}><Text c="dimmed" ta="center" py="md">No cases this month.</Text></Table.Td></Table.Tr>
                 )}
                 {rows.map(c => (
-                  <Table.Tr key={c.id}>
+                  <Table.Tr key={c.id} onClick={() => setViewing(c)} style={{ cursor: 'pointer' }}>
                     <Table.Td><Text size="sm" fw={500} style={{ fontVariantNumeric: 'tabular-nums' }}>{formatLong(c.onCallDate)}</Text>
                       {c.date !== c.onCallDate && <Text size="xs" c="dimmed">seen {formatLong(c.date)}</Text>}</Table.Td>
                     <Table.Td><Text size="sm">{hm(c.timeStart)}–{hm(c.timeFinish)}</Text><Text size="xs" c="dimmed">{duration(c.minutes)}</Text></Table.Td>
                     <Table.Td>
-                      <Text size="sm" fw={500}>{c.patientName} {c.confidential && <Badge size="xs" color="red" variant="light">Confidential</Badge>}</Text>
+                      <Text size="sm" fw={500} component="div"><UnstyledButton fz="inherit" fw="inherit" aria-label={`Open case report: ${c.patientName}`}>{c.patientName}</UnstyledButton> {c.confidential && <Badge size="xs" color="red" variant="light">Confidential</Badge>}</Text>
                       <Text size="xs" c="dimmed">{c.patientIdNo}, {c.gender}{c.age && `, ${c.age}`}{c.department && `, ${c.department}`}</Text>
                       {c.underlyingCondition && <Text size="xs" c="dimmed">U/L: {c.underlyingCondition}</Text>}
                     </Table.Td>
                     <Table.Td><Text size="sm" lineClamp={2}>{c.diagnosis ?? '–'}</Text></Table.Td>
                     <Table.Td><Text size="sm">{c.officer}</Text>{c.taggers && <Text size="xs" c="dimmed">{c.taggers}</Text>}</Table.Td>
                     <Table.Td><Text size="sm">{c.dsaName ?? '–'}</Text>{c.dsaStatus && <Text size="xs" c="dimmed">{c.dsaStatus}</Text>}</Table.Td>
-                    <Table.Td>
+                    <Table.Td onClick={e => e.stopPropagation()} style={{ cursor: 'default' }}>
                       <Group gap={4} wrap="nowrap" justify="flex-end">
                         {c.canShare && (
                           <Tooltip label="WhatsApp passover">
@@ -476,6 +530,10 @@ function CaseLog() {
         </Paper>
       )}
 
+      {viewing && (
+        <CaseReport c={viewing} onClose={() => setViewing(null)} onEdit={() => { setEditing(viewing); setViewing(null) }}
+          onShare={() => { setShareId(viewing.id); setViewing(null) }} />
+      )}
       {editing && (
         <Modal opened onClose={() => setEditing(null)} title="Edit case" size="xl" fullScreen={phone}>
           <CaseForm editing={editing} onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
