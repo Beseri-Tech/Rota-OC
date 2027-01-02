@@ -1,8 +1,8 @@
-import { ActionIcon, Badge, Button, Chip, Grid, Group, Modal, NavLink, Paper, ScrollArea, Select, Stack, Table, Text, TextInput } from '@mantine/core'
+import { ActionIcon, Button, Chip, Grid, Group, Menu, Modal, Paper, ScrollArea, Select, Stack, Table, Text, TextInput, UnstyledButton } from '@mantine/core'
 import { modals } from '@mantine/modals'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconBuildingHospital, IconEdit, IconMapPin, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react'
-import { useMemo, useState } from 'react'
+import { IconChevronRight, IconDots, IconEdit, IconPlus, IconSearch, IconTrash } from '@tabler/icons-react'
+import { useMemo, useRef, useState } from 'react'
 import { api, type Clinic, type State } from '../../api'
 import { isMaster, useMe } from '../../auth'
 import { ErrorBox, Loading } from '../../components/common'
@@ -19,8 +19,8 @@ type Scope = { kind: 'all' } | { kind: 'state'; id: string } | { kind: 'district
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
 /**
- * State -> district -> clinic, where officers work. Clinics are shared by every hospital; states and districts are the
- * masters' to change. Officer counts are for the current hospital.
+ * State -> district -> clinic, where people work. Clinics are shared by every hospital; states and districts are the
+ * masters' to change. People counts are for the current hospital.
  */
 export function LocationsTab() {
   const qc = useQueryClient()
@@ -33,7 +33,7 @@ export function LocationsTab() {
   const [search, setSearch] = useState('')
   const [form, setForm] = useState<Form | null>(null)
 
-  // Start on the state of the hospital being worked in: that's where its officers' clinics are.
+  // Start on the state of the hospital being worked in: that's where its people's clinics are.
   const homeState = facilities.data?.find(f => f.id === me?.facility?.id)?.stateId
   const scope: Scope = useMemo(() => picked ?? (homeState ? { kind: 'state', id: homeState } : { kind: 'all' }), [picked, homeState])
 
@@ -78,30 +78,25 @@ export function LocationsTab() {
   // A new clinic goes into the district being looked at.
   const newClinicDistrict = scope.kind === 'district' ? scope.id : null
 
+  const all = scope.kind === 'all'
   return (
     <Stack gap="md">
-      <Group justify="space-between" wrap="wrap">
-        <TextInput placeholder="Find a clinic or district" leftSection={<IconSearch size={16} />} value={search}
-          onChange={e => setSearch(e.currentTarget.value)} w={280} />
-        <Group>
-          {master && <Button variant="default" leftSection={<IconPlus size={16} />}
-            onClick={() => setForm({ level: 'state', id: null, name: '', parentId: null })}>State</Button>}
-          {master && <Button variant="default" leftSection={<IconPlus size={16} />}
-            onClick={() => setForm({ level: 'district', id: null, name: '', parentId: scope.kind === 'state' ? scope.id : null })}>District</Button>}
-          <Button leftSection={<IconPlus size={16} />}
-            onClick={() => setForm({ level: 'clinic', id: null, name: '', parentId: newClinicDistrict })}>Add clinic</Button>
-        </Group>
-      </Group>
-
       <Grid gap="md">
         <Grid.Col span={{ base: 12, md: 4 }}>
           <Paper className="panel" p="xs">
-            <Text size="sm" fw={500} c="var(--text-2)" px="xs" py={4}>States and districts</Text>
+            <Group justify="space-between" px={10} pt={4} pb="xs" mih={44}>
+              <Text fw={600}>States and districts</Text>
+              {master && <Button size="compact-sm" variant="subtle" leftSection={<IconPlus size={14} />}
+                onClick={() => setForm({ level: 'state', id: null, name: '', parentId: null })}>Add state</Button>}
+            </Group>
             <ScrollArea.Autosize mah={600}>
-              <NavLink label="All states" active={scope.kind === 'all'} onClick={() => setPicked({ kind: 'all' })}
-                rightSection={<Badge size="sm" variant="light" color="gray">{allClinics.length}</Badge>} />
+              <div className={`loc-row plain${all ? ' active' : ''}`}>
+                <UnstyledButton onClick={() => setPicked({ kind: 'all' })} aria-current={all || undefined}>All states</UnstyledButton>
+                <span className="loc-count">{allClinics.length}</span>
+              </div>
               {states.data!.map(s => (
                 <StateBranch key={s.id} state={s} clinics={allClinics} scope={scope} master={master} onPick={setPicked}
+                  onAddDistrict={() => setForm({ level: 'district', id: null, name: '', parentId: s.id })}
                   onEdit={(level, id, name, parentId) => setForm({ level, id, name, parentId })}
                   onRemove={confirmRemove} />
               ))}
@@ -111,9 +106,17 @@ export function LocationsTab() {
 
         <Grid.Col span={{ base: 12, md: 8 }}>
           <Paper className="panel">
-            <Group justify="space-between" px="md" py="sm">
-              <Group gap="xs"><IconMapPin size={18} stroke={1.5} /><Text fw={500}>{scopeName}</Text></Group>
-              <Text size="sm" c="dimmed">{plural(rows.length, 'clinic')}</Text>
+            <Group justify="space-between" px="md" py="sm" gap="sm">
+              <div>
+                <Text fw={600}>{scopeName}</Text>
+                <Text size="sm" c="dimmed">{plural(rows.length, 'clinic')}</Text>
+              </div>
+              <Group gap="xs" className="loc-tools">
+                <TextInput aria-label="Find a clinic or district" placeholder="Find a clinic" leftSection={<IconSearch size={16} />} value={search}
+                  onChange={e => setSearch(e.currentTarget.value)} />
+                <Button leftSection={<IconPlus size={16} />}
+                  onClick={() => setForm({ level: 'clinic', id: null, name: '', parentId: newClinicDistrict })}>Add clinic</Button>
+              </Group>
             </Group>
             <Table.ScrollContainer minWidth={560}>
               <Table highlightOnHover verticalSpacing={6} style={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -121,8 +124,8 @@ export function LocationsTab() {
                   <Table.Tr>
                     <Table.Th fw={500} c="var(--text-2)">Clinic</Table.Th>
                     <Table.Th fw={500} c="var(--text-2)">District</Table.Th>
-                    <Table.Th ta="right" fw={500} c="var(--text-2)">Officers here</Table.Th>
-                    <Table.Th />
+                    <Table.Th ta="right" fw={500} c="var(--text-2)">People here</Table.Th>
+                    <Table.Th w={90} />
                   </Table.Tr>
                 </Table.Thead>
                 <Table.Tbody>
@@ -137,7 +140,7 @@ export function LocationsTab() {
                             onClick={() => setForm({ level: 'clinic', id: c.id, name: c.name, parentId: c.districtId })}><IconEdit size={18} /></ActionIcon>
                           <ActionIcon variant="subtle" color="gray" aria-label={`Remove ${c.name}`}
                             onClick={() => confirmRemove('clinic', c.id, c.name, c.people
-                              ? `${plural(c.people, 'officer')} will be left without a clinic.` : 'No officers here use it.')}>
+                              ? `${c.people === 1 ? '1 person' : `${c.people} people`} will be left without a clinic.` : 'Nobody here uses it.')}>
                             <IconTrash size={18} />
                           </ActionIcon>
                         </Group>
@@ -161,47 +164,62 @@ export function LocationsTab() {
   )
 }
 
-function StateBranch({ state: s, clinics, scope, master, onPick, onEdit, onRemove }: {
-  state: State; clinics: Clinic[]; scope: Scope; master: boolean; onPick: (s: Scope) => void
+function StateBranch({ state: s, clinics, scope, master, onPick, onAddDistrict, onEdit, onRemove }: {
+  state: State; clinics: Clinic[]; scope: Scope; master: boolean; onPick: (s: Scope) => void; onAddDistrict: () => void
   onEdit: (level: Level, id: string, name: string, parentId: string | null) => void
   onRemove: (level: Level, id: string, name: string, detail: string) => void
 }) {
   const count = (districtId: string) => clinics.filter(c => c.districtId === districtId).length
   const total = s.districts.reduce((n, d) => n + count(d.id), 0)
-  const inState = scope.kind === 'state' ? scope.id === s.id : scope.kind === 'district' && s.districts.some(d => d.id === scope.id)
+  const picked = scope.kind === 'state' && scope.id === s.id
+  const open = picked || (scope.kind === 'district' && s.districts.some(d => d.id === scope.id))
   return (
-    <NavLink label={s.name} fw={500} active={scope.kind === 'state' && scope.id === s.id} defaultOpened={inState}
-      onClick={() => onPick({ kind: 'state', id: s.id })} childrenOffset={16} disableRightSectionRotation
-      rightSection={<Group gap={2} wrap="nowrap">
-        <Badge size="sm" variant="light" color="gray">{total}</Badge>
-        {master && <RowActions label={s.name} onEdit={() => onEdit('state', s.id, s.name, null)}
-          onRemove={() => onRemove('state', s.id, s.name, s.districts.length ? 'Remove its districts first.' : 'It has no districts.')} />}
-      </Group>}>
-      {s.districts.length === 0 && <Text size="xs" c="dimmed" px="sm" py={4}>No districts yet.</Text>}
-      {s.districts.map(d => (
-        <NavLink key={d.id} label={d.name} active={scope.kind === 'district' && scope.id === d.id}
-          onClick={() => onPick({ kind: 'district', id: d.id })}
-          rightSection={<Group gap={2} wrap="nowrap">
-            <Badge size="sm" variant="light" color="gray">{count(d.id)}</Badge>
-            {master && <RowActions label={d.name} onEdit={() => onEdit('district', d.id, d.name, s.id)}
-              onRemove={() => onRemove('district', d.id, d.name, count(d.id) ? 'Move or remove its clinics first.' : 'It has no clinics.')} />}
-          </Group>} />
-      ))}
-    </NavLink>
+    <div>
+      <div className={`loc-row state${master ? '' : ' plain'}${picked ? ' active' : ''}`}>
+        <UnstyledButton onClick={() => onPick({ kind: 'state', id: s.id })} aria-expanded={open} aria-current={picked || undefined}>
+          <IconChevronRight size={14} style={{ verticalAlign: -2, marginRight: 4, transform: open ? 'rotate(90deg)' : undefined }} />{s.name}
+        </UnstyledButton>
+        <span className="loc-count">{total}</span>
+        {master && <RowMenu label={s.name} onEdit={() => onEdit('state', s.id, s.name, null)}
+          blocked={s.districts.length > 0 && 'Remove its districts first'} onAddDistrict={onAddDistrict}
+          onRemove={() => onRemove('state', s.id, s.name, 'It has no districts.')} />}
+      </div>
+      {open && s.districts.map(d => {
+        const on = scope.kind === 'district' && scope.id === d.id, n = count(d.id)
+        return (
+          <div key={d.id} className={`loc-row district${master ? '' : ' plain'}${on ? ' active' : ''}`}>
+            <UnstyledButton onClick={() => onPick({ kind: 'district', id: d.id })} aria-current={on || undefined}>{d.name}</UnstyledButton>
+            <span className="loc-count">{n}</span>
+            {master && <RowMenu label={d.name} onEdit={() => onEdit('district', d.id, d.name, s.id)}
+              blocked={n > 0 && 'Move or remove its clinics first'} onRemove={() => onRemove('district', d.id, d.name, 'It has no clinics.')} />}
+          </div>
+        )
+      })}
+      {open && s.districts.length === 0 && <Text size="sm" c="dimmed" pl={28} py={6}>No districts yet.</Text>}
+      {open && master && (
+        <Button size="compact-sm" variant="subtle" ml={18} my={4} leftSection={<IconPlus size={14} />} onClick={onAddDistrict}>Add district</Button>
+      )}
+    </div>
   )
 }
 
-/** Edit/remove icons inside a nav row: they must not also select the row. */
-function RowActions({ label, onEdit, onRemove }: { label: string; onEdit: () => void; onRemove: () => void }) {
+/** blocked: why it can't be removed yet. */
+function RowMenu({ label, blocked, onEdit, onRemove, onAddDistrict }: {
+  label: string; blocked: string | false; onEdit: () => void; onRemove: () => void; onAddDistrict?: () => void
+}) {
   return (
-    <Group gap={0} wrap="nowrap" onClick={e => e.stopPropagation()}>
-      <ActionIcon component="span" variant="subtle" size="sm" aria-label={`Edit ${label}`} onClick={onEdit}><IconEdit size={15} /></ActionIcon>
-      <ActionIcon component="span" variant="subtle" size="sm" color="gray" aria-label={`Remove ${label}`} onClick={onRemove}><IconTrash size={15} /></ActionIcon>
-    </Group>
+    <Menu position="bottom-end" withinPortal>
+      <Menu.Target><ActionIcon variant="subtle" color="gray" aria-label={`More for ${label}`}><IconDots size={16} /></ActionIcon></Menu.Target>
+      <Menu.Dropdown>
+        {onAddDistrict && <Menu.Item leftSection={<IconPlus size={16} />} onClick={onAddDistrict}>Add district</Menu.Item>}
+        <Menu.Item leftSection={<IconEdit size={16} />} onClick={onEdit}>Edit</Menu.Item>
+        <Menu.Item color="red" leftSection={<IconTrash size={16} />} disabled={!!blocked} onClick={onRemove}>
+          Remove{blocked && <Text size="xs" c="dimmed">{blocked}</Text>}
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
   )
 }
-
-const LABEL: Record<Level, string> = { state: 'state', district: 'district', clinic: 'clinic' }
 
 function LocationModal({ form: initial, states, onClose, onSaved }: {
   form: Form; states: State[]; onClose: () => void; onSaved: () => void
@@ -211,29 +229,35 @@ function LocationModal({ form: initial, states, onClose, onSaved }: {
   const [weekend, setWeekend] = useState<string[]>(() =>
     (initial.id ? states.find(s => s.id === initial.id)?.weekendDays ?? [0, 6] : [0, 6]).map(String))
   const { level, id, name, parentId } = form
+  const nameRef = useRef<HTMLInputElement>(null)
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (_again: boolean) => {
       const days = weekend.map(Number)
       if (level === 'state') await (id ? api.admin.updateState(id, name, days) : api.admin.createState(name, days))
       else if (level === 'district') await (id ? api.admin.updateDistrict(id, name, parentId!) : api.admin.createDistrict(name, parentId!))
       else await (id ? api.admin.updateClinic(id, { name, districtId: parentId! }) : api.admin.createClinic({ name, districtId: parentId! }))
     },
-    onSuccess: () => { onSaved(); notifyOk(`${name.trim()} saved.`); onClose() },
+    onSuccess: (_, again) => {
+      onSaved()
+      notifyOk(`${name.trim()} saved.`)
+      if (again) { setForm({ ...form, name: '' }); nameRef.current?.focus() } else onClose()
+    },
   })
+  const ready = !!name.trim() && (level === 'state' || !!parentId)
   const parentData = level === 'district' ? states.map(s => ({ value: s.id, label: s.name }))
     : level === 'clinic' ? states.map(s => ({ group: s.name, items: s.districts.map(d => ({ value: d.id, label: d.name })) }))
     : []
 
   return (
-    <Modal opened onClose={onClose} title={`${id ? 'Edit' : 'Add a'} ${LABEL[level]}`}>
-      <form onSubmit={e => { e.preventDefault(); save.mutate() }}>
+    <Modal opened onClose={onClose} title={id ? `Edit ${initial.name}` : `Add a ${level}`}>
+      <form onSubmit={e => { e.preventDefault(); save.mutate(false) }}>
         <Stack>
           {level !== 'state' && (
             <Select label={level === 'clinic' ? 'District' : 'State'} data={parentData} value={parentId} searchable required
-              leftSection={level === 'clinic' ? <IconMapPin size={16} /> : <IconBuildingHospital size={16} />}
+              placeholder={level === 'clinic' ? 'Pick a district' : 'Pick a state'} nothingFoundMessage="Nothing matches"
               onChange={p => setForm({ ...form, parentId: p })} />
           )}
-          <TextInput label="Name" required data-autofocus value={name} onChange={e => setForm({ ...form, name: e.currentTarget.value })}
+          <TextInput label={`${level[0].toUpperCase()}${level.slice(1)} name`} ref={nameRef} required data-autofocus value={name} onChange={e => setForm({ ...form, name: e.currentTarget.value })}
             placeholder={level === 'clinic' ? 'Klinik Pergigian Beseri' : level === 'district' ? 'Kangar' : 'Perlis'}
             maxLength={level === 'clinic' ? 100 : 50} />
           {level === 'state' && (
@@ -253,7 +277,10 @@ function LocationModal({ form: initial, states, onClose, onSaved }: {
           {save.error && <Text c="red" size="sm">{save.error.message}</Text>}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={save.isPending} disabled={!name.trim() || (level !== 'state' && !parentId)}>Save</Button>
+            {!id && level !== 'state' && (
+              <Button variant="light" loading={save.isPending && save.variables} disabled={!ready || save.isPending} onClick={() => save.mutate(true)}>Save and add another</Button>
+            )}
+            <Button type="submit" loading={save.isPending && !save.variables} disabled={!ready || save.isPending}>{id ? 'Save' : `Add ${level}`}</Button>
           </Group>
         </Stack>
       </form>

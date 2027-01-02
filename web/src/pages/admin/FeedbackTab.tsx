@@ -83,7 +83,7 @@ export function FeedbackTab() {
       </Group>
 
       <Text size="sm" c="dimmed">
-        What officers and admins sent with the feedback button in the header, newest first. Mark an item resolved once it's dealt with.
+        What people sent with the feedback button in the header, newest first. Mark an item resolved once it's dealt with.
       </Text>
 
       {list.isLoading ? <Loading /> : (

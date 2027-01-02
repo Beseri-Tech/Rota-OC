@@ -991,6 +991,9 @@ namespace Rota.Api.Data.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<bool>("OnRota")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("PasswordHash")
                         .HasColumnType("text");
 
@@ -1064,6 +1067,8 @@ namespace Rota.Api.Data.Migrations
                     b.ToTable("people", null, t =>
                         {
                             t.HasCheckConstraint("ck_people_facility", "\"Role\" = 'Master' OR \"FacilityId\" IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_people_on_rota", "\"Role\" <> 'Master' OR NOT \"OnRota\"");
                         });
                 });
 

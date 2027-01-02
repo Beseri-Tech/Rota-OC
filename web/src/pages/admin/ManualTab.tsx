@@ -32,7 +32,7 @@ export function ManualTab() {
     <Paper className="panel" p="lg">
       <Stack gap="md">
         <Text size="sm" c="dimmed">
-          The user manual (PDF) is kept in private storage and shown to officers on the Help page. Uploading a new file replaces the current one.
+          The user manual (PDF) is kept in private storage and shown to people on the Help page. Uploading a new file replaces the current one.
         </Text>
         {m ? (
           <Alert icon={<IconBook size={18} />} color="gray" variant="light" title={m.fileName}>

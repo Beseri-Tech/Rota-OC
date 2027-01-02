@@ -37,7 +37,7 @@ export function TallyTab() {
       ({ personId, ...e, dayCallWeeks: duty === 'Second' ? dayCallWeeks : undefined }))),
     onSuccess: rows => {
       qc.setQueryData(['admin', 'tally'], rows)
-      notifyOk(`${edits!.size} officer(s) updated.`)
+      notifyOk(`${edits!.size} people updated.`)
       setEdits(null)
     },
     onError: e => notifyError(e, 'Could not save'),
@@ -99,7 +99,7 @@ export function TallyTab() {
 
       <Text size="sm" c="dimmed">
         Shifts done so far. Publishing a rota adds its shifts automatically; edit a number to correct it or to enter history from
-        before the app. Officers marked "Not set" count as the group average for weekend balancing.
+        before the app. People marked "Not set" count as the group average for weekend balancing.
         {duty === 'Second' && ' Day call counts in weeks: each week of day call is one, however many days it had.'}
       </Text>
 
@@ -108,7 +108,7 @@ export function TallyTab() {
           <Table highlightOnHover verticalSpacing={6} style={{ fontVariantNumeric: 'tabular-nums' }}>
             <Table.Thead>
               <Table.Tr>
-                <Table.Th><SortHead by="name" label="Officer" sort={sort} onSort={setSort} /></Table.Th>
+                <Table.Th><SortHead by="name" label="Person" sort={sort} onSort={setSort} /></Table.Th>
                 <Table.Th fw={500} c="var(--text-2)">Clinic</Table.Th>
                 <Table.Th ta="right" w={130} fw={500} c="var(--text-2)">Weekday</Table.Th>
                 <Table.Th ta="right" w={160}><SortHead by="weekendHoliday" label="Weekend and PH" sort={sort} onSort={setSort} /></Table.Th>
@@ -118,7 +118,7 @@ export function TallyTab() {
             </Table.Thead>
             <Table.Tbody>
               {rows.length === 0 && (
-                <Table.Tr><Table.Td colSpan={5}><Text c="dimmed" ta="center" py="md">No officers match.</Text></Table.Td></Table.Tr>
+                <Table.Tr><Table.Td colSpan={5}><Text c="dimmed" ta="center" py="md">Nobody matches.</Text></Table.Td></Table.Tr>
               )}
               {rows.map(r => {
                 const v = valueOf(r)
@@ -166,7 +166,7 @@ export function TallyTab() {
             </Table.Tbody>
             <Table.Tfoot>
               <Table.Tr>
-                <Table.Th colSpan={2}>{rows.length} officers</Table.Th>
+                <Table.Th colSpan={2}>{rows.length} people</Table.Th>
                 <Table.Th ta="right">{sums.weekday}</Table.Th>
                 <Table.Th ta="right">{sums.weekend}</Table.Th>
                 <Table.Th ta="right">{sums.weekday + sums.weekend}</Table.Th>

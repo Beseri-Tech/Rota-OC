@@ -25,11 +25,11 @@ const MINT = '#99f6e4'
 
 const ROTA: Record<Duty, string> = { Primary: 'First caller', Second: 'Second caller', Specialist: 'Specialist', Dsa: 'DSA' }
 const DEPT: Record<Department, string> = { Omfs: 'OMFS', Paeds: 'PAEDS' }
-/** The name card's tags: position and grade (from the ETAP profile), rota and department (or the admin role), clinic, hospital. */
+/** The name card's tags: job title and grade (from the ETAP profile), on-call position, access, clinic, hospital. */
 const identity = (me: Me) => [
   [me.card?.position, me.card?.grade && `Gred ${me.card.grade}`].filter(Boolean).join(', '),
-  me.duty ? `${ROTA[me.duty]}${me.card?.department ? ` · ${DEPT[me.card.department]}` : ''}` : me.role === 'Officer' ? 'On-call officer' : '',
-  me.role === 'Officer' ? '' : me.role,
+  me.duty ? `${ROTA[me.duty]}${me.card?.department ? ` · ${DEPT[me.card.department]}` : ''}` : 'Not on call',
+  me.role === 'Officer' ? 'Staff' : me.role,
   me.card?.clinicName ?? '',
   me.facility?.name ?? '',
 ].filter(Boolean)

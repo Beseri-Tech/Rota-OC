@@ -49,7 +49,7 @@ export function MyLeave() {
 
   if (!periods.data && periods.error) return <ErrorState message={periods.error.message} onRetry={() => void periods.refetch()} />
   if (!periods.data || !me.data) return <Text style={[ui.meta, styles.loading]}>Loading...</Text>
-  if (!personId) return <Empty title="No officer profile" hint="Leave is entered by officers." />
+  if (!personId) return <Empty title="Not on a rota" hint="Only people on a rota enter leave." />
   // No period to enter leave for: leave requests (trip, CR, relief) can still be made any time.
   if (!period) return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.page}

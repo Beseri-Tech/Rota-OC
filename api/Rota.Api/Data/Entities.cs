@@ -1,8 +1,9 @@
 namespace Rota.Api.Data;
 
 /// <summary>
-/// Everyone in the app, with their login: officers and on-call admins (on the rota), supervisors (run a hospital's admin
-/// pages, never on the rota) and masters (every hospital, no hospital of their own).
+/// Everyone in the app, with their login. Two separate settings: their position (<see cref="OnRota"/>, <see cref="Duty"/> and
+/// <see cref="Department"/>: what they do on call) and their access (<see cref="Role"/> and <see cref="ManagesDuties"/>: what
+/// they can manage). Masters run every hospital and belong to none.
 /// </summary>
 public sealed class Person
 {
@@ -41,29 +42,28 @@ public sealed class Person
 
     public DateTimeOffset? LastLoginAt { get; set; }
 
-    /// <summary>Officers and on-call admins are on the rota; supervisors and masters never are.</summary>
-    public bool OnRota => Role is AccountRole.Officer or AccountRole.Admin;
+    /// <summary>Takes on-call shifts, on <see cref="Duty"/>'s rota. Staff always do; an admin or supervisor may; masters never.</summary>
+    public bool OnRota { get; set; } = true;
 
     public bool IsAdmin => Role is AccountRole.Admin or AccountRole.Supervisor or AccountRole.Master;
 
-    /// <summary>Which rota this person is on (one each). Each duty has its own periods; see <see cref="Duty"/>.</summary>
+    /// <summary>Which rota this person is on (one each; means nothing when not <see cref="OnRota"/>). Each duty has its own periods.</summary>
     public Duty Duty { get; set; } = Duty.Primary;
 
     /// <summary>OMFS or Paeds: required for second callers and specialists (day call and specialist cover are per department).</summary>
     public Department? Department { get; set; }
 
     /// <summary>
-    /// The duties an admin runs on top of their own (an admin always runs their own duty's rota). For a supervisor, the duties
-    /// they run; none = all. Officers: unused. Changing it ends their session so the new rights apply.
+    /// The duties an admin runs on top of their own (an on-call admin always runs their own duty's rota). Unused for the others:
+    /// staff run none, supervisors and masters run all. Changing it ends their session so the new rights apply.
     /// </summary>
     public Duty ManagesDuties { get; set; }
 
-    /// <summary>The duties this account sees: null = all (masters, supervisors without a list).</summary>
+    /// <summary>The duties this account sees: null = all (masters and supervisors).</summary>
     public Duty? VisibleDuties => Role switch
     {
-        AccountRole.Master => null,
-        AccountRole.Supervisor => ManagesDuties == 0 ? null : ManagesDuties,
-        AccountRole.Admin => Duty | ManagesDuties,
+        AccountRole.Master or AccountRole.Supervisor => null,
+        AccountRole.Admin => (OnRota ? Duty : 0) | ManagesDuties,
         _ => Duty,
     };
 
@@ -239,13 +239,14 @@ public sealed class ClinicBlockedDay
     public string? Reason { get; set; }
 }
 
+/// <summary>What someone can manage. Whether they are on call is <see cref="Person.OnRota"/>.</summary>
 public enum AccountRole
 {
-    /// <summary>On-call officer; edits only their own leave.</summary>
+    /// <summary>Shown as "Staff": only their own leave, swaps and cases. The name is kept for installed phone apps.</summary>
     Officer,
-    /// <summary>On-call officer who also runs the admin pages.</summary>
+    /// <summary>Runs the admin pages for some rotas: their own (if on call) and <see cref="Person.ManagesDuties"/>.</summary>
     Admin,
-    /// <summary>Runs the hospital's admin pages but is never on the rota.</summary>
+    /// <summary>Runs every rota of the hospital and gives people their access.</summary>
     Supervisor,
     /// <summary>Sees and runs every facility; not bound to one and not on any rota.</summary>
     Master,

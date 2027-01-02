@@ -114,7 +114,7 @@ public static class SecondCallPlanner
         }
 
         var counts = dept.ToDictionary(c => c.Id, c => Weeks(result.Where(r => r.PersonId == c.Id).Select(r => r.Date)));
-        warnings.Add($"Day call {name} per officer: {counts.Values.Min()}-{counts.Values.Max()} week(s).");
+        warnings.Add($"Day call {name} per person: {counts.Values.Min()}-{counts.Values.Max()} week(s).");
         return result;
     }
 

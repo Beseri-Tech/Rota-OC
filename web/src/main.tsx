@@ -141,7 +141,7 @@ createRoot(document.getElementById('root')!).render(
                     <Route path="etap" element={<Suspense fallback={<Loading />}><EtapPage /></Suspense>} />
                   </Route>
                   <Route element={<AdminOnly />}>
-                    <Route path="leave" element={<Suspense fallback={<Loading />}><LeavePage /></Suspense>} />
+                    <Route path="leave" element={<Navigate to="/admin/leave-entry" replace />} />
                     <Route path="admin/*" element={<Suspense fallback={<Loading />}><AdminPage /></Suspense>} />
                   </Route>
                 </Route>

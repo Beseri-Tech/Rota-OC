@@ -46,7 +46,7 @@ const CHAPTERS = [
   { id: 'rota', title: 'Rota and leave', blurb: 'How the rota is built, leave, points and swaps', icon: IconCalendarTime, color: 'gray' },
   { id: 'oncall', title: 'On-call work', blurb: 'Case log, WhatsApp passover and the ETAP claim', icon: IconStethoscope, color: 'gray' },
   { id: 'account', title: 'Your account', blurb: 'Signing in, finding your way, notifications and feedback', icon: IconUserCircle, color: 'gray' },
-  { id: 'admin', title: 'For admins', blurb: 'Running periods, officers, clinics, reports', icon: IconShieldLock, color: 'gray' },
+  { id: 'admin', title: 'For admins', blurb: 'Running periods, people, clinics, reports', icon: IconShieldLock, color: 'gray' },
 ]
 
 function EntryCard({ e }: { e: Entry }) {
@@ -81,7 +81,7 @@ export function HelpPage() {
         <List type="ordered" spacing={6} size="sm">
           <List.Item><b>Open for leave.</b> Mark your leave and preferred on-call days. Change them as often as you like until the leave deadline. The admin may set a <b>time</b> for the period to open: until then you see a countdown on the Leave page and can't enter leave, and you're told in the app and by email, with a reminder a day and an hour before. When it opens, the page unlocks by itself.</List.Item>
           <List.Item><b>Locked.</b> After the deadline the admin locks the period and generates the rota. You can no longer change your own entries.</List.Item>
-          <List.Item><b>In review (draft).</b> Check your dates and ask other officers to swap. Draft dates can still change.</List.Item>
+          <List.Item><b>In review (draft).</b> Check your dates and ask others to swap. Draft dates can still change.</List.Item>
           <List.Item><b>Published.</b> The final rota is out. You get a notification and an email, and the shifts are added to your tally.</List.Item>
         </List>
       ),
@@ -93,21 +93,21 @@ export function HelpPage() {
         <>
           <Text size="sm">The app builds the rota automatically, following these rules in order of importance:</Text>
           <Items>
-            <List.Item><b>Everyone gets the same number of shifts</b>, normally one each per rota. If the days don't divide evenly, a few officers get one extra.</List.Item>
+            <List.Item><b>Everyone gets the same number of shifts</b>, normally one each per rota. If the days don't divide evenly, a few people get one extra.</List.Item>
             <List.Item><b>Nobody works two days in a row</b>, unless truly no one else is available. The app also tries to avoid shifts only 2 or 3 days apart.</List.Item>
             <List.Item>
               <b>Weekend and public holiday shifts even out over time.</b> The app looks at how many weekend/PH shifts you've
-              already done. Officers who have done fewer get more this time. Your state decides which days are the weekend.
+              already done. Those who have done fewer get more this time. Your state decides which days are the weekend.
             </List.Item>
             <List.Item><b>Preferred on-call days are filled first.</b></List.Item>
             <List.Item><b>No shift on a day you're on leave.</b></List.Item>
             <List.Item><b>Long leave lowers your share</b> when there aren't enough free days for a full share without back-to-back shifts.</List.Item>
           </Items>
-          <Text size="sm" fw={600} mt="xs">Settings the admin can give an officer</Text>
+          <Text size="sm" fw={600} mt="xs">Settings the admin can give someone</Text>
           <Items>
             <List.Item><b>Extra shift:</b> first in line for the extra shift when days don't divide evenly.</List.Item>
             <List.Item><b>Prefers weekends/PH:</b> about twice the normal share of weekend/PH shifts, with fewer weekdays so the total stays equal.</List.Item>
-            <List.Item><b>Weekend weight:</b> sets how big a share of weekend/PH shifts the officer takes (2 = about twice as many).</List.Item>
+            <List.Item><b>Weekend weight:</b> sets how big a share of weekend/PH shifts the person takes (2 = about twice as many).</List.Item>
           </Items>
           <Text size="sm" c="dimmed">Speak to the admin if you'd like one of these.</Text>
         </>
@@ -134,7 +134,7 @@ export function HelpPage() {
           </Items>
           <Text size="sm" fw={600} mt="xs">Switching rotas (admins)</Text>
           <Items>
-            <List.Item>If you run more than one rota, pick it with the <b>rota switcher</b> at the top of the page (in the side menu on a phone). Leave, Overview, Rota, Generate rota, Periods and Tally then show only that rota's periods and people.</List.Item>
+            <List.Item>If you run more than one rota, pick it with the <b>Managing</b> switcher at the top of the page (under the title on a phone). Rota, Overview and the Manage pages then show that rota, named in a coloured strip under the title. My leave, My on-call and ETAP are always your own, whatever is picked.</List.Item>
             <List.Item>The Timetable and Home always show every rota together.</List.Item>
           </Items>
           <Text size="sm" fw={600} mt="xs">Assigning a rota by hand (admins)</Text>
@@ -196,12 +196,12 @@ export function HelpPage() {
               confirmed leave, <b>EX</b> is extra points from the admin and <b>RW</b> is reward points. Hover or tap a badge for the detail.
             </List.Item>
             <List.Item>
-              <b>Daily limit, first come first served:</b> at most 30% of on-call officers off on a weekend, public holiday or
-              peak day, and 50% on other days. Officers on confirmed leave that day are taken out first: the limit is worked out on the officers available. Full days show <b>striped</b> on the calendar.
+              <b>Daily limit, first come first served:</b> at most 30% of the people on that rota off on a weekend, public holiday or
+              peak day, and 50% on other days. People on confirmed leave that day are taken out first: the limit is worked out on who is available. Full days show <b>striped</b> on the calendar.
             </List.Item>
             <List.Item>Lowering a limit never forces you to remove leave you already have. If you end up over your points or weekday allowance, you can keep your leave or remove days, but you can’t add or swap days until you are within the limit. Removing days is always allowed.</List.Item>
             <List.Item>After the leave deadline, ask the admin, who can still edit leave for you.</List.Item>
-            <List.Item>Other officers can see your leave and its note on the Overview page, so keep notes short and general.</List.Item>
+            <List.Item>Others can see your leave and its note on the Overview page, so keep notes short and general.</List.Item>
           </Items>
         </>
       ),
@@ -266,7 +266,7 @@ export function HelpPage() {
               no points. Any trip that includes such days takes at least 1. Days you can never be on call (a blocked weekday or a
               clinic event day) inside the trip aren't counted.
             </List.Item>
-            <List.Item>It still counts toward the daily limit for other officers, so a day may fill up sooner for them.</List.Item>
+            <List.Item>It still counts toward the daily limit for others, so a day may fill up sooner for them.</List.Item>
             <List.Item>It can be entered before the rota period opens.</List.Item>
             <List.Item>It shows on My leave with its reason, but only the admin can change it. Others see only "confirmed leave".</List.Item>
             <List.Item>If you're already on call on those days, the admin moves the shifts to someone else.</List.Item>
@@ -282,7 +282,7 @@ export function HelpPage() {
           <List.Item>Switch to <b>Preferred on-call</b> on My leave to mark days you'd like to work.</List.Item>
           <List.Item>Preferred days are filled first and not moved afterwards.</List.Item>
           <List.Item>You still get the same total as everyone else. Preferred days choose <i>which</i> days, not how many.</List.Item>
-          <List.Item>Not guaranteed: another officer may prefer the same day, or it would give you back-to-back shifts or more than your share.</List.Item>
+          <List.Item>Not guaranteed: someone else may prefer the same day, or it would give you back-to-back shifts or more than your share.</List.Item>
           <List.Item>A day can't be both leave and preferred.</List.Item>
         </Items>
       ),
@@ -319,14 +319,14 @@ export function HelpPage() {
           <Text size="sm">While a rota is <b>in review</b>:</Text>
           <List type="ordered" spacing={6} size="sm">
             <List.Item>On <Anchor inherit component={Link} to="/my-oncall">My on-call</Anchor>, press <b>Swap</b> next to your date.</List.Item>
-            <List.Item>Pick the date you'd like instead. That officer gets your date in return.</List.Item>
+            <List.Item>Pick the date you'd like instead. That person gets your date in return.</List.Item>
             <List.Item>They get a notification and an email. Nothing changes until they accept, then both dates change straight away.</List.Item>
           </List>
           <Items>
             <List.Item>You can't swap onto a day you're on leave, or give someone a day they're on leave.</List.Item>
             <List.Item>The app warns you if a swap would give someone back-to-back days, but still allows it.</List.Item>
             <List.Item>Swaps close on the <b>swap deadline</b>, or when the rota is published. After that, ask the admin, who can swap or replace dates on the published rota. If your date changes you get a notification and an email.</List.Item>
-            <List.Item>Requests that no longer fit after the rota changes are closed automatically, and both officers are told.</List.Item>
+            <List.Item>Requests that no longer fit after the rota changes are closed automatically, and both people are told.</List.Item>
             <List.Item>You can withdraw your own request before it's answered.</List.Item>
           </Items>
         </>
@@ -449,11 +449,11 @@ export function HelpPage() {
       keywords: 'sign in password forgot temporary hospital account changelog version email',
       body: (
         <Items>
-          <List.Item>Your sign-in is part of your officer record. The admin adds you with your email and invites you: you get a <b>temporary password</b> that expires and must be changed the first time you sign in.</List.Item>
+          <List.Item>Your sign-in is part of your record. The admin adds you with your email and invites you: you get a <b>temporary password</b> that expires and must be changed the first time you sign in.</List.Item>
           <List.Item>Forgot your password? Use <b>Forgot password?</b> on the sign-in page and follow the emailed link, or ask the admin for a new temporary password.</List.Item>
           <List.Item>Change your password any time from the account menu (top right).</List.Item>
-          <List.Item><b>Stay signed in on this device:</b> tick it on the sign-in page to skip the password next time. Officers stay signed in for 30 days of use, admins and supervisors for 7 days, and everyone must type the password again after 90 days. Without the tick you are signed out after 12 hours of no use or when you close the browser. Don't tick it on a shared computer. Changing your password, or an admin disabling your account, signs you out on every device.</List.Item>
-          <List.Item>The app runs more than one hospital. Each hospital has its own officers, rota, leave, cases and reports, and you only see your own hospital's data.</List.Item>
+          <List.Item><b>Stay signed in on this device:</b> tick it on the sign-in page to skip the password next time. Staff stay signed in for 30 days of use, admins and supervisors for 7 days, and everyone must type the password again after 90 days. Without the tick you are signed out after 12 hours of no use or when you close the browser. Don't tick it on a shared computer. Changing your password, or an admin disabling your account, signs you out on every device.</List.Item>
+          <List.Item>The app runs more than one hospital. Each hospital has its own people, rotas, leave, cases and reports, and you only see your own hospital's data.</List.Item>
           <List.Item>The footer and the account menu show the app <b>version</b>. Open the <Anchor inherit component={Link} to="/changelog">Changelog</Anchor> to see what changed in every release.</List.Item>
         </Items>
       ),
@@ -463,7 +463,7 @@ export function HelpPage() {
       keywords: 'menu side nav navigation welcome page home collapse phone drawer today calendar',
       body: (
         <Items>
-          <List.Item>Opening the site while signed out shows the <b>welcome page</b>, which explains what Rota-OC does and has a video tour. Press <b>Sign in</b> (or <b>Open Rota-OC</b> when you are already signed in). After signing in the app opens at <b>/home</b>, which takes you to your leave (officers) or the overview (supervisors).</List.Item>
+          <List.Item>Opening the site while signed out shows the <b>welcome page</b>, which explains what Rota-OC does and has a video tour. Press <b>Sign in</b> (or <b>Open Rota-OC</b> when you are already signed in). After signing in the app opens at <b>/home</b>, which takes you to Home.</List.Item>
           <List.Item>Every page is listed in the <b>menu down the left side</b>, grouped under <b>Leave</b>, <b>On call</b>, <b>Rota</b> and, for admins, <b>Admin</b>, plus <b>Help</b>. The button at the bottom collapses it to icons, and the app remembers your choice. On a phone the same menu opens from the menu button at the top left.</List.Item>
           <List.Item>Your <b>account menu</b> (top right; in the side menu on a phone) has My ETAP profile, Change password, the Changelog and Sign out.</List.Item>
           <List.Item>On the month calendars today is marked in teal, and weekends and public holidays are easy to spot.</List.Item>
@@ -492,36 +492,37 @@ export function HelpPage() {
         <>
           <Text size="sm">On <Anchor inherit component={Link} to="/admin">Admin → Generate rota</Anchor>, for each period:</Text>
           <List type="ordered" spacing={6} size="sm">
-            <List.Item><b>Lock leave</b> after the deadline, then <b>Generate draft</b> (a seed gives the same rota again). You can keep several drafts and compare them. If officers still need to change leave, press <b>Reopen for leave</b> (next to Generate draft while the period is locked, with a confirmation); you can also do it from Periods & holidays.</List.Item>
+            <List.Item><b>Lock leave</b> after the deadline, then <b>Generate draft</b> (a seed gives the same rota again). You can keep several drafts and compare them. If people still need to change leave, press <b>Reopen for leave</b> (next to Generate draft while the period is locked, with a confirmation); you can also do it from Periods & holidays.</List.Item>
             <List.Item>Read the badges (unassigned, back-to-back, manual). The <b>notes from the generator</b> are folded into a one-line summary so the rota stays in view: press <b>Show all</b> to read them.</List.Item>
             <List.Item>Click a day to <b>change who is on call</b>. You get a warning if it clashes with leave.</List.Item>
-            <List.Item><b>Send for review</b> with an optional swap deadline. Officers swap among themselves; <b>Back to draft</b> pulls it back.</List.Item>
+            <List.Item><b>Send for review</b> with an optional swap deadline. People swap among themselves; <b>Back to draft</b> pulls it back.</List.Item>
             <List.Item><b>Publish.</b> First a checklist of what's worth a look: days with no one, someone on leave or not on call, blocked days, back-to-back nights, two slots on one day, a day-call week split between people, anyone with no shifts and uneven totals. It warns, never blocks: <b>Publish anyway</b> or cancel and fix. Then everyone is told, open swaps close and the shifts go into the tally. A <b>PDF report</b> is saved to private storage automatically.</List.Item>
           </List>
           <Text size="sm"><b>Changing a published rota.</b> You don't need to unpublish. On the Rota tab of a published rota, click a day and choose:</Text>
           <List size="sm" spacing={4}>
-            <List.Item><b>Swap with another date:</b> two different officers trade dates.</List.Item>
-            <List.Item><b>Replace officer:</b> someone else takes the date and the original officer comes off it. A date can't be left unassigned.</List.Item>
+            <List.Item><b>Swap with another date:</b> two different people trade dates.</List.Item>
+            <List.Item><b>Replace person:</b> someone else takes the date and the original person comes off it. A date can't be left unassigned.</List.Item>
           </List>
-          <Text size="sm">You get the same warnings as on a draft (leave, a blocked weekday or clinic, an officer not on call, back-to-back shifts) and can press <b>Apply anyway</b>. Only the officers involved are told, by notification and email linking to My on-call; nobody else is, and no "rota published" email goes out. The date is marked as changed by hand, tallies update by themselves, and the change is listed in the report (counted in Admin overrides), whose saved PDF is refreshed.</Text>
+          <Text size="sm">You get the same warnings as on a draft (leave, a blocked weekday or clinic, someone not on call, back-to-back shifts) and can press <b>Apply anyway</b>. Only the people involved are told, by notification and email linking to My on-call; nobody else is, and no "rota published" email goes out. The date is marked as changed by hand, tallies update by themselves, and the change is listed in the report (counted in Admin overrides), whose saved PDF is refreshed.</Text>
           <Text size="sm" c="dimmed">Unpublish still reverses publishing for bigger corrections. Timetable (Excel) and Report (PDF) are on a published rota.</Text>
         </>
       ),
     },
     {
-      id: 'admin-people', chapter: 'admin', icon: IconUsers, title: 'Officers, roles and clinics', blurb: 'One record per person, clinics and districts',
-      keywords: 'admin officers accounts roles supervisor invite import csv clinics districts email needed blocked weekday transfer move pindah hospital',
+      id: 'admin-people', chapter: 'admin', icon: IconUsers, title: 'People, access and clinics', blurb: 'One record per person, clinics and districts',
+      keywords: 'admin officers people staff position access accounts roles supervisor invite import csv clinics districts email needed blocked weekday transfer move pindah hospital',
       show: admin,
       body: (
         <Items>
-          <List.Item><b>Officers tab:</b> an officer and their sign-in are one record. Add someone with their email to invite them straight away; change email, role and <b>Can sign in</b> on the same form. Each row can send a new temporary password, and the list filters by role and sign-in.</List.Item>
-          <List.Item>Roles: <b>Officer</b>, <b>Admin</b> (an officer who also runs the admin pages) and <b>Supervisor</b> (admin pages only, never on the rota, so no on-call, excluded or left status: switch off Can sign in when one leaves).</List.Item>
-          <List.Item>Officers without an email from before the update stay on the rota and show <b>Email needed</b>: edit each one to add it.</List.Item>
+          <List.Item><b>People page:</b> a person and their sign-in are one record. Add someone with their email to invite them straight away; change their email, position, access and <b>Can sign in</b> on the same form. The <b>…</b> menu on each row sends a new temporary password, excludes, transfers or deletes.</List.Item>
+          <List.Item><b>Position</b> is what someone does on call: First caller, Second caller, Specialist, DSA, or <b>Not on call</b>.</List.Item>
+          <List.Item><b>Access</b> is what they can manage, separate from their position. <b>Staff:</b> only their own leave, swaps and cases. <b>Admin:</b> their own rota plus any others ticked. <b>Supervisor:</b> every rota and everyone in the hospital, and the only one who gives others access. So a second caller can be a supervisor and still be on call.</List.Item>
+          <List.Item>People without an email from before the update stay on the rota and show <b>Email needed</b>: edit each one to add it.</List.Item>
           <List.Item>Status: <b>On call</b>, <b>Excluded</b> (temporarily out) or <b>Left</b> (hidden, history kept). Also set blocked weekdays, extra shift and weekend preference here.</List.Item>
           <List.Item><b>Moving to another hospital</b> that uses Rota-OC: use <b>Transfer to another hospital</b> on their row, not Left. They keep their sign-in, phone and ETAP profile at the new hospital, start its tally at zero, and stay here as Left (PINDAH) so this hospital's history keeps their name. It also works for someone already marked as left. The new hospital can't add them by email while they're still here: it asks for the transfer instead.</List.Item>
-          <List.Item><b>CSV import</b> takes a Rota (First caller, Second caller, Specialist or DSA) and a Department (OMFS or PAEDS, for second callers and specialists). First callers need an Email and a clinic; on the other rotas an officer can come without either and is on the rota without a sign-in. It accepts the Supervisor role.</List.Item>
+          <List.Item><b>CSV import</b> takes a Rota (First caller, Second caller, Specialist or DSA) and a Department (OMFS or PAEDS, for second callers and specialists). First callers need an Email and a clinic; on the other rotas a person can come without either and is on the rota without a sign-in. Its Role column takes Staff, Admin or Supervisor, and Rota can also be Not on call (supervisors and admins).</List.Item>
           <List.Item><b>Rota:</b> each person is on one rota (first caller, second caller, specialist or DSA); second callers and specialists also have a department (OMFS or PAEDS). For now, people on a rota other than the first caller's can be added without an email: they can't sign in, and you enter their leave.</List.Item>
-          <List.Item><b>Admins per rota:</b> an admin runs their own rota. A supervisor or master can tick extra rotas for them (for example the DSA admin runs only the DSA rota). An admin sees and changes only those rotas' periods, people and tally. A supervisor with none ticked runs every rota.</List.Item>
+          <List.Item><b>Admins per rota:</b> only a supervisor or master ticks an admin's rotas (for example the DSA admin runs only the DSA rota). An admin sees and changes only those rotas' periods, people and tally. You can't change your own access.</List.Item>
           <List.Item><b>Periods</b> belong to one rota. Periods of different rotas may cover the same dates and open and publish on their own.</List.Item>
           <List.Item><b>Clinics tab:</b> pick a state or district, search, and add, rename or remove clinics. Clinic event days block a date for the whole clinic.</List.Item>
         </Items>
@@ -533,10 +534,10 @@ export function HelpPage() {
       show: admin,
       body: (
         <Items>
-          <List.Item><b>Periods & holidays:</b> create a period (dates, leave deadline, points budget, and optionally <b>Open to officers at</b>, a time for it to open: officers are told straight away and get reminders, see a countdown and can't enter leave until then; you can move the time or open it now, and you can still enter leave for officers before it opens), edit its public holidays and peak days, give officers <b>extra points</b> with a reason, leave an officer out of the period, lock or reopen it. Holidays are kept per state.</List.Item>
-          <List.Item><b>Confirmed leave:</b> approve or reject officers' requests range by range (a rejection needs a reason), or add confirmed leave yourself. Remember the 33% deduction and the officer's CR days.</List.Item>
-          <List.Item><b>Tally:</b> shows each officer's weekday and weekend/PH shifts; edit it to enter history from before the app. Excel exports it.</List.Item>
-          <List.Item>You can edit any officer's leave after the deadline from the Confirmed leave and leave pages.</List.Item>
+          <List.Item><b>Periods & holidays:</b> create a period (dates, leave deadline, points budget, and optionally <b>Open to people at</b>, a time for it to open: people are told straight away and get reminders, see a countdown and can't enter leave until then; you can move the time or open it now, and you can still enter leave for people before it opens), edit its public holidays and peak days, give someone <b>extra points</b> with a reason, leave someone out of the period, lock or reopen it. Holidays are kept per state.</List.Item>
+          <List.Item><b>Confirmed leave:</b> approve or reject requests range by range (a rejection needs a reason), or add confirmed leave yourself. Remember the 33% deduction and their CR days.</List.Item>
+          <List.Item><b>Tally:</b> shows each person's weekday and weekend/PH shifts; edit it to enter history from before the app. Excel exports it.</List.Item>
+          <List.Item>You can edit anyone's leave after the deadline on <b>Enter leave</b>.</List.Item>
         </Items>
       ),
     },
@@ -546,10 +547,10 @@ export function HelpPage() {
       show: admin,
       body: (
         <Items>
-          <List.Item><b>Reports:</b> every time you publish, a PDF report (assignments, why each officer is on each day, swaps, overrides, totals and the audit trail) is saved. Download earlier ones here, or press <b>Save report now</b> for a rota published before reports existed.</List.Item>
-          <List.Item><b>Surat arahan:</b> upload the latest letter. Officers download it with their ETAP claim. Masters set each state's weekly rest days.</List.Item>
-          <List.Item><b>Feedback:</b> read, filter and mark resolved what officers send.</List.Item>
-          <List.Item>Admins and supervisors cannot read officers' ETAP profiles.</List.Item>
+          <List.Item><b>Reports:</b> every time you publish, a PDF report (assignments, why each person is on each day, swaps, overrides, totals and the audit trail) is saved. Download earlier ones here, or press <b>Save report now</b> for a rota published before reports existed.</List.Item>
+          <List.Item><b>Surat arahan:</b> upload the latest letter. People download it with their ETAP claim. Masters set each state's weekly rest days.</List.Item>
+          <List.Item><b>Feedback:</b> read, filter and mark resolved what people send.</List.Item>
+          <List.Item>Admins and supervisors cannot read anyone's ETAP profiles.</List.Item>
         </Items>
       ),
     },

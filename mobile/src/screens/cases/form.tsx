@@ -52,7 +52,7 @@ export function CaseForm({ editing }: { editing?: OnCallCase }) {
       },
     })
 
-  if (!canRecord) return <Empty title="Officers only" hint="Only officers on the rota record on-call cases." />
+  if (!canRecord) return <Empty title="Not on a rota" hint="Only people on a rota record on-call cases." />
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">

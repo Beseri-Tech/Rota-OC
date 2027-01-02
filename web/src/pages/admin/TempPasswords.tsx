@@ -13,7 +13,7 @@ export function TempPasswordsModal({ logins, onClose }: { logins: IssuedLogin[];
       <Stack>
         <Alert color="orange">
           Email isn't set up on the server (or sending failed). Send the sign-in details
-          {single ? ` to ${single.email}` : ' to each officer'} yourself, e.g. by WhatsApp. Passwords are shown only once and must
+          {single ? ` to ${single.email}` : ' to each person'} yourself, e.g. by WhatsApp. Passwords are shown only once and must
           be changed at first sign-in.
         </Alert>
         {single ? (
@@ -24,7 +24,7 @@ export function TempPasswordsModal({ logins, onClose }: { logins: IssuedLogin[];
         ) : (
           <>
             <Table verticalSpacing={4}>
-              <Table.Thead><Table.Tr><Table.Th>Officer</Table.Th><Table.Th>Email</Table.Th><Table.Th>Temporary password</Table.Th></Table.Tr></Table.Thead>
+              <Table.Thead><Table.Tr><Table.Th>Person</Table.Th><Table.Th>Email</Table.Th><Table.Th>Temporary password</Table.Th></Table.Tr></Table.Thead>
               <Table.Tbody>
                 {logins.map(l => (
                   <Table.Tr key={l.email}>

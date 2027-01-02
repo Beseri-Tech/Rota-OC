@@ -86,7 +86,7 @@ public static class ProfileEndpoints
     private static string HashKey(string key) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(key)));
 
     private static IResult Forbidden() =>
-        Results.Problem("The ETAP profile is for officers on the rota.", statusCode: StatusCodes.Status403Forbidden);
+        Results.Problem("The ETAP profile is for people on a rota.", statusCode: StatusCodes.Status403Forbidden);
 
     /// <summary>The signed-in officer and their profile (null until first saved). Null for anyone not on the rota.</summary>
     private static async Task<(Person Person, OfficerProfile? Profile)?> LoadAsync(RotaDbContext db, HttpContext http, CancellationToken ct)

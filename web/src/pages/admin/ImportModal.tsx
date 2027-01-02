@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query'
 import { IconAlertTriangle, IconDownload, IconUpload } from '@tabler/icons-react'
 import { useState } from 'react'
 import { api, type Clinic, type ImportResult } from '../../api'
-import { DEPARTMENT_LABEL, DUTY_LABEL, notifyError, notifyOk } from '../../lib'
+import { ACCESS_LABEL, DEPARTMENT_LABEL, DUTY_LABEL, notifyError, notifyOk } from '../../lib'
 import type { IssuedLogin } from './TempPasswords'
 
 const HEADER = ['Name', 'Code', 'Email', 'Role', 'Rota', 'Department', 'Phone', 'State', 'District', 'Clinic']
@@ -16,16 +16,16 @@ function downloadTemplate(clinics: Clinic[]) {
   const place = c ? [c.state, c.district, c.name] : ['Perlis', 'Kangar', 'KP KANGAR']
   const rows = [
     HEADER,
-    ['Dr Ahmad bin Ali', '', 'ahmad@example.com', 'Officer', 'First caller', '', '012-3456789', ...place],
-    ['Dr Siti binti Abu', 'D050', 'siti@example.com', 'Supervisor', 'First caller', '', '', ...place],
-    ['Dr Nadia binti Hassan', '', '', 'Officer', 'Second caller', 'OMFS', '', '', '', ''],
-    ['Dr Lim Wei', '', 'lim@example.com', 'Officer', 'Specialist', 'PAEDS', '', '', '', ''],
-    ['Rosnah binti Omar', '', '', 'Officer', 'DSA', '', '', ...place],
+    ['Dr Ahmad bin Ali', '', 'ahmad@example.com', 'Staff', 'First caller', '', '012-3456789', ...place],
+    ['Dr Siti binti Abu', 'D050', 'siti@example.com', 'Supervisor', 'Second caller', 'OMFS', '', '', '', ''],
+    ['Dr Lim Wei', '', 'lim@example.com', 'Staff', 'Specialist', 'PAEDS', '', '', '', ''],
+    ['Rosnah binti Omar', '', '', 'Staff', 'DSA', '', '', ...place],
+    ['Puan Aida', '', 'aida@example.com', 'Supervisor', 'Not on call', '', '', '', '', ''],
   ]
   const blob = new Blob(['﻿' + rows.map(r => r.map(csvField).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' })
   const a = document.createElement('a')
   a.href = URL.createObjectURL(blob)
-  a.download = 'officers-template.csv'
+  a.download = 'people-template.csv'
   a.click()
   URL.revokeObjectURL(a.href)
 }
@@ -74,7 +74,7 @@ export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
           One person per row with the columns <b>{HEADER.join(', ')}</b>. Rota is First caller, Second caller, Specialist or DSA
           (blank: First caller); second callers and specialists need a Department, OMFS or PAEDS.
           First callers need an Email and a State, District and Clinic, which must already exist under <i>Clinics &amp; districts</i>.
-          On the other rotas these can be blank: an officer with no email is on the rota without a sign-in, and you enter their leave.
+          On the other rotas these can be blank: someone with no email is on the rota without a sign-in, and you enter their leave.
           Everyone with an email is invited (Role: Officer, Admin or Supervisor, default Officer). A blank Code gets the next D-number.
           Nothing is added unless every row is valid. Blank rows are skipped.
         </Text>
@@ -135,11 +135,11 @@ export function ImportModal({ clinics, onClose, onSaved, onIssued }: {
                         </Table.Td>
                         <Table.Td>
                           {r.email
-                            ? <><Text size="sm">{r.email}</Text>{r.role === 'Admin' && <Badge size="xs" color="gray" variant="light">Admin</Badge>}</>
+                            ? <><Text size="sm">{r.email}</Text>{r.role && r.role !== 'Officer' && <Badge size="xs" color="gray" variant="light">{ACCESS_LABEL[r.role]}</Badge>}</>
                             : <Text size="sm" c="dimmed">{r.duty === 'Primary' ? 'No invite' : 'No sign-in'}</Text>}
                         </Table.Td>
                         <Table.Td>
-                          {DUTY_LABEL[r.duty]}
+                          {r.onRota ? DUTY_LABEL[r.duty] : 'Not on call'}
                           {r.department && <Text size="xs" c="dimmed">{DEPARTMENT_LABEL[r.department]}</Text>}
                         </Table.Td>
                         <Table.Td>

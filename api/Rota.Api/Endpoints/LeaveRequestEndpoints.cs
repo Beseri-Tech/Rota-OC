@@ -182,7 +182,7 @@ public static class LeaveRequestEndpoints
             if (range.Status != LeaveRequestStatus.Pending)
                 return AdminLeaveApprovalEndpoints.Problem("status", "This request has already been decided or withdrawn.");
             string? note = AdminLeaveApprovalEndpoints.Clean(body?.Note);
-            if (note is null) return AdminLeaveApprovalEndpoints.Problem("note", "Give the officer a reason for rejecting.");
+            if (note is null) return AdminLeaveApprovalEndpoints.Problem("note", "Give them a reason for rejecting.");
             if (note.Length > 200) return AdminLeaveApprovalEndpoints.Problem("note", "The note can be at most 200 characters.");
 
             range.Status = LeaveRequestStatus.Rejected;

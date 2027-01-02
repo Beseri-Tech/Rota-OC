@@ -28,7 +28,7 @@ public static class AdminLocationEndpoints
             return await db.Facilities.Where(f => master || f.Id == mine)
                 .OrderBy(f => f.District!.State!.Name).ThenBy(f => f.Name)
                 .Select(f => new FacilityDto(f.Id, f.Name, f.Code, f.DistrictId, f.District!.Name, f.District.StateId, f.District.State!.Name,
-                    db.People.IgnoreQueryFilters().Count(p => p.FacilityId == f.Id && p.Status != OfficerStatus.Left && (p.Role == AccountRole.Officer || p.Role == AccountRole.Admin)),
+                    db.People.IgnoreQueryFilters().Count(p => p.FacilityId == f.Id && p.Status != OfficerStatus.Left && p.OnRota),
                     db.People.IgnoreQueryFilters().Count(a => a.FacilityId == f.Id && a.PasswordHash != null),
                     db.Periods.IgnoreQueryFilters().Where(p => p.FacilityId == f.Id).OrderByDescending(p => p.StartDate)
                         .Select(p => p.Name).FirstOrDefault(),
@@ -72,7 +72,7 @@ public static class AdminLocationEndpoints
             if (await db.People.IgnoreQueryFilters().AnyAsync(p => p.FacilityId == id, ct) ||
                 await db.Periods.IgnoreQueryFilters().AnyAsync(p => p.FacilityId == id, ct) ||
                 await db.People.IgnoreQueryFilters().AnyAsync(a => a.FacilityId == id, ct))
-                return Results.Problem($"{f.Name} still has officers, rota periods or accounts.", statusCode: StatusCodes.Status409Conflict);
+                return Results.Problem($"{f.Name} still has people, rota periods or accounts.", statusCode: StatusCodes.Status409Conflict);
             db.Facilities.Remove(f);
             Mapping.Log(db, http, "facility.delete", null, null, id, before: new { f.Name, f.Code });
             await db.SaveChangesAsync(ct);
@@ -291,7 +291,7 @@ public static class AdminLocationEndpoints
             // Clinics are shared: only a master may take one away from another hospital's officers.
             if (!http.User.IsMaster() && await db.People.IgnoreQueryFilters()
                     .AnyAsync(p => p.ClinicId == id && p.FacilityId != db.FacilityId, ct))
-                return Results.Problem($"Officers of another hospital work at {clinic.Name}.", statusCode: StatusCodes.Status409Conflict);
+                return Results.Problem($"People of another hospital work at {clinic.Name}.", statusCode: StatusCodes.Status409Conflict);
             db.Clinics.Remove(clinic);
             Mapping.Log(db, http, "clinic.delete", null, new { officers = await db.People.CountAsync(p => p.ClinicId == id, ct) }, id,
                 before: await Audit.ClinicAsync(db, clinic, ct));

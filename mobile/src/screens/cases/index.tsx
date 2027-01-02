@@ -31,7 +31,7 @@ function Log() {
   const pull = usePullRefresh(() => list.refetch())
   const add = <Button title="+  New case" onPress={() => router.push('/(tabs)/(more)/cases/new')} />
 
-  if (me && !me.personId) return <Empty title="Officers only" hint="Only officers on the rota record on-call cases." />
+  if (me && !me.personId) return <Empty title="Not on a rota" hint="Only people on a rota record on-call cases." />
   if (!list.data && list.error) return <ErrorState message={list.error.message} onRetry={() => void list.refetch()} />
 
   const loaded = list.data ?? []

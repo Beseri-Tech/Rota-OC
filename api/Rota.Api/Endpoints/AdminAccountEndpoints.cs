@@ -30,7 +30,7 @@ public static class AdminAccountEndpoints
             if (await ValidateMasterAsync(db, req, email, null, ct) is { } problem) return problem;
             var master = new Person
             {
-                Name = AdminEndpoints.Clean(req.Name)!, Email = email, Role = AccountRole.Master,
+                Name = AdminEndpoints.Clean(req.Name)!, Email = email, Role = AccountRole.Master, OnRota = false,
                 Code = "M" + Guid.NewGuid().ToString("N")[..7].ToUpperInvariant(),
             };
             db.People.Add(master);
@@ -71,6 +71,8 @@ public static class AdminAccountEndpoints
     {
         var person = await (http.User.IsMaster() ? db.People.IgnoreQueryFilters() : db.People).FirstOrDefaultAsync(p => p.Id == id, ct);
         if (person is null) return Results.NotFound();
+        // The new password may be shown to whoever asked for it, so never for someone with more access than them.
+        if (!http.User.CanManage(person)) return AdminEndpoints.MoreAccess(person);
         if (person.Email is null)
             return Results.Problem($"Add {person.Name}'s email first.", statusCode: StatusCodes.Status400BadRequest);
         if (person.Status == OfficerStatus.Left)
@@ -109,7 +111,7 @@ public static class AdminAccountEndpoints
         if (owner is null) return null;
         // Officers who move keep their sign-in through a transfer, started by the hospital they're leaving.
         return db.FacilityId is { } mine && owner.FacilityId is { } theirs && theirs != mine
-            ? $"{email} belongs to an officer at another hospital. Ask that hospital's admin (or a master) to move them with \"Transfer to another hospital\"."
+            ? $"{email} belongs to someone at another hospital. Ask that hospital's admin (or a master) to move them with \"Transfer to another hospital\"."
             : $"{email} is already used by someone else.";
     }
 
@@ -134,7 +136,7 @@ public static class AdminAccountEndpoints
             Heading: "Welcome to On-Call Rota",
             Paragraphs:
             [
-                "Your On-Call Rota account is ready. It's the on-call rota and leave planner for dental officers" +
+                "Your On-Call Rota account is ready. It's the on-call rota and leave planner for the dental team" +
                 (a.FacilityId is { } fid && db.Facilities.Find(fid)?.Name is { } name
                     ? $" at {name}." : "."),
                 "Sign in with the details below to manage leave, see your on-call dates and arrange swaps:",

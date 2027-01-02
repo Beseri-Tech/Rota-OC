@@ -125,7 +125,12 @@ function Periods() {
                   <Menu.Dropdown>
                     <Menu.Item leftSection={<IconEdit size={16} />} onClick={() => setEditing({ id: p.id, value: toUpsert(p) })}>Edit</Menu.Item>
                     {p.status === 'Open' && (
-                      <Menu.Item leftSection={<IconLock size={16} />} onClick={() => action.mutate({ kind: 'lock', id: p.id })}>
+                      <Menu.Item leftSection={<IconLock size={16} />} onClick={() => modals.openConfirmModal({
+                        title: `Lock leave for the ${DUTY_LABEL[duty]} rota, ${p.name}?`,
+                        children: <Text size="sm">People won't be able to change their leave. You can reopen it later.</Text>,
+                        labels: { confirm: 'Lock', cancel: 'Cancel' },
+                        onConfirm: () => action.mutate({ kind: 'lock', id: p.id }),
+                      })}>
                         Lock leave
                       </Menu.Item>
                     )}
@@ -143,7 +148,7 @@ function Periods() {
                     </Menu.Item>
                     <Menu.Divider />
                     <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => modals.openConfirmModal({
-                      title: `Delete ${p.name}?`,
+                      title: `Delete ${p.name} from the ${DUTY_LABEL[duty]} rota?`,
                       children: <Text size="sm">Rota drafts for this period are deleted too. People's leave is kept.</Text>,
                       labels: { confirm: 'Delete', cancel: 'Cancel' },
                       confirmProps: { color: 'red' },
@@ -189,7 +194,7 @@ function PointsModal({ period, onClose }: { period: Period; onClose: () => void 
             <Table verticalSpacing={4} style={{ fontVariantNumeric: 'tabular-nums' }}>
               <Table.Thead>
                 <Table.Tr>
-                  <Table.Th fw={500} c="var(--text-2)">Officer</Table.Th>
+                  <Table.Th fw={500} c="var(--text-2)">Person</Table.Th>
                   <Table.Th ta="right" fw={500} c="var(--text-2)">Points used</Table.Th>
                   <Table.Th ta="right" fw={500} c="var(--text-2)">Weekdays</Table.Th>
                   <Table.Th fw={500} c="var(--text-2)">Extra points</Table.Th>
@@ -278,7 +283,7 @@ function PeriodModal({ editing, onClose, onSaved }: {
     ? Math.round((Date.parse(`${range[1]}T00:00:00Z`) - Date.parse(`${range[0]}T00:00:00Z`)) / 86400000) + 1
     : null
   const people = useQuery({ queryKey: ['admin', 'people'], queryFn: api.admin.people })
-  const onCall = (people.data ?? []).filter(x => x.status === 'OnCall' && x.role !== 'Supervisor' && x.duty === (v.duty ?? 'Primary'))
+  const onCall = (people.data ?? []).filter(x => x.status === 'OnCall' && x.onRota && x.duty === (v.duty ?? 'Primary'))
   const me = useMe().data
   const myDuties = me?.duties ?? DUTIES
   const left = new Set(v.excludedPersonIds ?? [])
@@ -335,10 +340,10 @@ function PeriodModal({ editing, onClose, onSaved }: {
           />
           {(!editing.id || isFuture(editing.value.opensAt)) && (
             <DateTimePicker
-              label="Open to officers at"
+              label="Open to people at"
               description={editing.id
-                ? "Officers are told this time and can't enter leave until then. Clear it to open now. Uses your device's time."
-                : "Leave empty to open now. Or pick a time: officers are told (in the app and by email) when it opens, see a countdown, and can enter leave from then. Uses your device's time."}
+                ? "People are told this time and can't enter leave until then. Clear it to open now. Uses your device's time."
+                : "Leave empty to open now. Or pick a time: people are told (in the app and by email) when it opens, see a countdown, and can enter leave from then. Uses your device's time."}
               placeholder="Open now"
               value={v.opensAt ? toPickerValue(v.opensAt) : null}
               onChange={x => setV({ ...v, opensAt: x ? new Date(String(x).replace(' ', 'T')).toISOString() : null })}
@@ -348,7 +353,7 @@ function PeriodModal({ editing, onClose, onSaved }: {
             />
           )}
           <NumberInput
-            label="Leave points per officer"
+            label="Leave points per person"
             description="Leave empty for automatic: 30% of the period's weekend, public holiday and peak days."
             placeholder="Automatic"
             min={0}
@@ -359,21 +364,21 @@ function PeriodModal({ editing, onClose, onSaved }: {
           <Stack gap={4}>
             <Group justify="space-between">
               <Text size="sm" fw={500}>
-                Officers in this rota ({onCall.filter(x => !left.has(x.id)).length} of {onCall.length})
+                People in this rota ({onCall.filter(x => !left.has(x.id)).length} of {onCall.length})
               </Text>
               <Group gap="xs">
                 <Button size="compact-xs" variant="subtle" onClick={() => setV({ ...v, excludedPersonIds: [] })}>All</Button>
                 <Button size="compact-xs" variant="subtle" onClick={() => setV({ ...v, excludedPersonIds: onCall.map(x => x.id) })}>None</Button>
               </Group>
             </Group>
-            <Text size="xs" c="dimmed">Untick an officer to leave them out: no shift is generated for them and they are not asked for leave.</Text>
+            <Text size="xs" c="dimmed">Untick someone to leave them out: no shift is generated for them and they are not asked for leave.</Text>
             {people.isLoading && <Loading />}
             {people.error && <ErrorBox error={people.error} />}
             <Stack gap={6} mah={240} style={{ overflowY: 'auto' }} p="xs" bd="1px solid var(--mantine-color-default-border)">
               {onCall.map(x => (
                 <Checkbox key={x.id} label={`${x.name} (${x.code})`} checked={!left.has(x.id)} onChange={e => toggle(x.id, e.currentTarget.checked)} />
               ))}
-              {people.data && onCall.length === 0 && <Text size="sm" c="dimmed">No officers are on call.</Text>}
+              {people.data && onCall.length === 0 && <Text size="sm" c="dimmed">Nobody is on call.</Text>}
             </Stack>
           </Stack>
           </>}

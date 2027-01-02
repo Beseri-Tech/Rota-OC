@@ -7,7 +7,7 @@ using static Rota.Api.Endpoints.AdminEndpoints;
 namespace Rota.Api.Endpoints;
 
 /// <summary>Adds many people from a CSV file, each on one rota: first callers in a clinic and invited by email; second callers,
-/// specialists and DSAs may come without a clinic or (as officers) without a sign-in.
+/// specialists and DSAs may come without a clinic or (as staff) without a sign-in.
 /// The file is checked first; nothing is saved unless every row is valid.</summary>
 public static class AdminImportEndpoints
 {
@@ -32,6 +32,8 @@ public static class AdminImportEndpoints
 
     /// <summary>The headers of the downloadable template, in order.</summary>
     private static readonly string[] Template = ["Name", "Code", "Email", "Role", "Rota", "Department", "Phone", "State", "District", "Clinic"];
+
+    private static bool IsNotOnCall(string? rota) => (rota ?? "").Trim().ToLowerInvariant() is "not on call" or "none";
 
     /// <summary>"First caller", "2nd", "Pakar"...; blank is a first caller.</summary>
     private static Duty? ParseRota(string? text) => (text ?? "").ToLowerInvariant().Replace("caller", "").Trim() switch
@@ -69,6 +71,7 @@ public static class AdminImportEndpoints
                 {
                     Name = row.Name, Code = row.Code ?? codes[next++], ClinicId = row.ClinicId, Phone = row.Phone, SortOrder = order + i,
                     Email = row.Email, Role = row.Role, Duty = row.Duty, Department = row.Department,
+                    OnRota = row.OnRota,
                 };
                 db.People.Add(person);
 
@@ -95,12 +98,13 @@ public static class AdminImportEndpoints
         public AccountRole Role = AccountRole.Officer;
         public string? RoleText, RotaText, DepartmentText;
         public Duty Duty = Duty.Primary;
+        public bool OnRota = true;
         public Department? Department;
         public Guid? ClinicId;
         public List<ImportErrorDto> Errors = [];
 
         public ImportRowDto ToDto() => new(Line, Name, Code, Email, Email is null ? null : Role, Phone, State, District, Clinic, Errors,
-            Duty, Department);
+            Duty, Department, OnRota);
     }
 
     /// <summary>Spreadsheet column letter for a 0-based index: 0 = A, 25 = Z, 26 = AA.</summary>
@@ -132,7 +136,7 @@ public static class AdminImportEndpoints
                 + (found.Count > 0 ? $", but it is: {string.Join(", ", found)}." : ", but it is blank.")
                 + " Download the template for the expected headers."]);
         }
-        if (lines.Count - 1 > MaxRows) return ([], [$"Too many officers ({lines.Count - 1}, max {MaxRows}). Split the file."]);
+        if (lines.Count - 1 > MaxRows) return ([], [$"Too many people ({lines.Count - 1}, max {MaxRows}). Split the file."]);
 
         string? Field(string[] fields, string key) =>
             columns.TryGetValue(key, out int i) && i < fields.Length ? Clean(fields[i]) : null;
@@ -151,7 +155,7 @@ public static class AdminImportEndpoints
             Phone = Field(l.Fields, "phone"), State = Field(l.Fields, "state"), District = Field(l.Fields, "district"),
             Clinic = Field(l.Fields, "clinic"), RotaText = Field(l.Fields, "rota"), DepartmentText = Field(l.Fields, "department"),
         }).ToList();
-        if (rows.Count == 0) return ([], ["The file has a header but no officers."]);
+        if (rows.Count == 0) return ([], ["The file has a header but no people."]);
 
         var names = (await db.People.Select(p => p.Name).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var codes = (await db.People.Select(p => p.Code).ToListAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -169,19 +173,35 @@ public static class AdminImportEndpoints
         {
             if (r.Name.Length == 0) Error(r, "name", "Name is required.");
             else if (r.Name.Length > 200) Error(r, "name", "Name is too long (max 200 characters).");
-            else if (names.Contains(r.Name)) Error(r, "name", $"{r.Name} is already in the officer list.");
+            else if (names.Contains(r.Name)) Error(r, "name", $"{r.Name} is already in the people list.");
             else if (!seenNames.TryAdd(r.Name, r.Line)) Error(r, "name", $"Same name as row {seenNames[r.Name]}.");
 
             if (r.Code is { } code)
             {
                 if (code.Length > 32) Error(r, "code", "Code is too long (max 32 characters).");
-                else if (codes.Contains(code)) Error(r, "code", $"Code {code} is already used by another officer.");
+                else if (codes.Contains(code)) Error(r, "code", $"Code {code} is already used by someone else.");
                 else if (!seenCodes.TryAdd(code, r.Line)) Error(r, "code", $"Same code as row {seenCodes[code]}.");
             }
 
-            if (ParseRota(r.RotaText) is { } duty) r.Duty = duty;
-            else Error(r, "rota", $"Rota must be First caller, Second caller, Specialist or DSA, not {r.RotaText}.");
-            if (mine is { } m && !m.HasFlag(r.Duty)) Error(r, "rota", "You can only add people to the rotas you run.");
+            AccountRole? role = (r.RoleText ?? "").ToLowerInvariant() switch
+            {
+                "" or "staff" or "officer" => AccountRole.Officer,
+                "admin" => AccountRole.Admin,
+                "supervisor" => AccountRole.Supervisor,
+                _ => null,
+            };
+            r.Role = role ?? AccountRole.Officer;
+
+            // A supervisor with no rota written isn't on call; everyone else defaults to first caller.
+            r.OnRota = !(IsNotOnCall(r.RotaText) || (role == AccountRole.Supervisor && r.RotaText is null));
+            if (!r.OnRota)
+            {
+                if (role == AccountRole.Officer) Error(r, "rota", "Staff need a rota. Someone not on call is a Supervisor.");
+                else if (role == AccountRole.Admin) Error(r, "rota", "An admin who isn't on call needs rotas to run: add them with Add person.");
+            }
+            else if (ParseRota(r.RotaText) is { } duty) r.Duty = duty;
+            else Error(r, "rota", $"Rota must be First caller, Second caller, Specialist, DSA or Not on call, not {r.RotaText}.");
+            if (r.OnRota && mine is { } m && !m.HasFlag(r.Duty)) Error(r, "rota", "You can only add people to the rotas you run.");
             if (r.Duty is Duty.Second or Duty.Specialist)
             {
                 r.Department = ParseDepartment(r.DepartmentText);
@@ -190,11 +210,6 @@ public static class AdminImportEndpoints
                         : $"Department must be OMFS or PAEDS, not {r.DepartmentText}.");
             }
 
-            AccountRole? role = r.RoleText is null || r.RoleText.Equals("officer", StringComparison.OrdinalIgnoreCase) ? AccountRole.Officer
-                : r.RoleText.Equals("admin", StringComparison.OrdinalIgnoreCase) ? AccountRole.Admin
-                : r.RoleText.Equals("supervisor", StringComparison.OrdinalIgnoreCase) ? AccountRole.Supervisor : null;
-            r.Role = role ?? AccountRole.Officer;
-
             // Second callers, specialists and DSAs may be on the rota without a sign-in (the admin enters their leave).
             bool noLogin = r.Duty != Duty.Primary && r.Role == AccountRole.Officer;
             if (r.Email is not { } email) { if (!noLogin) Error(r, "email", "Email is required: it's how they sign in."); }
@@ -202,14 +217,14 @@ public static class AdminImportEndpoints
             else if (emails.Contains(email)) Error(r, "email", $"{email} is already used by someone else.");
             else if (!seenEmails.TryAdd(email, r.Line)) Error(r, "email", $"Same email as row {seenEmails[email]}.");
 
-            if (role is null) Error(r, "role", $"Role must be Officer, Admin or Supervisor, not {r.RoleText}.");
-            else if (mine is not null && role == AccountRole.Supervisor)
-                Error(r, "role", "Only a supervisor who runs every rota, or a master, can add supervisors.");
+            if (role is null) Error(r, "role", $"Role must be Staff, Admin or Supervisor, not {r.RoleText}.");
+            else if (mine is not null && role != AccountRole.Officer)
+                Error(r, "role", "Only a supervisor or master can add admins and supervisors.");
 
             if (r.Phone?.Length > 32) Error(r, "phone", "Phone number is too long (max 32 characters).");
 
             // A first caller works at a clinic; the others may leave the place blank.
-            if (r.Duty == Duty.Primary || r.State is not null || r.District is not null || r.Clinic is not null)
+            if ((r.OnRota && r.Duty == Duty.Primary) || r.State is not null || r.District is not null || r.Clinic is not null)
                 CheckPlace(r, Error, states, districts, clinics);
         }
 

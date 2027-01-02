@@ -85,7 +85,7 @@ export function RotaTab() {
             <Group align="flex-end" wrap="wrap">
               {period.status === 'Open' ? (
                 <Button variant="default" leftSection={<IconLock size={16} />} loading={lock.isPending} onClick={() => modals.openConfirmModal({
-                  title: `Lock leave for ${period.name}?`,
+                  title: `Lock leave for the ${DUTY_LABEL[duty]} rota, ${period.name}?`,
                   children: <Text size="sm">People won't be able to change their leave. You can reopen it later from here or from “Periods & holidays”.</Text>,
                   labels: { confirm: 'Lock', cancel: 'Cancel' },
                   onConfirm: () => lock.mutate(),
@@ -96,7 +96,7 @@ export function RotaTab() {
                 <>
                   {period.status === 'Locked' && !manual && (
                     <Button variant="default" leftSection={<IconLockOpen size={16} />} loading={unlock.isPending} onClick={() => modals.openConfirmModal({
-                      title: `Reopen leave for ${period.name}?`,
+                      title: `Reopen leave for the ${DUTY_LABEL[duty]} rota, ${period.name}?`,
                       children: <Text size="sm">People will be able to change their leave again. You will need to generate a new draft afterwards.</Text>,
                       labels: { confirm: 'Reopen', cancel: 'Cancel' },
                       onConfirm: () => unlock.mutate(),
@@ -114,7 +114,7 @@ export function RotaTab() {
                       <NumberInput label="Seed (optional)" description="Same seed = same rota" value={seed}
                         onChange={v => setSeed(v === '' ? '' : Number(v))} w={150} allowDecimal={false} />
                       <Button leftSection={<IconWand size={16} />} loading={generate.isPending} onClick={() => generate.mutate()}>
-                        Generate draft
+                        Generate {DUTY_LABEL[duty]} draft
                       </Button>
                     </>
                   )}
@@ -168,9 +168,9 @@ function RunView({ runId, period, manual, onChanged, onDeleted }: {
       qc.invalidateQueries({ queryKey: ['admin', 'run', runId] })
       onChanged()
       if (kind === 'delete') onDeleted()
-      notifyOk(kind === 'publish' ? 'Published: officers are notified and shift totals are updated.'
+      notifyOk(kind === 'publish' ? 'Published: people are notified and shift totals are updated.'
         : kind === 'unpublish' ? 'Rota hidden; totals rolled back.'
-        : kind === 'withdraw' ? 'Back to draft: officers no longer see it and open swap requests are closed.' : 'Draft deleted.')
+        : kind === 'withdraw' ? 'Back to draft: people no longer see it and open swap requests are closed.' : 'Draft deleted.')
     },
     onError: e => notifyError(e),
   })
@@ -224,12 +224,12 @@ function RunView({ runId, period, manual, onChanged, onDeleted }: {
                   setChecking(true)
                   const checks = await api.admin.runChecks(run.id).catch(() => null).finally(() => setChecking(false))
                   modals.openConfirmModal({
-                    title: `Publish this rota for ${period.name}?`,
+                    title: `Publish the ${DUTY_LABEL[period.duty]} rota for ${period.name}?`,
                     size: checks?.length ? 'lg' : undefined,
                     children: (
                       <Stack gap="sm">
                         <Text size="sm">
-                          Officers are notified, everyone sees it on the Rota page and these shifts count towards each person's totals
+                          People are notified, everyone sees it on the Rota page and these shifts count towards each person's totals
                           {run.isInReview ? '. Open swap requests are closed.' : '.'}
                         </Text>
                         {checks === null ? <Text size="sm" c="dimmed">The checks couldn't be loaded; you can still publish.</Text>
@@ -261,8 +261,8 @@ function RunView({ runId, period, manual, onChanged, onDeleted }: {
           <Group justify="space-between" mb="sm">
             <Title order={5}>Calendar</Title>
             <Text size="xs" c="dimmed">
-              {run.isPublished ? 'Click a day to swap two officers or give it to someone else. Only the officers involved are notified.'
-                : run.isInReview ? 'Click a day to change it – the officers involved are notified.' : 'Click a day to change who is on call.'}
+              {run.isPublished ? 'Click a day to swap two people or give it to someone else. Only the people involved are notified.'
+                : run.isInReview ? 'Click a day to change it – the people involved are notified.' : 'Click a day to change who is on call.'}
             </Text>
           </Group>
           <RotaCalendar days={d.days} onDayClick={run.isPublished ? setEditingPublished : setEditing} />
@@ -411,7 +411,7 @@ function PublishedChangeModal({ day: clicked, detail, onClose, onApplied }: {
     onSuccess: r => {
       if (r.applied) {
         onApplied(); onClose()
-        notifyOk('Rota updated. Only the officers involved were notified.')
+        notifyOk('Rota updated. Only the people involved were notified.')
       } else setWarnings(r.warnings)
     },
     onError: e => notifyError(e),
@@ -440,15 +440,15 @@ function PublishedChangeModal({ day: clicked, detail, onClose, onApplied }: {
         {slotSwitch}
         <Text size="sm">Currently: <b>{current}</b></Text>
         <SegmentedControl value={kind} onChange={v => { setKind(v as 'swap' | 'replace'); setWarnings([]) }}
-          data={[{ value: 'swap', label: 'Swap with another date' }, { value: 'replace', label: 'Replace officer' }]} />
+          data={[{ value: 'swap', label: 'Swap with another date' }, { value: 'replace', label: 'Replace person' }]} />
         {kind === 'swap' ? (
-          <Select label="Swap with" description={`${current} takes that date and the other officer takes ${formatWeekday(day.date)}.`}
+          <Select label="Swap with" description={`${current} takes that date and the other person takes ${formatWeekday(day.date)}.`}
             searchable placeholder="Pick a date" data={dayOptions} value={dateB} onChange={v => { setDateB(v); setWarnings([]) }} />
         ) : (
-          <Select label="New officer" description={`${current} is taken off ${formatWeekday(day.date)}.`}
-            searchable placeholder="Pick an officer" data={personOptions} value={personId} onChange={v => { setPersonId(v); setWarnings([]) }} />
+          <Select label="New person" description={`${current} is taken off ${formatWeekday(day.date)}.`}
+            searchable placeholder="Pick someone" data={personOptions} value={personId} onChange={v => { setPersonId(v); setWarnings([]) }} />
         )}
-        <Text size="xs" c="dimmed">The rota stays published. The officers involved get an app notification and an email.</Text>
+        <Text size="xs" c="dimmed">The rota stays published. The people involved get an app notification and an email.</Text>
         {warnings.length > 0 && (
           <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="Check this first">
             <List size="sm">{warnings.map((w, i) => <List.Item key={i}>{w}</List.Item>)}</List>
@@ -542,16 +542,16 @@ function ReviewModal({ runId, period, onClose, onDone }: { runId: string; period
   const [deadline, setDeadline] = useState<string | null>(null)
   const send = useMutation({
     mutationFn: () => api.admin.sendForReview(runId, deadline),
-    onSuccess: () => { onDone(); onClose(); notifyOk('Sent for review: officers are notified and can request swaps.') },
+    onSuccess: () => { onDone(); onClose(); notifyOk('Sent for review: people are notified and can request swaps.') },
   })
   return (
     <Modal opened onClose={onClose} title={`Send ${period.name} for review`}>
       <Stack>
         <Text size="sm">
-          Officers see this draft on My on-call and can ask each other to swap dates; an accepted swap updates the rota
+          People see this draft on My on-call and can ask each other to swap dates; an accepted swap updates the rota
           immediately. You can still change days yourself. Nothing counts until you publish.
         </Text>
-        <DatePickerInput label="Swap deadline (optional)" description="Last day officers can request or accept swaps. Empty = until you publish."
+        <DatePickerInput label="Swap deadline (optional)" description="Last day people can request or accept swaps. Empty = until you publish."
           value={deadline} onChange={d => setDeadline((d as string | null) ?? null)} valueFormat="D MMM YYYY" clearable />
         {send.error && <Text c="red" size="sm">{send.error.message}</Text>}
         <Group justify="flex-end">

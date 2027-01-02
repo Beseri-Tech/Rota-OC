@@ -11,7 +11,7 @@ import {
 } from '@tabler/icons-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, ApiError, type ConfirmedLeave, type Entries, type IsoDate, type Period } from '../api'
-import { isAdmin, useMe } from '../auth'
+import { isAdmin, isManualRota, useMe } from '../auth'
 import { ErrorBox, Legend, Loading, PageHeader, PeriodSelect, StatCard, StatusBadge } from '../components/common'
 import { defaultPeriod, notifyError, notifyOk, notifyWarning, pick } from '../lib'
 import { MonthGrid } from '../components/MonthGrid'
@@ -79,20 +79,20 @@ const confirmedDays = (ranges: ConfirmedLeave[] | undefined, period: Period) => 
   return out
 }
 
-export function LeavePage() {
+/** Your own leave (My leave). With `manage`: anyone's on the rota picked in the switcher (Manage > Enter leave). */
+export function LeavePage({ manage = false }: { manage?: boolean }) {
   const me = useMe().data
   const admin = isAdmin(me)
   const [chosenPersonId, setPersonId] = useState<string | null>(null)
   const [chosenPeriodId, setPeriodId] = useState<string | null>(null)
 
-  // Only admins pick someone; officers always see their own leave.
-  const people = useQuery({ queryKey: ['people'], queryFn: api.people, enabled: admin })
+  const people = useQuery({ queryKey: ['people'], queryFn: api.people, enabled: manage })
   const periods = useQuery({ queryKey: ['periods'], queryFn: () => api.periods() })
   // Only the admin's period list says who was left out of a period.
-  const adminPeriods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods, enabled: admin })
+  const adminPeriods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods, enabled: manage })
 
-  // Only the chosen rota's periods and people (the switcher in the header).
-  const { duty } = useDuty()
+  const managed = useDuty().duty
+  const duty = manage ? managed : me?.duty
   const visiblePeriods = useMemo(() => (periods.data ?? []).filter(p => p.status !== 'Published' && p.duty === duty), [periods.data, duty])
   const period = pick(visiblePeriods, chosenPeriodId, defaultPeriod(visiblePeriods))
   const periodId = period?.id ?? null
@@ -101,9 +101,8 @@ export function LeavePage() {
     () => new Set(adminPeriods.data?.find(p => p.id === periodId)?.excludedPersonIds ?? []), [adminPeriods.data, periodId])
   const onDuty = (people.data ?? []).filter(p => p.duty === duty)
   const chosen = chosenPersonId && onDuty.some(p => p.id === chosenPersonId) ? chosenPersonId : null
-  const wantedPersonId = admin ? chosen ?? (me?.duty === duty ? me?.personId ?? null : null) : me?.personId ?? null
-  const personId = admin && wantedPersonId && leftOut.has(wantedPersonId) ? null : wantedPersonId
-  const editingOther = admin && personId !== null && personId !== me?.personId
+  const personId = !manage ? me?.personId ?? null : chosen && !leftOut.has(chosen) ? chosen : null
+  const editingOther = manage && personId !== null && personId !== me?.personId
 
   if (people.isLoading || periods.isLoading) return <Loading />
   if (people.error) return <ErrorBox error={people.error} />
@@ -111,39 +110,36 @@ export function LeavePage() {
 
   return (
     <Stack gap="lg">
-      <PageHeader title={editingOther || !me?.personId ? 'Leave' : 'My leave'}
-        description="Mark leave and preferred on-call days on the calendar.">
-          {admin && (
-            <Select
-              label="Officer"
-              placeholder="Pick an officer"
-              searchable
-              w={340}
-              data={onDuty.filter(p => !leftOut.has(p.id)).map(p => ({ value: p.id, label: `${p.name} (${p.code})${p.id === me?.personId ? ' – you' : ''}` }))}
-              value={personId}
-              onChange={setPersonId}
-              allowDeselect={false}
-            />
-          )}
+      {manage ? (
+        <Group align="flex-end" gap="md" wrap="wrap">
+          <Select label="Person" placeholder="Pick a person" searchable w={340} allowDeselect={false} value={personId} onChange={setPersonId}
+            data={onDuty.filter(p => !leftOut.has(p.id)).map(p => ({ value: p.id, label: `${p.name} (${p.code})${p.id === me?.personId ? ' – you' : ''}` }))} />
           {visiblePeriods.length > 1 && <PeriodSelect periods={visiblePeriods} value={periodId} onChange={setPeriodId} />}
-      </PageHeader>
+        </Group>
+      ) : (
+        <PageHeader title="My leave" description="Mark leave and preferred on-call days on the calendar.">
+          {visiblePeriods.length > 1 && <PeriodSelect periods={visiblePeriods} value={periodId} onChange={setPeriodId} />}
+        </PageHeader>
+      )}
 
       {editingOther && (
         <Alert color="blue" icon={<IconInfoCircle />} title="Editing on someone's behalf">
-          As an admin, the leave limits and the deadline don't apply to changes you make here (you'll get a warning when you go past them), but at least one officer must stay available each day.
+          As an admin, the leave limits and the deadline don't apply to changes you make here (you'll get a warning when you go past them), but at least one person must stay available each day.
         </Alert>
       )}
 
       {!period && (
         <Alert icon={<IconInfoCircle />} title="No rota period is open for leave">
-          The admin hasn't opened the next period yet. Check the Rota page for published rotas.
+          {isManualRota(me, duty) ? 'This rota is assigned by hand, so there is no leave to enter.'
+            : manage ? 'Open a period for this rota under Periods & holidays.'
+            : "The admin hasn't opened the next period yet. Check the Rota page for published rotas."}
         </Alert>
       )}
 
       {!personId && period && (
-        <Alert icon={<IconInfoCircle />} title="Pick an officer">
-          Choose an officer above to see and edit their leave for {period.name}.
-          {leftOut.size > 0 && ` ${leftOut.size} officer(s) are not included in this rota and are not listed.`}
+        <Alert icon={<IconInfoCircle />} title="Pick a person">
+          Choose a person above to see and edit their leave for {period.name}.
+          {leftOut.size > 0 && ` ${leftOut.size} not included in this rota and are not listed.`}
         </Alert>
       )}
 
@@ -473,8 +469,8 @@ function LeaveEditor({ personId, period, initial, byAdmin }: { personId: string;
                 <Text size="xs" c="dimmed">
                   Click a day to toggle it, or press and drag across days. <b>{mode === 'leave' ? 'Leave' : 'Preferred'}</b> mode is on.
                   {showBudget && r && <> Leave on a weekend costs <PointBadge value={-r.weekendCost} />, a public holiday <PointBadge value={-r.holidayCost} />, a peak day <PointBadge value={-r.peakCost} />.
-                    At most {r.busyDayCap} of {r.onCall} officers can be off on a weekend, public holiday or peak day, and {r.weekdayCap} on
-                    other days, counting only officers who are not on confirmed leave that day – striped days are full. Need more? Ask the admin.</>}
+                    At most {r.busyDayCap} of {r.onCall} people can be off on a weekend, public holiday or peak day, and {r.weekdayCap} on
+                    other days, counting only people who are not on confirmed leave that day – striped days are full. Need more? Ask the admin.</>}
                 </Text>
               </Group>
             </Stack>

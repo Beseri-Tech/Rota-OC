@@ -24,7 +24,7 @@ public static class RotaReportBuilder
         run.Assignments = run.Assignments.Where(a => a.Slot == ShiftSlot.OnCall).ToList();
 
         var people = await db.People.AsNoTracking().Include(p => p.Clinic).ToDictionaryAsync(p => p.Id, ct);
-        string Name(Guid? id) => id is { } i && people.TryGetValue(i, out var p) ? p.Name : "Unknown officer";
+        string Name(Guid? id) => id is { } i && people.TryGetValue(i, out var p) ? p.Name : "Unknown person";
         var rules = await LeaveRules.LoadAsync(db, limits, period, ct);
         int weekendDays = await db.WeekendDaysAsync(period.FacilityId, ct);
         var holidays = await Endpoints.Mapping.HolidaysAsync(db, period.Id, ct);
@@ -105,7 +105,7 @@ public static class RotaReportBuilder
 
             if (a.PersonId is not { } pid)
             {
-                reasons.Add($"Nobody could be assigned: all {roster.Count} officers were unavailable ({off.Count} on leave, blocked or clinic-blocked).");
+                reasons.Add($"Nobody could be assigned: all {roster.Count} people were unavailable ({off.Count} on leave, blocked or clinic-blocked).");
             }
             else
             {
@@ -113,9 +113,9 @@ public static class RotaReportBuilder
                 bool wanted = preferred.GetValueOrDefault(pid)?.Contains(a.Date) == true;
                 var others = preferred.Where(kv => kv.Key != pid && kv.Value.Contains(a.Date)).Select(kv => Name(kv.Key)).ToList();
                 if (wanted)
-                    reasons.Add("Preferred date: the officer asked to work this day." + (others.Count > 0 ? $" Also requested by {Join(others, 3)}." : ""));
+                    reasons.Add("Preferred date: the person asked to work this day." + (others.Count > 0 ? $" Also requested by {Join(others, 3)}." : ""));
                 else if (others.Count > 0)
-                    reasons.Add($"Requested by {Join(others, 3)}; the officer did not ask for this date.");
+                    reasons.Add($"Requested by {Join(others, 3)}; the person did not ask for this date.");
 
                 if (a.IsWeekendHoliday)
                 {
@@ -131,14 +131,14 @@ public static class RotaReportBuilder
                 if (person.PreferWeekendHoliday) prefs.Add("asked for weekend/public holiday duty");
                 if (person.ExtraShift) prefs.Add("is marked to take an extra shift");
                 if (person.WeekendWeight > 1) prefs.Add($"has weekend weight {person.WeekendWeight}");
-                if (prefs.Count > 0) reasons.Add($"Officer setting: {string.Join("; ", prefs)}.");
+                if (prefs.Count > 0) reasons.Add($"Personal setting: {string.Join("; ", prefs)}.");
 
-                reasons.Add($"Available: {roster.Count - off.Count} of {roster.Count} officers" + (off.Count > 0 ? $" (off: {Join(off, 5)})." : "."));
+                reasons.Add($"Available: {roster.Count - off.Count} of {roster.Count} people" + (off.Count > 0 ? $" (off: {Join(off, 5)})." : "."));
 
                 var mine = shiftsByPerson[pid];
                 reasons.Add(mine.Any(d => Math.Abs(d.DayNumber - a.Date.DayNumber) == 1)
-                    ? "Back-to-back: the officer also works the day before or after."
-                    : "Not back-to-back with the officer's other shift(s); not on leave, blocked or clinic-blocked.");
+                    ? "Back-to-back: the person also works the day before or after."
+                    : "Not back-to-back with the person's other shift(s); not on leave, blocked or clinic-blocked.");
 
                 if (a.IsWeekendHoliday || peaks.ContainsKey(a.Date))
                 {
@@ -211,7 +211,7 @@ public static class RotaReportBuilder
                     $"{Str(l.Detail, "officerA")} and {Str(l.Detail, "officerB")} traded dates"),
                 "run.replace-published" => ($"Replacement on published rota: {Day(Date(l.Detail, "date"))}",
                     $"{Str(l.Detail, "officer")} replaced by {Str(l.Detail, "replacement")}"),
-                "run.review" => ("Sent to officers for review", Str(l.Detail, "swapDeadline") is { } sd ? $"Swap deadline {sd}" : "Open until published"),
+                "run.review" => ("Sent for review", Str(l.Detail, "swapDeadline") is { } sd ? $"Swap deadline {sd}" : "Open until published"),
                 "run.withdraw-review" => ("Taken back to draft", null),
                 "run.publish" => ("Published", null),
                 "run.unpublish" => ("Unpublished", null),
@@ -241,7 +241,7 @@ public static class RotaReportBuilder
             new("Rota period", period.Name),
             new("Dates", $"{Day(period.StartDate)} to {Day(period.EndDate)} {period.EndDate.Year}"),
             new("Days in rota", totalDays.ToString()),
-            new("Officers on the rota", roster.Count.ToString()),
+            new("People on the rota", roster.Count.ToString()),
             new("Days assigned", $"{assignedDays} of {counted.Count}"),
             new("Unassigned days", (counted.Count - assignedDays).ToString()),
             new("Weekend / holiday days", counted.Count(a => a.IsWeekendHoliday).ToString()),
@@ -260,8 +260,8 @@ public static class RotaReportBuilder
             new("Leave points", $"{Pct(limits.PointsPercent)} of weekend, holiday and peak days (base {rules.BaseBudget})"),
             new("Weekday allowance", $"{Pct(limits.WeekdayPercent)} of ordinary weekdays ({rules.Policy.WeekdayAllowance})"),
             new("Point cost", $"weekend {limits.WeekendCost}, public holiday {limits.HolidayCost}, peak {limits.PeakCost}"),
-            new("Busy-day cap", $"{Pct(limits.BusyDayCapPercent)} of officers off"),
-            new("Weekday cap", $"{Pct(limits.WeekdayCapPercent)} of officers off"),
+            new("Busy-day cap", $"{Pct(limits.BusyDayCapPercent)} of people off"),
+            new("Weekday cap", $"{Pct(limits.WeekdayCapPercent)} of people off"),
             new("Confirmed leave", $"{Pct(limits.ConfirmedLeavePercent)} of its cost is deducted"),
             new("Rewards for next rota", $"holiday +{limits.HolidayReward}, weekend +{limits.WeekendReward}, peak +{limits.PeakReward}"),
             new("Rewards received here", rules.RewardFrom is { } rf ? $"from {rf}" : "none (first rota)"),

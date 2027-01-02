@@ -44,8 +44,14 @@ public sealed class Notifier
 
     public async Task ToAdminsAsync(string kind, string title, string? body, string? link, CancellationToken ct)
     {
-        // The query filter keeps this to the current hospital's admins (masters belong to none).
-        var accounts = await CanSignIn(_db.People).Where(a => a.Role != AccountRole.Officer).ToListAsync(ct);
+        // This hospital's supervisors and the admins who run the sender's rota, whatever rota they are on call for themselves
+        // (so not the query filter, which hides people on other rotas). Masters belong to no hospital.
+        var accounts = await CanSignIn(_db.People.IgnoreQueryFilters())
+            .Where(a => (_db.FacilityId == null || a.FacilityId == _db.FacilityId) &&
+                        (a.Role == AccountRole.Supervisor || a.Role == AccountRole.Master ||
+                         (a.Role == AccountRole.Admin &&
+                          (((int)a.ManagesDuties & _db.DutyBits) != 0 || (a.OnRota && ((int)a.Duty & _db.DutyBits) != 0)))))
+            .ToListAsync(ct);
         Add(accounts, kind, title, body, link, email: false);
     }
 

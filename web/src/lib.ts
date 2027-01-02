@@ -1,6 +1,6 @@
 import { useMediaQuery } from '@mantine/hooks'
 import { notifications } from '@mantine/notifications'
-import type { Duty, Department, Period, ShiftSlot } from './api'
+import type { AccountRole, Duty, Department, Period, ShiftSlot } from './api'
 
 export function notifyError(e: unknown, title = 'Something went wrong') {
   notifications.show({ color: 'red', title, message: e instanceof Error ? e.message : String(e) })
@@ -34,6 +34,11 @@ export const DUTY_LABEL: Record<Duty, string> = {
   Primary: 'First caller', Second: 'Second caller', Specialist: 'Specialist', Dsa: 'DSA',
 }
 export const DEPARTMENT_LABEL: Record<Department, string> = { Omfs: 'OMFS', Paeds: 'PAEDS' }
+/** What someone can manage. 'Officer' is the API's name for staff. */
+export const ACCESS_LABEL: Record<AccountRole, string> = { Officer: 'Staff', Admin: 'Admin', Supervisor: 'Supervisor', Master: 'Master' }
+/** What someone does on call, e.g. "Second caller OMFS". */
+export const positionText = (p: { onRota?: boolean; duty: Duty; department?: Department | null }) =>
+  p.onRota === false ? 'Not on call' : DUTY_LABEL[p.duty] + (p.department ? ` ${DEPARTMENT_LABEL[p.department]}` : '')
 /** Empty for the on-call, which is the only slot most rotas have. */
 export const SLOT_LABEL: Record<ShiftSlot, string> = {
   OnCall: '', DayCallOmfs: 'Day call OMFS', DayCallPaeds: 'Day call PAEDS', SpecialistOmfs: 'Specialist OMFS', SpecialistPaeds: 'Specialist PAEDS',

@@ -27,7 +27,7 @@ public sealed record EmailContent(
         if (Details is { Count: > 0 }) sb.AppendLine();
         if (ButtonUrl is not null) sb.AppendLine($"{ButtonText}: {ButtonUrl}").AppendLine();
         if (Note is not null) sb.AppendLine(Note).AppendLine();
-        sb.AppendLine("--").AppendLine("On-Call Rota · Dental Officers, Perlis").AppendLine("This is an automated message.");
+        sb.AppendLine("--").AppendLine("On-Call Rota, Perlis").AppendLine("This is an automated message.");
         return sb.ToString();
     }
 
@@ -87,7 +87,7 @@ public sealed record EmailContent(
               </td></tr>
               <tr><td style="background:#ffffff;padding:28px 24px;border:1px solid {Line};border-top:0;border-radius:0 0 12px 12px;">{body}</td></tr>
               <tr><td style="padding:18px 24px;text-align:center;font-size:12px;line-height:1.6;color:{Muted};">
-                On-Call Rota · Dental Officers, Perlis<br>
+                On-Call Rota, Perlis<br>
                 This is an automated message. Please don't reply; contact your rota administrator if you need help.
               </td></tr>
             </table>

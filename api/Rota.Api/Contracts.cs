@@ -134,16 +134,23 @@ public sealed record AdminPersonDto(
     bool ExtraShift, bool PreferWeekendHoliday, int WeekendWeight, string? Email, AccountRole Role, bool InvitePending,
     bool AccountEnabled, IReadOnlyList<int> BlockedWeekdays, string? BlockedReason, bool Enabled = true, bool Invited = false,
     DateTimeOffset? LastLoginAt = null, Duty Duty = Duty.Primary, Department? Department = null,
-    IReadOnlyList<Duty>? ManagesDuties = null);
+    IReadOnlyList<Duty>? ManagesDuties = null, bool OnRota = true);
 
 /// <param name="Email">Required. Someone added, or given an email for the first time, is invited in the same step.</param>
-/// <param name="Role">Officer or Admin (on the rota) or Supervisor (runs the admin pages, never on the rota).</param>
+/// <param name="Role">Their access: Officer (staff), Admin (runs some rotas) or Supervisor (runs every rota).</param>
+/// <param name="ManagesDuties">For an admin: the rotas they run besides their own.</param>
+/// <param name="OnRota">On call, on Duty's rota. Left out: yes, except for a supervisor.</param>
 /// <param name="Enabled">Can sign in; switching it off signs them out straight away.</param>
 public sealed record UpsertPersonRequest(
     string Name, string? Code, OfficerStatus Status = OfficerStatus.OnCall, bool ExtraShift = false, bool PreferWeekendHoliday = false,
     int WeekendWeight = 1, string? StatusReason = null, DateOnly? ExcludedUntil = null, Guid? ClinicId = null, string? Phone = null,
     string? Email = null, AccountRole Role = AccountRole.Officer, IReadOnlyList<int>? BlockedWeekdays = null, string? BlockedReason = null,
-    bool Enabled = true, Duty Duty = Duty.Primary, Department? Department = null, IReadOnlyList<Duty>? ManagesDuties = null);
+    bool Enabled = true, Duty Duty = Duty.Primary, Department? Department = null, IReadOnlyList<Duty>? ManagesDuties = null,
+    bool? OnRota = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsOnRota => OnRota ?? Role != AccountRole.Supervisor;
+}
 
 /// <summary>Invite is set when the person was invited by this save.</summary>
 public sealed record SavePersonResult(Guid Id, InviteResult? Invite);
@@ -185,7 +192,7 @@ public sealed record ImportPeopleRequest(string Csv, bool Commit);
 /// <param name="Line">Line number in the file (the header is line 1).</param>
 public sealed record ImportRowDto(
     int Line, string Name, string? Code, string? Email, AccountRole? Role, string? Phone, string? State, string? District,
-    string? Clinic, IReadOnlyList<ImportErrorDto> Errors, Duty Duty = Duty.Primary, Department? Department = null);
+    string? Clinic, IReadOnlyList<ImportErrorDto> Errors, Duty Duty = Duty.Primary, Department? Department = null, bool OnRota = true);
 
 /// <summary>One problem in one cell of the file.</summary>
 /// <param name="Column">The column's header as written in the file, e.g. "State" or "Negeri".</param>

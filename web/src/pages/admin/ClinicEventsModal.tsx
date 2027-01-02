@@ -37,7 +37,7 @@ export function ClinicEventsModal({ opened, clinics, onClose }: { opened: boolea
       <Stack>
         <Text size="sm" c="dimmed">
           Block a date for everyone in a clinic, e.g. when the clinic has an event. Nobody from that clinic is put on call that day,
-          officers can't mark leave on it, and it costs no leave points. A rota that is already generated is not changed until you
+          people can't mark leave on it, and it costs no leave points. A rota that is already generated is not changed until you
           generate it again.
         </Text>
         <Group align="flex-end" wrap="wrap">

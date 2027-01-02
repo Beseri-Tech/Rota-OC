@@ -71,7 +71,7 @@ public static class RotaReportPdf
             m.Item().PaddingTop(36).Width(60).LineHorizontal(3).LineColor(Brand);
 
             m.Item().PaddingTop(24).Text(
-                "The final on-call assignments, why each officer was placed on each day, every swap and override, and the audit trail, " +
+                "The final on-call assignments, why each person was placed on each day, every swap and override, and the audit trail, " +
                 "kept as a record of how this rota was made.").FontSize(11).FontColor(Muted).LineHeight(1.4f);
 
             m.Item().PaddingTop(40).Table(t =>
@@ -92,7 +92,7 @@ public static class RotaReportPdf
         {
             f.Item().LineHorizontal(0.5f).LineColor(Line);
             f.Item().PaddingTop(10).Text(Credit).FontSize(10).SemiBold().FontColor(BrandDark);
-            f.Item().PaddingTop(2).Text("Confidential: for the admin's records. Contains officers' names and leave information.")
+            f.Item().PaddingTop(2).Text("Confidential: for the admin's records. Contains people's names and leave information.")
                 .FontSize(8).FontColor(Muted);
         });
     });
@@ -187,7 +187,7 @@ public static class RotaReportPdf
                 t.ColumnsDefinition(cd => { cd.ConstantColumn(78); cd.ConstantColumn(36); cd.RelativeColumn(); cd.ConstantColumn(110); });
                 t.Header(h =>
                 {
-                    HeadCell(h.Cell(), "Date"); HeadCell(h.Cell(), "Day"); HeadCell(h.Cell(), "Officer on call"); HeadCell(h.Cell(), "Day type");
+                    HeadCell(h.Cell(), "Date"); HeadCell(h.Cell(), "Day"); HeadCell(h.Cell(), "On call"); HeadCell(h.Cell(), "Day type");
                 });
                 foreach (var day in d.Days)
                 {
@@ -203,7 +203,7 @@ public static class RotaReportPdf
 
         col.Item().PageBreak();
 
-        col.Item().Element(x => Section(x, "3", "Why each officer is on each day", s =>
+        col.Item().Element(x => Section(x, "3", "Why each person is on each day", s =>
         {
             s.Spacing(6);
             if (d.Days.Count == 0)
@@ -240,12 +240,12 @@ public static class RotaReportPdf
 
         col.Item().PageBreak();
 
-        col.Item().Element(x => Section(x, "4", "Officers: totals and leave points", s =>
+        col.Item().Element(x => Section(x, "4", "People: totals and leave points", s =>
         {
             s.Spacing(6);
             s.Item().Text(
-                "Shifts in this rota, the officer's shifts before it (the admin's tally plus earlier published rotas), and how they used " +
-                "their leave points. The reward column is what the officer earns for the next rota from the busy days they worked here " +
+                "Shifts in this rota, the person's shifts before it (the admin's tally plus earlier published rotas), and how they used " +
+                "their leave points. The reward column is what the person earns for the next rota from the busy days they worked here " +
                 "(public holiday +3, weekend +2, peak day +1).").FontColor(Muted).LineHeight(1.3f);
             s.Item().Table(t =>
             {
@@ -256,7 +256,7 @@ public static class RotaReportPdf
                 });
                 t.Header(h =>
                 {
-                    HeadCell(h.Cell(), "Officer"); HeadCell(h.Cell(), "Shifts"); HeadCell(h.Cell(), "Wkdy"); HeadCell(h.Cell(), "W/E+PH");
+                    HeadCell(h.Cell(), "Person"); HeadCell(h.Cell(), "Shifts"); HeadCell(h.Cell(), "Wkdy"); HeadCell(h.Cell(), "W/E+PH");
                     HeadCell(h.Cell(), "Before"); HeadCell(h.Cell(), "Leave"); HeadCell(h.Cell(), "Points"); HeadCell(h.Cell(), "Prefs");
                     HeadCell(h.Cell(), "Next-rota reward");
                 });
@@ -306,7 +306,7 @@ public static class RotaReportPdf
                 });
                 t.Header(h =>
                 {
-                    HeadCell(h.Cell(), "Requested"); HeadCell(h.Cell(), "Requester gives"); HeadCell(h.Cell(), "Other officer gives");
+                    HeadCell(h.Cell(), "Requested"); HeadCell(h.Cell(), "Requester gives"); HeadCell(h.Cell(), "Other person gives");
                     HeadCell(h.Cell(), "Result"); HeadCell(h.Cell(), "Answered");
                 });
                 foreach (var sw in d.Swaps)
@@ -332,7 +332,7 @@ public static class RotaReportPdf
         col.Item().Element(x => Section(x, "6", "Audit trail", s =>
         {
             s.Spacing(6);
-            s.Item().Text("Admin and officer actions recorded against this rota: generation, manual overrides, review, accepted swaps and publishing.")
+            s.Item().Text("Admin and staff actions recorded against this rota: generation, manual overrides, review, accepted swaps and publishing.")
                 .FontColor(Muted);
             if (d.Changes.Count == 0)
             {
