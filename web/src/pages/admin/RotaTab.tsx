@@ -13,11 +13,12 @@ import { ErrorBox, Loading, StatusBadge } from '../../components/common'
 import { defaultPeriod, DUTY_LABEL, notifyError, notifyOk, pick, SLOT_LABEL } from '../../lib'
 import { RotaCalendar } from '../../components/RotaCalendar'
 import { formatLong, formatWeekday } from '../../dates'
-import { useDuty } from '../../auth'
+import { isManualRota, useDuty, useMe } from '../../auth'
 
 export function RotaTab() {
   const qc = useQueryClient()
   const { duty } = useDuty()
+  const manual = isManualRota(useMe().data, duty)
   const allPeriods = useQuery({ queryKey: ['admin', 'periods'], queryFn: api.admin.periods })
   const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty) }
   const [chosenPeriodId, setPeriodId] = useState<string | null>(null)
@@ -51,7 +52,7 @@ export function RotaTab() {
       qc.setQueryData(['admin', 'run', d.run.id], d)
       qc.invalidateQueries({ queryKey: ['admin', 'runs', periodId] })
       setRunId(d.run.id)
-      notifyOk(d.run.seed ? `Draft created (seed ${d.run.seed}).` : 'Blank draft created: click a day to enter the specialist.', 'Draft created')
+      notifyOk(d.run.seed ? `Draft created (seed ${d.run.seed}).` : 'Blank draft created: click a day to pick who is on.', 'Draft created')
     },
     onError: e => notifyError(e, 'Could not generate'),
   })
@@ -93,7 +94,7 @@ export function RotaTab() {
                 </Button>
               ) : (
                 <>
-                  {period.status === 'Locked' && period.duty !== 'Specialist' && (
+                  {period.status === 'Locked' && !manual && (
                     <Button variant="default" leftSection={<IconLockOpen size={16} />} loading={unlock.isPending} onClick={() => modals.openConfirmModal({
                       title: `Reopen leave for ${period.name}?`,
                       children: <Text size="sm">People will be able to change their leave again. You will need to generate a new draft afterwards.</Text>,
@@ -103,8 +104,8 @@ export function RotaTab() {
                       Reopen for leave
                     </Button>
                   )}
-                  {period.duty === 'Specialist' ? (
-                    // Specialists are assigned by hand: the period comes with a blank draft; this makes another.
+                  {manual ? (
+                    // Assigned by hand: the period comes with a blank draft; this makes another.
                     runs.data?.length === 0 && <Button leftSection={<IconWand size={16} />} loading={generate.isPending} onClick={() => generate.mutate()}>
                       Start blank draft
                     </Button>
@@ -141,16 +142,16 @@ export function RotaTab() {
         </Group>
       )}
 
-      {period && runId && <RunView runId={runId} period={period} onChanged={refreshAll} onDeleted={() => setRunId(null)} />}
+      {period && runId && <RunView runId={runId} period={period} manual={manual} onChanged={refreshAll} onDeleted={() => setRunId(null)} />}
       {period && period.status !== 'Open' && runs.data?.length === 0 && (
-        <Alert title="No drafts yet">Press “{period.duty === 'Specialist' ? 'Start blank draft' : 'Generate draft'}” to create the rota for {period.name}.</Alert>
+        <Alert title="No drafts yet">Press “{manual ? 'Start blank draft' : 'Generate draft'}” to create the rota for {period.name}.</Alert>
       )}
     </Stack>
   )
 }
 
-function RunView({ runId, period, onChanged, onDeleted }: {
-  runId: string; period: Period; onChanged: () => void; onDeleted: () => void
+function RunView({ runId, period, manual, onChanged, onDeleted }: {
+  runId: string; period: Period; manual: boolean; onChanged: () => void; onDeleted: () => void
 }) {
   const qc = useQueryClient()
   const detail = useQuery({ queryKey: ['admin', 'run', runId], queryFn: () => api.admin.run(runId) })
@@ -210,8 +211,8 @@ function RunView({ runId, period, onChanged, onDeleted }: {
                 ) : (
                   <>
                     <Button color="gray" variant="subtle" leftSection={<IconTrash size={16} />} onClick={() => act.mutate('delete')}>Delete draft</Button>
-                    {/* Specialists don't swap: their rota is published straight from the draft. */}
-                    {period.duty !== 'Specialist' && (
+                    {/* No swaps on a rota assigned by hand: it is published straight from the draft. */}
+                    {!manual && (
                       <Button variant="default" leftSection={<IconArrowsExchange size={16} />} onClick={() => setReviewOpen(true)}>
                         Send for review
                       </Button>
@@ -372,10 +373,26 @@ function Stats({ detail }: { detail: RunDetail }) {
   )
 }
 
+/** The slots of a day, which share its tile: OMFS and PAEDS specialist, or the second callers' on-call and day call. */
+const SLOT_ORDER = Object.keys(SLOT_LABEL)
+const slotsOf = (day: RotaDay, detail: RunDetail) =>
+  detail.days.filter(d => d.date === day.date).sort((a, b) => SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot))
+const slotName = (d: RotaDay) => SLOT_LABEL[d.slot] || 'On call'
+/** In a department's slot, only that department's people (and whoever holds it now); everyone until the people load. */
+function useCanTake() {
+  const people = useQuery({ queryKey: ['admin', 'people'], queryFn: api.admin.people }).data
+  return (day: RotaDay, personId: string) => {
+    if (day.slot === 'OnCall' || !people || personId === day.personId) return true
+    return people.find(p => p.id === personId)?.department === (day.slot.endsWith('Omfs') ? 'Omfs' : 'Paeds')
+  }
+}
+
 /** Change a published rota in place: swap two officers' dates, or give one date to someone else. */
-function PublishedChangeModal({ day, detail, onClose, onApplied }: {
+function PublishedChangeModal({ day: clicked, detail, onClose, onApplied }: {
   day: RotaDay; detail: RunDetail; onClose: () => void; onApplied: () => void
 }) {
+  const [day, setDay] = useState(clicked)
+  const canTake = useCanTake()
   const [kind, setKind] = useState<'swap' | 'replace'>('swap')
   const [dateB, setDateB] = useState<string | null>(null)
   const [personId, setPersonId] = useState<string | null>(null)
@@ -385,7 +402,7 @@ function PublishedChangeModal({ day, detail, onClose, onApplied }: {
   const dayOptions = detail.days
     .filter(x => x.slot === day.slot && x.personId && x.personId !== day.personId)
     .map(x => ({ value: x.date, label: `${formatWeekday(x.date)}: ${names.get(x.personId!) ?? x.personName}` }))
-  const personOptions = detail.stats.filter(s => s.personId !== day.personId).map(s => ({ value: s.personId, label: s.name }))
+  const personOptions = detail.stats.filter(s => s.personId !== day.personId && canTake(day, s.personId)).map(s => ({ value: s.personId, label: s.name }))
   const current = day.personId ? names.get(day.personId) ?? day.personName : null
   const ready = kind === 'swap' ? !!dateB : !!personId
 
@@ -400,10 +417,19 @@ function PublishedChangeModal({ day, detail, onClose, onApplied }: {
     onError: e => notifyError(e),
   })
 
+  const slots = slotsOf(day, detail)
+  const slotSwitch = slots.length > 1 && (
+    <SegmentedControl fullWidth value={day.slot} data={slots.map(s => ({ value: s.slot, label: slotName(s) }))}
+      onChange={v => { setDay(slots.find(s => s.slot === v)!); setDateB(null); setPersonId(null); setWarnings([]) }} />
+  )
+
   if (!day.personId) {
     return (
       <Modal opened onClose={onClose} title={formatWeekday(day.date)}>
-        <Text size="sm">Nobody is on call on this date. Unpublish the rota to assign it.</Text>
+        <Stack>
+          {slotSwitch}
+          <Text size="sm">Nobody is on call on this date. Unpublish the rota to assign it.</Text>
+        </Stack>
       </Modal>
     )
   }
@@ -411,6 +437,7 @@ function PublishedChangeModal({ day, detail, onClose, onApplied }: {
   return (
     <Modal opened onClose={onClose} title={`Change published rota: ${formatWeekday(day.date)}${day.slot !== 'OnCall' ? `, ${SLOT_LABEL[day.slot]}` : ''}`}>
       <Stack>
+        {slotSwitch}
         <Text size="sm">Currently: <b>{current}</b></Text>
         <SegmentedControl value={kind} onChange={v => { setKind(v as 'swap' | 'replace'); setWarnings([]) }}
           data={[{ value: 'swap', label: 'Swap with another date' }, { value: 'replace', label: 'Replace officer' }]} />
@@ -442,41 +469,58 @@ function PublishedChangeModal({ day, detail, onClose, onApplied }: {
 function OverrideModal({ day, detail, onClose, onSaved }: {
   day: RotaDay; detail: RunDetail; onClose: () => void; onSaved: () => void
 }) {
-  const [personId, setPersonId] = useState<string | null>(day.personId)
-  const [through, setThrough] = useState<string | null>(null)
+  // A section per slot of the day, saved together.
+  const slots = slotsOf(day, detail)
+  const canTake = useCanTake()
+  const [picks, setPicks] = useState(() => new Map(slots.map(s => [s.slot, { personId: s.personId, through: null as string | null }])))
   const [warnings, setWarnings] = useState<string[]>([])
-  const specialist = day.slot === 'SpecialistOmfs' || day.slot === 'SpecialistPaeds'
+  const choose = (slot: RotaDay['slot'], change: { personId?: string | null; through?: string | null }) => {
+    setPicks(m => new Map(m).set(slot, { ...m.get(slot)!, ...change }))
+    setWarnings([])
+  }
+  const changed = slots.filter(s => picks.get(s.slot)!.personId !== s.personId || picks.get(s.slot)!.through)
   const lastDay = detail.days.reduce((m, d) => (d.date > m ? d.date : m), day.date)
 
   const counts = new Map(detail.stats.map(s => [s.personId, s]))
-  const options = detail.stats.map(s => ({
+  const options = (slot: RotaDay) => detail.stats.filter(s => canTake(slot, s.personId)).map(s => ({
     value: s.personId,
     label: `${s.name} — ${s.total} shift(s), ${s.weekendHoliday} wkend${s.dayCallWeeks ? `, ${s.dayCallWeeks} day-call wk` : ''}`,
   }))
 
   const save = useMutation({
-    mutationFn: () => api.admin.override(detail.run.id, day.date, personId, day.slot, through),
-    onSuccess: r => {
-      onSaved()
-      if (r.warnings.length) setWarnings(r.warnings)
-      else { onClose(); notifyOk(`${formatWeekday(day.date)}${through ? ` to ${formatWeekday(through)}` : ''}: ${r.day.personName ?? 'unassigned'}.`) }
+    mutationFn: async () => {
+      const done: { warnings: string[]; text: string }[] = []
+      for (const s of changed) {   // one after the other, so the second is checked against the first
+        const { personId, through } = picks.get(s.slot)!
+        const r = await api.admin.override(detail.run.id, s.date, personId, s.slot, through)
+        done.push({ warnings: r.warnings, text: `${slots.length > 1 ? `${slotName(s)}, ` : ''}${formatWeekday(s.date)}${through ? ` to ${formatWeekday(through)}` : ''}: ${r.day.personName ?? 'unassigned'}.` })
+      }
+      return done
+    },
+    onSuccess: done => {
+      const all = done.flatMap(d => d.warnings)
+      if (all.length) setWarnings(all)
+      else { onClose(); notifyOk(done.map(d => d.text).join(' ')) }
     },
     onError: e => notifyError(e),
+    onSettled: onSaved,   // also after an error: the first section may have been saved
   })
 
-  const current = day.personId ? counts.get(day.personId) : undefined
-
   return (
-    <Modal opened onClose={onClose} title={`${formatWeekday(day.date)}${day.holidayName ? `, ${day.holidayName}` : ''}${day.slot !== 'OnCall' ? `, ${SLOT_LABEL[day.slot]}` : ''}`}>
+    <Modal opened onClose={onClose} title={`${formatWeekday(day.date)}${day.holidayName ? `, ${day.holidayName}` : ''}`}>
       <Stack>
-        <Text size="sm">Currently: <b>{current?.name ?? 'Unassigned'}</b>{day.isManual ? ' (changed manually)' : ''}</Text>
-        <Select label={SLOT_LABEL[day.slot] || 'On call'} searchable clearable placeholder="Unassigned" data={options} value={personId}
-          onChange={v => { setPersonId(v); setWarnings([]) }} />
-        {specialist && (
-          <DatePickerInput label="Until (optional)" description="Give the same specialist every day up to this date: their block."
-            value={through} onChange={d => { setThrough((d as string | null) ?? null); setWarnings([]) }}
-            minDate={day.date} maxDate={lastDay} valueFormat="ddd D MMM YYYY" clearable />
-        )}
+        {slots.map((s, i) => (
+          <Stack key={s.slot} gap="xs" pt={i ? 'md' : 0} style={i ? { borderTop: '1px solid var(--line)' } : undefined}>
+            <Select label={slotName(s)} searchable clearable placeholder="Unassigned"
+              description={`Currently: ${s.personId ? counts.get(s.personId)?.name ?? s.personName : 'Unassigned'}${s.isManual ? ' (changed manually)' : ''}`}
+              data={options(s)} value={picks.get(s.slot)!.personId} onChange={v => choose(s.slot, { personId: v })} />
+            {s.slot !== 'OnCall' && (
+              <DatePickerInput label="Until (optional)" description={s.slot.startsWith('DayCall') ? 'Give them every working day up to this date, e.g. Friday for the week.' : 'Give the same specialist every day up to this date: their block.'}
+                value={picks.get(s.slot)!.through} onChange={d => choose(s.slot, { through: (d as string | null) ?? null })}
+                minDate={s.date} maxDate={lastDay} valueFormat="ddd D MMM YYYY" clearable />
+            )}
+          </Stack>
+        ))}
         {warnings.length > 0 && (
           <Alert color="yellow" icon={<IconAlertTriangle size={18} />} title="Saved, but check this">
             <List size="sm">{warnings.map((w, i) => <List.Item key={i}>{w}</List.Item>)}</List>
@@ -485,7 +529,7 @@ function OverrideModal({ day, detail, onClose, onSaved }: {
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>{warnings.length ? 'Close' : 'Cancel'}</Button>
           {!warnings.length && (
-            <Button onClick={() => save.mutate()} loading={save.isPending} disabled={personId === day.personId && !through}>Save</Button>
+            <Button onClick={() => save.mutate()} loading={save.isPending} disabled={changed.length === 0}>Save</Button>
           )}
         </Group>
       </Stack>
