@@ -29,11 +29,13 @@ const useOnline = () => useSyncExternalStore(cb => onlineManager.subscribe(cb), 
 export function MyLeave() {
   const me = useMe()
   const periods = usePeriods()
+  // Their own rota's only: someone managing several rotas gets them all from the server.
+  const own = me.data?.duty
   // Periods open for leave, then locked ones (read-only) until their rota goes to review: the officer can still see what they entered.
   const open = useMemo(
-    () => (periods.data ?? []).filter(p => p.status === 'Open' || p.status === 'Locked')
+    () => (periods.data ?? []).filter(p => (p.status === 'Open' || p.status === 'Locked') && (!own || (p.duty ?? 'Primary') === own))
       .sort((a, b) => Number(a.status === 'Locked') - Number(b.status === 'Locked') || a.startDate.localeCompare(b.startDate)),
-    [periods.data],
+    [periods.data, own],
   )
   // ?period= from a notice (leave open, leave closed) opens that period; cleared after, like the Rota tab.
   const { period: wanted } = useLocalSearchParams<{ period?: string }>()

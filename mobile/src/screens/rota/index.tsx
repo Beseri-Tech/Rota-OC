@@ -21,11 +21,13 @@ export function Rota() {
   const router = useRouter()
   const me = useMe()
   const periods = usePeriods()
-  // Officers see a rota once it is in review (they can swap there) as well as once it is published.
+  // Officers see a rota once it is in review (they can swap there) as well as once it is published. Someone managing
+  // several rotas gets them all from the server: this tab lists their own (all of them when they aren't on call).
+  const own = me.data?.duty
   const published = useMemo(
-    () => (periods.data ?? []).filter(p => p.status === 'Published' || p.status === 'Review')
+    () => (periods.data ?? []).filter(p => (p.status === 'Published' || p.status === 'Review') && (!own || (p.duty ?? 'Primary') === own))
       .sort((a, b) => b.startDate.localeCompare(a.startDate)),
-    [periods.data],
+    [periods.data, own],
   )
   // ?period= from a notice (review, published, a changed date) opens that period; the param is then cleared so the
   // same notice can open it again after the officer picks another.
@@ -50,7 +52,12 @@ export function Rota() {
   const review = published.find(p => p.status === 'Review' && p.id !== period?.id)
   const reviewMine = (shifts.data ?? []).filter(s => s.periodId === review?.id && s.date >= today).map(s => s.date).sort()
 
-  const byDate = useMemo(() => new Map((rota.data?.days ?? []).map(d => [d.date, d])), [rota.data])
+  // A day's first row is its main one (on call; OMFS on a specialist rota), so later rows (day call) don't replace it.
+  const byDate = useMemo(() => {
+    const map = new Map<string, RotaDay>()
+    for (const d of rota.data?.days ?? []) if (!map.has(d.date)) map.set(d.date, d)
+    return map
+  }, [rota.data])
   const myDays = useMemo(() => (rota.data?.days ?? []).filter(d => mineId && d.personId === mineId).map(d => d.date).sort(), [rota.data, mineId])
   const myCount = myDays.length
   const nextMine = myDays.find(d => d >= today)
@@ -161,7 +168,7 @@ export function Rota() {
                       </View>
                     )
                   }
-                  const mine = !!mineId && day.personId === mineId
+                  const mine = myDays.includes(date)
                   const isToday = date === today
                   const holiday = !!day.holidayName
                   return (
@@ -169,7 +176,7 @@ export function Rota() {
                       <Pressable
                         onPress={() => open(day)}
                         accessibilityRole="button"
-                        accessibilityLabel={`${format(parseISO(date), 'EEEE d MMMM')}, ${mine ? 'you are on call' : day.personName ?? 'no one on call'}${day.holidayName ? `, ${day.holidayName}` : ''}`}
+                        accessibilityLabel={`${format(parseISO(date), 'EEEE d MMMM')}, ${mine ? 'your shift' : day.personName ?? 'no one on call'}${day.holidayName ? `, ${day.holidayName}` : ''}`}
                         style={({ pressed }) => [
                           styles.day,
                           {

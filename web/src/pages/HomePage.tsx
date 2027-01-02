@@ -231,10 +231,10 @@ function DutyCard({ tone, title, help, hours, live, loading, empty, people, next
 }) {
   return (
     <Paper className="panel duty-card">
-      <Group className={`duty-head ${tone}`} justify="space-between" align="center" wrap="nowrap" gap="xs" px="md" py="sm">
+      <Group className={`duty-head ${tone}`} justify="space-between" align="center" gap={6} px="md" py="sm">
         <div style={{ minWidth: 0 }}>
           <Text size="sm" fw={600} c="inherit">{title}</Text>
-          <Text size="xs" c="inherit" opacity={0.8} truncate>{help}</Text>
+          <Text size="xs" c="inherit" opacity={0.8}>{help}</Text>
         </div>
         {hours && people.length > 0 && (
           <Badge size="sm" variant="white" color="dark" tt="none" fw={500} style={{ flexShrink: 0 }}>
@@ -249,8 +249,8 @@ function DutyCard({ tone, title, help, hours, live, loading, empty, people, next
       </Stack>
       {next && (
         <Group gap={6} mt="sm" mx="md" py="xs" style={{ borderTop: '1px solid var(--line)' }} wrap="nowrap">
-          <Badge size="xs" variant="light" color="gray">Next</Badge>
-          <Text size="xs" c="var(--text-2)" truncate>{next}</Text>
+          <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>Next</Badge>
+          <Text size="xs" c="var(--text-2)">{next}</Text>
         </Group>
       )}
     </Paper>
