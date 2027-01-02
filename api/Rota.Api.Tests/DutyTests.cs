@@ -277,6 +277,60 @@ public class DutyTests(ApiFixture fixture) : IClassFixture<ApiFixture>
             (await marina.PostAsync($"/api/admin/people/{second.Values.First().Id}/resend", null)).StatusCode);
     }
 
+    /// <summary>Position (on call, which rota) and access (staff, admin, supervisor) are separate: a second caller can run the hospital.</summary>
+    [Fact]
+    public async Task An_on_call_supervisor_runs_every_rota_and_keeps_their_own()
+    {
+        await using var app = fixture.CreateApp();
+        var master = await ApiFixture.AdminClientAsync(app);
+        Task<HttpResponseMessage> Save(HttpClient by, UpsertPersonRequest req, Guid? id = null) => id is { } i
+            ? by.PutAsJsonAsync($"/api/admin/people/{i}", req, ApiFixture.Json) : by.PostAsJsonAsync("/api/admin/people", req, ApiFixture.Json);
+        UpsertPersonRequest Req(string name, Duty duty, AccountRole role = AccountRole.Officer, bool? onRota = null, Duty[]? runs = null) =>
+            new(name, null, Email: ApiFixture.EmailFor(name), Role: role, Duty: duty, ManagesDuties: runs, OnRota: onRota,
+                Department: duty == Duty.Second ? Department.Omfs : null);
+
+        var bossReq = Req("Dr Boss", Duty.Second, AccountRole.Supervisor, onRota: true);
+        var bossId = (await Read<SavePersonResult>(await Save(master, bossReq))).Id;
+        var dsaReq = Req("Azli", Duty.Dsa);
+        var dsaId = (await Read<SavePersonResult>(await Save(master, dsaReq))).Id;
+        var marinaId = (await Read<SavePersonResult>(await Save(master, Req("Marina", Duty.Dsa, AccountRole.Admin)))).Id;
+        var clerkReq = Req("Clerk", Duty.Primary, AccountRole.Admin, onRota: false, runs: [Duty.Primary, Duty.Dsa]);
+        var clerkId = (await Read<SavePersonResult>(await Save(master, clerkReq))).Id;
+        foreach (var duty in new[] { Duty.Second, Duty.Dsa })
+            await Read<PeriodDto>(await master.PostAsJsonAsync("/api/admin/periods",
+                new UpsertPeriodRequest($"Dec {duty}", Dec1, Dec31, null, Duty: duty), ApiFixture.Json));
+
+        var boss = await ApiFixture.OfficerClientAsync(app, master, bossId);
+        var me = await Read<MeDto>(await boss.GetAsync("/api/auth/me"));
+        Assert.Equal((bossId, Duty.Second, AccountRole.Supervisor), (me.PersonId, me.Duty, me.Role));
+        Assert.Null(me.Duties);   // every rota
+        Assert.Equal(2, (await Read<List<PeriodDto>>(await boss.GetAsync("/api/admin/periods"))).Count);
+        var onCall = (await Read<List<PersonSummaryDto>>(await boss.GetAsync("/api/people"))).Select(p => p.Id).ToList();
+        Assert.Contains(bossId, onCall);
+        Assert.DoesNotContain(clerkId, onCall);
+
+        // Not on call: an admin of the ticked rotas, with no shifts or leave of their own.
+        var clerk = await ApiFixture.OfficerClientAsync(app, master, clerkId);
+        me = await Read<MeDto>(await clerk.GetAsync("/api/auth/me"));
+        Assert.Equal((null, null), (me.PersonId, me.Duty));
+        Assert.Equal([Duty.Primary, Duty.Dsa], me.Duties!);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(master, clerkReq with { ManagesDuties = null }, clerkId)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(master, Req("Nobody", Duty.Dsa, onRota: false))).StatusCode);   // staff need a position
+
+        // An admin edits their rota's people but can't give access, take anyone off call, or touch someone with more access.
+        var marina = await ApiFixture.OfficerClientAsync(app, master, marinaId);
+        (await Save(marina, dsaReq with { Phone = "012" }, dsaId)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(marina, dsaReq with { Role = AccountRole.Admin }, dsaId)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Save(marina, Req("New Admin", Duty.Dsa, AccountRole.Admin))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await marina.PostAsync($"/api/admin/people/{clerkId}/resend", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await marina.DeleteAsync($"/api/admin/people/{clerkId}")).StatusCode);
+
+        // A supervisor gives access, and changes their own position but not their own access.
+        (await Save(boss, dsaReq with { Role = AccountRole.Admin }, dsaId)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await Save(boss, bossReq with { Role = AccountRole.Admin }, bossId)).StatusCode);
+        (await Save(boss, bossReq with { Duty = Duty.Primary }, bossId)).EnsureSuccessStatusCode();
+    }
+
     [Fact]
     public async Task A_second_caller_rota_starting_mid_week_carries_the_week_on_and_the_tally_takes_day_call_weeks()
     {

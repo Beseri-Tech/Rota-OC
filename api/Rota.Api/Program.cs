@@ -310,7 +310,7 @@ static async Task BootstrapAdminAsync(WebApplication app)
         return;
     }
 
-    db.People.Add(new Person { Name = "Master", Code = "M0001", Email = email, PasswordHash = hash, Role = AccountRole.Master });
+    db.People.Add(new Person { Name = "Master", Code = "M0001", Email = email, PasswordHash = hash, Role = AccountRole.Master, OnRota = false });
     await db.SaveChangesAsync();
     app.Logger.LogInformation("Created the first master account {Email}.", email);
 }

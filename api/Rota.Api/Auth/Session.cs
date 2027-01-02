@@ -51,6 +51,13 @@ public static class Session
     public static Duty? DutyMask(this ClaimsPrincipal user) =>
         int.TryParse(user.FindFirstValue(DutiesClaim), out var mask) ? (Duty)mask : null;
 
+    /// <summary>
+    /// May this admin edit, remove or reset someone? Supervisors and masters: anyone they can see. An admin: only people whose
+    /// access is no wider than their own, so they can't take over a supervisor's account.
+    /// </summary>
+    public static bool CanManage(this ClaimsPrincipal user, Person p) =>
+        user.DutyMask() is not { } mine || (p.VisibleDuties is { } theirs && mine.HasFlag(theirs));
+
     public static bool IsMaster(this ClaimsPrincipal user) => user.IsInRole(nameof(AccountRole.Master));
     public static bool IsAdmin(this ClaimsPrincipal user) =>
         user.IsInRole(nameof(AccountRole.Admin)) || user.IsInRole(nameof(AccountRole.Supervisor)) || user.IsMaster();

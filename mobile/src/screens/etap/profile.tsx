@@ -32,7 +32,7 @@ const LABEL: Record<string, string> = {
 function ProfileScreen() {
   const me = useMe().data
   const profile = useProfile(!!me?.personId)
-  if (me && !me.personId) return <Empty title="Officers only" hint="Only officers on the rota have an ETAP profile." />
+  if (me && !me.personId) return <Empty title="Not on a rota" hint="Only people on a rota have an ETAP profile." />
   if (profile.error && !profile.data) return <ErrorState message={profile.error.message} onRetry={() => void profile.refetch()} />
   if (!profile.data) return <Text style={[ui.meta, { textAlign: 'center', padding: space.lg }]}>Loading...</Text>
   return <ProfileForm profile={profile.data} />

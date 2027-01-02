@@ -38,7 +38,7 @@ export function ReportsTab({ allHospitals = false }: { allHospitals?: boolean })
         <Stack gap="xs">
           <Title order={4}>Rota reports</Title>
           <Text size="sm" c="dimmed">
-            The PDF report of a rota (assignments, why each officer is on each day, swaps, overrides and the audit trail) is saved to private
+            The PDF report of a rota (assignments, why each person is on each day, swaps, overrides and the audit trail) is saved to private
             storage when you publish. Each saved report is a snapshot, so you can download it later even after the rota is unpublished or replaced.
           </Text>
           {allHospitals && (

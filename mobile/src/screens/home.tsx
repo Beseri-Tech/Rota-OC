@@ -128,7 +128,7 @@ export function Home() {
       ) : loading ? (
         <Text style={[ui.meta, { color: t.text2 }]}>Loading...</Text>
       ) : me.data && !me.data.personId ? (
-        <Empty title="No on-call shifts" hint="This account is not an officer on the rota." />
+        <Empty title="No on-call shifts" hint="You're not on a rota." />
       ) : (
         <>
           {/* The main card is always about you: your next shift, or that there is none. */}

@@ -1,20 +1,20 @@
 import {
-  ActionIcon, Anchor, Badge, Button, Checkbox, Chip, Group, List, Modal, NumberInput, Paper, SegmentedControl, Select, SimpleGrid, Stack,
+  ActionIcon, Anchor, Badge, Button, Checkbox, Chip, Group, Input, List, Menu, Modal, NumberInput, Paper, Radio, SegmentedControl, Select, SimpleGrid, Stack,
   Switch, Table, Text, TextInput, Tooltip,
 } from '@mantine/core'
 import { DatePickerInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  IconBuildingHospital, IconCalendarOff, IconDoorExit, IconEdit, IconFileImport, IconFilterOff, IconMailForward, IconMapPin, IconPlayerPause, IconSearch, IconTrash, IconUserCheck, IconUserPlus,
+  IconBuildingHospital, IconCalendarOff, IconChevronDown, IconDoorExit, IconDots, IconEdit, IconFileImport, IconFilterOff, IconMailForward, IconMapPin, IconPlayerPause, IconSearch, IconTrash, IconUserCheck, IconUserPlus,
 } from '@tabler/icons-react'
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { api, DUTIES, type AccountRole, type AdminPerson, type Clinic, type Department, type Duty, type InviteResult, type OfficerStatus, type UpsertPerson } from '../../api'
 import { useMe } from '../../auth'
 import { ErrorBox, Loading } from '../../components/common'
 import { formatLong, todayIso } from '../../dates'
-import { DEPARTMENT_LABEL, DUTY_LABEL, notifyError, notifyOk } from '../../lib'
+import { ACCESS_LABEL, DUTY_LABEL, notifyError, notifyOk, positionText } from '../../lib'
 import { ImportModal } from './ImportModal'
 import { ClinicEventsModal } from './ClinicEventsModal'
 import { type IssuedLogin, TempPasswordsModal } from './TempPasswords'
@@ -22,15 +22,16 @@ import { type IssuedLogin, TempPasswordsModal } from './TempPasswords'
 const blank: UpsertPerson = {
   name: '', code: null, status: 'OnCall', extraShift: false, preferWeekendHoliday: false, weekendWeight: 1,
   statusReason: null, excludedUntil: null, clinicId: null, phone: null, email: '', role: 'Officer', enabled: true,
-  blockedWeekdays: [], blockedReason: null, duty: 'Primary', department: null, managesDuties: [],
+  blockedWeekdays: [], blockedReason: null, duty: 'Primary', department: null, managesDuties: [], onRota: true,
 }
 
 /** Second callers and specialists are OMFS or PAEDS. */
 const hasDepartment = (d: Duty) => d === 'Second' || d === 'Specialist'
 /** People on a rota other than the first caller's may be added without a sign-in (e.g. DSAs during the trial). */
-const loginOptional = (v: { duty: Duty; role: AccountRole }) => v.duty !== 'Primary' && v.role === 'Officer'
-const dutyText = (p: { duty: Duty; department: Department | null }) =>
-  DUTY_LABEL[p.duty] + (p.department ? ` ${DEPARTMENT_LABEL[p.department]}` : '')
+const loginOptional = (v: { onRota: boolean; duty: Duty; role: AccountRole }) => v.onRota && v.duty !== 'Primary' && v.role === 'Officer'
+/** As the API: an admin only changes people whose access is no wider than their own; supervisors and masters change anyone. */
+const canManage = (mine: Duty[] | null | undefined, p: AdminPerson) => mine == null || (p.role !== 'Supervisor' &&
+  (p.role === 'Officer' ? [p.duty] : [...(p.onRota ? [p.duty] : []), ...(p.managesDuties ?? [])]).every(d => mine.includes(d)))
 
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -53,13 +54,12 @@ const accountMatches = (p: AdminPerson, f: AccountFilter) =>
   : f === 'active' ? p.accountEnabled && !p.invitePending
   : !!p.email && !p.enabled
 
-/** Roles a hospital's people can have (masters are added on All hospitals). */
-const ROLES: { value: AccountRole; label: string; help: string }[] = [
-  { value: 'Officer', label: 'Officer', help: 'On the rota. Enters their own leave, sees the overview and rota.' },
-  { value: 'Admin', label: 'Admin (on call)', help: 'On the rota, and also runs the admin pages.' },
-  { value: 'Supervisor', label: 'Supervisor', help: 'Runs the admin pages; never on the rota.' },
+/** What someone can manage (masters are added on All hospitals). Separate from their position. */
+const ACCESS: { value: AccountRole; help: string }[] = [
+  { value: 'Officer', help: 'Their own leave, swaps and cases.' },
+  { value: 'Admin', help: 'Also manages the rotas you choose.' },
+  { value: 'Supervisor', help: 'Manages every rota and person here, and gives others access.' },
 ]
-const onRota = (r: AccountRole) => r === 'Officer' || r === 'Admin'
 
 type FlagFilter = 'weekends' | 'extra' | 'weight'
 const FLAG_FILTERS: { value: FlagFilter; label: string }[] = [
@@ -70,10 +70,12 @@ const FLAG_FILTERS: { value: FlagFilter; label: string }[] = [
 const flagMatches = (p: AdminPerson, f: FlagFilter) =>
   f === 'weekends' ? p.preferWeekendHoliday : f === 'extra' ? p.extraShift : p.weekendWeight > 1
 
-/** Clinic filter value for officers without a clinic. */
+/** Clinic filter value for people without a clinic. */
 const NO_CLINIC = 'none'
+/** Position filter value for people who aren't on call. */
+const OFF_ROTA = 'none'
 
-// Sort key that puts officers without a state/district/clinic last.
+// Sort key that puts people without a state/district/clinic last.
 const last = (s: string | null) => s ?? '￿'
 
 export function PeopleTab() {
@@ -97,7 +99,8 @@ export function PeopleTab() {
   const [editing, setEditing] = useState<{ person: AdminPerson | null; value: UpsertPerson } | null>(null)
   const [changing, setChanging] = useState<{ person: AdminPerson; to: 'Excluded' | 'Left' } | null>(null)
   const [transferring, setTransferring] = useState<AdminPerson | null>(null)
-  const meId = useMe().data?.accountId
+  const me = useMe().data
+  const meId = me?.accountId
   const [importOpen, setImportOpen] = useState(false)
   const [eventsOpen, setEventsOpen] = useState(false)
   const [issued, setIssued] = useState<IssuedLogin[]>([])
@@ -116,7 +119,7 @@ export function PeopleTab() {
 
   const remove = useMutation({
     mutationFn: (id: string) => api.admin.deletePerson(id),
-    onSuccess: () => { refresh(); notifyOk('Officer removed.') },
+    onSuccess: () => { refresh(); notifyOk('Person removed.') },
     onError: e => notifyError(e, 'Could not remove'),
   })
 
@@ -158,7 +161,7 @@ export function PeopleTab() {
         && (!account || accountMatches(p, account))
         && (!role || p.role === role)
         && (!flag || flagMatches(p, flag))
-        && (!duty || (onRota(p.role) && p.duty === duty))
+        && (!duty || (duty === OFF_ROTA ? !p.onRota : p.onRota && p.duty === duty))
         && (!s || p.name.toLowerCase().includes(s) || p.code.toLowerCase().includes(s) || p.email?.includes(s)
           || p.phone?.replace(/\D/g, '').includes(s.replace(/\D/g, '') || '-')))
       // Like the sheet: grouped by state, district, then clinic.
@@ -169,7 +172,6 @@ export function PeopleTab() {
   }, [people.data, search, status, stateId, districtId, clinicId, account, role, flag, duty])
 
   const needEmail = (people.data ?? []).filter(p => !p.email && p.status !== 'Left' && !loginOptional(p)).length
-  const dutiesHere = new Set((people.data ?? []).filter(p => onRota(p.role)).map(p => p.duty))
 
   if (people.isLoading || clinics.isLoading || states.isLoading) return <Loading />
   if (people.error || clinics.error || states.error) return <ErrorBox error={people.error ?? clinics.error ?? states.error} />
@@ -186,11 +188,16 @@ export function PeopleTab() {
           { value: 'Left', label: `Left (${counts.Left})` },
           { value: 'All', label: 'All' },
         ]} />
-        <Group>
-          <Button variant="default" leftSection={<IconMapPin size={16} />} component={Link} to="/admin/locations">Clinics &amp; districts</Button>
-          <Button variant="default" leftSection={<IconCalendarOff size={16} />} onClick={() => setEventsOpen(true)}>Clinic event days</Button>
+        <Group gap="xs">
+          <Menu position="bottom-end" withinPortal>
+            <Menu.Target><Button variant="default" rightSection={<IconChevronDown size={14} />}>Clinics</Button></Menu.Target>
+            <Menu.Dropdown>
+              <Menu.Item leftSection={<IconMapPin size={16} />} component={Link} to="/admin/locations">Clinics and districts</Menu.Item>
+              <Menu.Item leftSection={<IconCalendarOff size={16} />} onClick={() => setEventsOpen(true)}>Clinic event days</Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
           <Button variant="default" leftSection={<IconFileImport size={16} />} onClick={() => setImportOpen(true)}>Import CSV</Button>
-          <Button leftSection={<IconUserPlus size={16} />} onClick={() => setEditing({ person: null, value: blank })}>Add person</Button>
+          <Button leftSection={<IconUserPlus size={16} />} onClick={() => setEditing({ person: null, value: { ...blank, duty: me?.duties?.[0] ?? 'Primary' } })}>Add person</Button>
         </Group>
       </Group>
 
@@ -198,7 +205,7 @@ export function PeopleTab() {
         <Paper className="panel" p="sm" bg="var(--warn-bg)" style={{ borderColor: 'var(--warn-border)' }}>
           <Group justify="space-between" wrap="wrap">
             <Text size="sm">
-              <b>{needEmail} {needEmail === 1 ? 'officer has' : 'officers have'} no email yet</b>, so they can’t sign in.
+              <b>{needEmail} {needEmail === 1 ? 'person has' : 'people have'} no email yet</b>, so they can’t sign in.
               They stay on the rota; edit each one to add their email and invite them.
             </Text>
             <Button size="compact-sm" variant="default" onClick={() => { setAccount('email'); setStatus('All') }}>Show them</Button>
@@ -206,36 +213,39 @@ export function PeopleTab() {
         </Paper>
       )}
 
-      <Group wrap="wrap">
-        <TextInput placeholder="Name, code, email, phone" leftSection={<IconSearch size={16} />} value={search}
-          onChange={e => setSearch(e.currentTarget.value)} w={260} />
-        <Select placeholder="All states" clearable w={150} value={stateId}
-          data={(states.data ?? []).map(st => ({ value: st.id, label: st.name }))}
-          onChange={v => { setStateId(v); setDistrictId(null); setClinicId(null) }} />
-        <Select placeholder="All districts" clearable searchable w={170} value={districtId} data={districtOptions}
-          onChange={v => { setDistrictId(v); setClinicId(null) }} />
-        <Select placeholder="All clinics" clearable searchable w={200} value={clinicId} data={clinicChoices} onChange={setClinicId} />
-        {dutiesHere.size > 1 && (
-          <Select placeholder="Every rota" clearable w={170} value={duty} onChange={setDuty}
-            data={DUTIES.filter(d => dutiesHere.has(d)).map(d => ({ value: d, label: DUTY_LABEL[d] }))} />
-        )}
-        <Select placeholder="Any role" clearable w={170} value={role} onChange={setRole}
-          data={ROLES.map(r => ({ value: r.value, label: r.label }))} />
-        <Select placeholder="Any sign-in" clearable w={220} value={account} data={ACCOUNT_FILTERS}
-          onChange={v => setAccount(v as AccountFilter | null)} />
-        <Select placeholder="Any preference" clearable w={200} value={flag} data={FLAG_FILTERS}
-          onChange={v => setFlag(v as FlagFilter | null)} />
-        {filtered && <Button variant="subtle" size="compact-sm" leftSection={<IconFilterOff size={14} />} onClick={clearFilters}>Clear filters</Button>}
-        <Text size="sm" c="dimmed">{rows.length} of {people.data!.length} shown</Text>
-      </Group>
+      <Paper className="panel" p="md">
+        <SimpleGrid cols={{ base: 2, lg: 4 }} spacing="sm" verticalSpacing="sm">
+          <TextInput aria-label="Search" placeholder="Name, code, email or phone" leftSection={<IconSearch size={16} />} value={search}
+            onChange={e => setSearch(e.currentTarget.value)} />
+          <Select aria-label="Position" placeholder="Any position" clearable value={duty} onChange={setDuty}
+            data={[...DUTIES.map(d => ({ value: d as string, label: DUTY_LABEL[d] })), { value: OFF_ROTA, label: 'Not on call' }]} />
+          <Select aria-label="Access" placeholder="Any access" clearable value={role} onChange={setRole}
+            data={ACCESS.map(r => ({ value: r.value, label: ACCESS_LABEL[r.value] }))} />
+          <Select aria-label="Sign-in" placeholder="Any sign-in" clearable value={account} data={ACCOUNT_FILTERS}
+            onChange={v => setAccount(v as AccountFilter | null)} />
+          <Select aria-label="State" placeholder="All states" clearable value={stateId}
+            data={(states.data ?? []).map(st => ({ value: st.id, label: st.name }))}
+            onChange={v => { setStateId(v); setDistrictId(null); setClinicId(null) }} />
+          <Select aria-label="District" placeholder="All districts" clearable searchable value={districtId} data={districtOptions}
+            onChange={v => { setDistrictId(v); setClinicId(null) }} />
+          <Select aria-label="Clinic" placeholder="All clinics" clearable searchable value={clinicId} data={clinicChoices} onChange={setClinicId} />
+          <Select aria-label="Preference" placeholder="Any preference" clearable value={flag} data={FLAG_FILTERS}
+            onChange={v => setFlag(v as FlagFilter | null)} />
+        </SimpleGrid>
+        <Group justify="space-between" mt="sm" mih={26}>
+          <Text size="sm" c="dimmed">{rows.length} of {people.data!.length} shown</Text>
+          {filtered && <Button variant="subtle" size="compact-sm" leftSection={<IconFilterOff size={14} />} onClick={clearFilters}>Clear filters</Button>}
+        </Group>
+      </Paper>
 
       <Paper className="panel">
-        <Table.ScrollContainer minWidth={900}>
+        <Table.ScrollContainer minWidth={960}>
           <Table highlightOnHover verticalSpacing={6} style={{ fontVariantNumeric: 'tabular-nums' }}>
             <Table.Thead>
               <Table.Tr>
                 <Table.Th fw={500} c="var(--text-2)">Code</Table.Th>
                 <Table.Th fw={500} c="var(--text-2)">Name</Table.Th>
+                <Table.Th fw={500} c="var(--text-2)">Position</Table.Th>
                 <Table.Th fw={500} c="var(--text-2)">Clinic</Table.Th>
                 <Table.Th fw={500} c="var(--text-2)">Sign-in</Table.Th>
                 <Table.Th fw={500} c="var(--text-2)">Phone</Table.Th>
@@ -246,19 +256,22 @@ export function PeopleTab() {
             </Table.Thead>
             <Table.Tbody>
               {rows.length === 0 && (
-                <Table.Tr><Table.Td colSpan={8}><Text c="dimmed" ta="center" py="md">Nobody matches.</Text></Table.Td></Table.Tr>
+                <Table.Tr><Table.Td colSpan={9}><Text c="dimmed" ta="center" py="md">Nobody matches.</Text></Table.Td></Table.Tr>
               )}
               {rows.map(p => (
                 <Table.Tr key={p.id} opacity={p.status === 'Left' ? 0.55 : 1}>
                   <Table.Td><Text size="sm" c="var(--text-2)">{p.code}</Text></Table.Td>
                   <Table.Td>
                     <Text fw={500} size="sm">{p.name}</Text>
-                    {onRota(p.role) && p.duty !== 'Primary' && <Badge size="xs" variant="light" mr={4}>{dutyText(p)}</Badge>}
                     {p.role !== 'Officer' && (
-                      <Badge size="xs" variant="light" color="gray">
-                        {p.role === 'Supervisor' ? 'Supervisor, not on rota' : 'Admin'}
-                      </Badge>
+                      <Tooltip label={p.role === 'Supervisor' ? 'Manages every rota' : `Manages ${DUTIES.filter(d => (p.onRota && d === p.duty) || p.managesDuties?.includes(d)).map(d => DUTY_LABEL[d]).join(', ')}`} withArrow>
+                        <Badge size="sm" variant="light">{ACCESS_LABEL[p.role]}</Badge>
+                      </Tooltip>
                     )}
+                  </Table.Td>
+                  <Table.Td>
+                    {p.onRota ? <Group gap={8} wrap="nowrap"><span className={`rota-dot ${p.duty.toLowerCase()}`} style={{ flexShrink: 0 }} /><Text size="sm">{positionText(p)}</Text></Group>
+                      : <Text size="sm" c="dimmed">Not on call</Text>}
                   </Table.Td>
                   <Table.Td>
                     {p.clinicName
@@ -280,7 +293,7 @@ export function PeopleTab() {
                     {p.phone ? <Anchor href={`tel:${p.phone}`} size="sm">{p.phone}</Anchor> : <Text span c="dimmed">–</Text>}
                   </Table.Td>
                   <Table.Td>
-                    {!onRota(p.role) ? <Text span size="sm" c="dimmed">Not on rota</Text> : <>
+                    {!p.onRota ? <Text span c="dimmed">–</Text> : <>
                     <Badge color={STATUS_COLOR[p.status]} variant="light">{STATUS_LABEL[p.status]}</Badge>
                     {p.statusReason && <Text size="xs">{p.statusReason}</Text>}
                     {p.excludedUntil && (
@@ -304,65 +317,55 @@ export function PeopleTab() {
                   </Table.Td>
                   <Table.Td>
                     <Group gap={4} justify="flex-end" wrap="nowrap">
-                      {p.email && p.enabled && p.status !== 'Left' && (
-                        <Tooltip label={p.invited ? 'Send a new temporary password' : 'Send the invite'}>
-                          <ActionIcon variant="subtle" aria-label="Send new temporary password"
-                            loading={resend.isPending && resend.variables?.id === p.id}
-                            onClick={() => modals.openConfirmModal({
-                              title: `${p.invited ? 'New temporary password' : 'Invite'} for ${p.name}?`,
-                              children: <Text size="sm">{p.invited
-                                ? 'Their current password stops working. They’ll choose a new one when they sign in.'
-                                : `They get a temporary password at ${p.email}.`}</Text>,
-                              labels: { confirm: 'Send', cancel: 'Cancel' },
-                              onConfirm: () => resend.mutate(p),
-                            })}>
-                            <IconMailForward size={18} />
-                          </ActionIcon>
-                        </Tooltip>
-                      )}
-                      {!onRota(p.role) ? null : p.status === 'OnCall' ? (
-                        <>
-                          <Tooltip label="Exclude for a while (e.g. maternity leave)">
-                            <ActionIcon variant="subtle" color="gray" aria-label="Exclude"
-                              onClick={() => setChanging({ person: p, to: 'Excluded' })}>
-                              <IconPlayerPause size={18} />
+                      {canManage(me?.duties, p) ? <>
+                        <ActionIcon variant="subtle" aria-label={`Edit ${p.name}`} onClick={() => setEditing({ person: p, value: toUpsert(p) })}>
+                          <IconEdit size={18} />
+                        </ActionIcon>
+                        <Menu position="bottom-end" withinPortal>
+                          <Menu.Target>
+                            <ActionIcon variant="subtle" color="gray" aria-label={`More for ${p.name}`}
+                              loading={(resend.isPending && resend.variables?.id === p.id) || (backOnCall.isPending && backOnCall.variables?.id === p.id)}>
+                              <IconDots size={18} />
                             </ActionIcon>
-                          </Tooltip>
-                          <Tooltip label="Mark as left (moved out / resigned)">
-                            <ActionIcon variant="subtle" color="gray" aria-label="Mark as left"
-                              onClick={() => setChanging({ person: p, to: 'Left' })}>
-                              <IconDoorExit size={18} />
-                            </ActionIcon>
-                          </Tooltip>
-                        </>
-                      ) : (
-                        <Tooltip label="Put back on call">
-                          <ActionIcon variant="subtle" color="gray" aria-label="Put back on call"
-                            loading={backOnCall.isPending && backOnCall.variables?.id === p.id}
-                            onClick={() => backOnCall.mutate(p)}>
-                            <IconUserCheck size={18} />
-                          </ActionIcon>
+                          </Menu.Target>
+                          <Menu.Dropdown>
+                            {p.email && p.enabled && p.status !== 'Left' && (
+                              <Menu.Item leftSection={<IconMailForward size={16} />} onClick={() => modals.openConfirmModal({
+                                title: `${p.invited ? 'New temporary password' : 'Invite'} for ${p.name}?`,
+                                children: <Text size="sm">{p.invited
+                                  ? 'Their current password stops working. They’ll choose a new one when they sign in.'
+                                  : `They get a temporary password at ${p.email}.`}</Text>,
+                                labels: { confirm: 'Send', cancel: 'Cancel' },
+                                onConfirm: () => resend.mutate(p),
+                              })}>{p.invited ? 'Send a new temporary password' : 'Send the invite'}</Menu.Item>
+                            )}
+                            {p.onRota && p.status !== 'OnCall' && (
+                              <Menu.Item leftSection={<IconUserCheck size={16} />} onClick={() => backOnCall.mutate(p)}>Put back on call</Menu.Item>
+                            )}
+                            {p.onRota && p.status === 'OnCall' && <>
+                              <Menu.Item leftSection={<IconPlayerPause size={16} />} onClick={() => setChanging({ person: p, to: 'Excluded' })}>Exclude for a while</Menu.Item>
+                              {p.id !== meId && <Menu.Item leftSection={<IconDoorExit size={16} />} onClick={() => setChanging({ person: p, to: 'Left' })}>Mark as left</Menu.Item>}
+                            </>}
+                            {p.onRota && (p.status !== 'Left' || p.email) && p.id !== meId && (
+                              <Menu.Item leftSection={<IconBuildingHospital size={16} />} onClick={() => setTransferring(p)}>Transfer to another hospital</Menu.Item>
+                            )}
+                            {p.id !== meId && <>
+                              <Menu.Divider />
+                              <Menu.Item color="red" leftSection={<IconTrash size={16} />} onClick={() => modals.openConfirmModal({
+                                title: `Delete ${p.name}?`,
+                                children: <Text size="sm">Only for mistakes – this also removes their sign-in and leave. If they moved out, use "Mark as left" so their history is kept.</Text>,
+                                labels: { confirm: 'Delete', cancel: 'Cancel' },
+                                confirmProps: { color: 'red' },
+                                onConfirm: () => remove.mutate(p.id),
+                              })}>Delete</Menu.Item>
+                            </>}
+                          </Menu.Dropdown>
+                        </Menu>
+                      </> : (
+                        <Tooltip label="They have more access than you. Ask a supervisor to change them." withArrow>
+                          <Text size="xs" c="dimmed">View only</Text>
                         </Tooltip>
                       )}
-                      {onRota(p.role) && (p.status !== 'Left' || p.email) && p.id !== meId && (
-                        <Tooltip label="Transfer to another hospital">
-                          <ActionIcon variant="subtle" color="gray" aria-label="Transfer to another hospital" onClick={() => setTransferring(p)}>
-                            <IconBuildingHospital size={18} />
-                          </ActionIcon>
-                        </Tooltip>
-                      )}
-                      <ActionIcon variant="subtle" aria-label="Edit" onClick={() => setEditing({ person: p, value: toUpsert(p) })}>
-                        <IconEdit size={18} />
-                      </ActionIcon>
-                      <ActionIcon variant="subtle" color="gray" aria-label="Delete" onClick={() => modals.openConfirmModal({
-                        title: `Delete ${p.name}?`,
-                        children: <Text size="sm">Only for mistakes – this also removes their sign-in and leave. If they moved out, use "Mark as left" so their history is kept.</Text>,
-                        labels: { confirm: 'Delete', cancel: 'Cancel' },
-                        confirmProps: { color: 'red' },
-                        onConfirm: () => remove.mutate(p.id),
-                      })}>
-                        <IconTrash size={18} />
-                      </ActionIcon>
                     </Group>
                   </Table.Td>
                 </Table.Tr>
@@ -392,7 +395,7 @@ const toUpsert = (p: AdminPerson): UpsertPerson => ({
   weekendWeight: p.weekendWeight, statusReason: p.statusReason, excludedUntil: p.excludedUntil,
   clinicId: p.clinicId, phone: p.phone, email: p.email ?? '', role: p.role, enabled: p.enabled,
   blockedWeekdays: p.blockedWeekdays, blockedReason: p.blockedReason,
-  duty: p.duty, department: p.department, managesDuties: p.managesDuties ?? [],
+  duty: p.duty, department: p.department, managesDuties: p.managesDuties ?? [], onRota: p.onRota,
 })
 
 /** Clinics grouped under "District, State". */
@@ -419,7 +422,7 @@ function StatusFields({ status, reason, until, onReason, onUntil }: {
   )
 }
 
-/** Moves an officer to another hospital: their sign-in, phone and ETAP profile go with them; this record stays as Left. */
+/** Moves someone to another hospital: their sign-in, phone and ETAP profile go with them; this record stays as Left. */
 function TransferModal({ person, onClose, onSaved }: { person: AdminPerson; onClose: () => void; onSaved: () => void }) {
   const targets = useQuery({ queryKey: ['admin', 'transfer-targets'], queryFn: api.admin.transferTargets })
   const [facilityId, setFacilityId] = useState<string | null>(null)
@@ -440,7 +443,7 @@ function TransferModal({ person, onClose, onSaved }: { person: AdminPerson; onCl
           <Text size="sm" c="dimmed">What happens:</Text>
           <List size="sm" spacing={4}>
             <List.Item><b>Here:</b> they're marked as left (PINDAH) and can't sign in to this hospital. Their past shifts, leave, cases and claims stay here.</List.Item>
-            <List.Item><b>There:</b> they're added as an officer, with the same sign-in, phone number and ETAP profile. Their tally starts at zero, and that hospital's admin can set it, their clinic and their role.</List.Item>
+            <List.Item><b>There:</b> they're added as staff in the same position, with the same sign-in, phone number and ETAP profile. Their tally starts at zero, and that hospital can set it, their clinic and their access.</List.Item>
             <List.Item>They'll need to sign in again on the website and the app.</List.Item>
           </List>
           <Text size="sm">Check any upcoming shifts first: a transfer doesn't change rotas that are already out.</Text>
@@ -494,23 +497,23 @@ function PersonModal({ editing, clinics, onClose, onSaved, onInvited }: {
 }) {
   const { person } = editing
   const me = useMe().data
-  const meId = me?.accountId
-  const isSelf = !!person && person.id === meId
+  const isSelf = !!person && person.id === me?.accountId
   const [v, setV] = useState(editing.value)
   const set = <K extends keyof UpsertPerson>(k: K, value: UpsertPerson[K]) => setV(s => ({ ...s, [k]: value }))
-  const rota = onRota(v.role)
+  const rota = v.onRota
   const noLogin = loginOptional(v) && !v.email.trim()
   const willInvite = !noLogin && !person?.invited && (!rota || v.status !== 'Left')
-  // An admin who runs some rotas only adds people to those; giving someone rotas to run is for whoever runs them all.
-  const myDuties = me?.duties ?? DUTIES
-  const allDuties = me?.duties == null
-  const roles = allDuties ? ROLES : ROLES.filter(r => r.value !== 'Supervisor')
+  // An admin adds and edits people on the rotas they run; supervisors and masters also decide access and who is off call.
+  const givesAccess = me?.duties == null
+  const extraDuties = DUTIES.filter(d => !rota || d !== v.duty)
+  const runsNothing = v.role === 'Admin' && !rota && v.managesDuties.length === 0
+  const hasExtras = v.preferWeekendHoliday || v.extraShift || v.weekendWeight > 1 || v.blockedWeekdays.length > 0
 
   const save = useMutation({
     mutationFn: () => {
-      // Rota status (on call / excluded / left) is for officers; a supervisor who leaves is switched off with "Can sign in".
+      // Rota status (on call / excluded / left) is for people on a rota; anyone else who leaves is switched off with "Can sign in".
       const body = rota ? { ...v, email: v.email.trim() }
-        : { ...v, email: v.email.trim(), status: 'OnCall' as const, statusReason: null, excludedUntil: null }
+        : { ...v, email: v.email.trim(), department: null, status: 'OnCall' as const, statusReason: null, excludedUntil: null }
       return person ? api.admin.updatePerson(person.id, body) : api.admin.createPerson(body)
     },
     onSuccess: r => {
@@ -521,110 +524,147 @@ function PersonModal({ editing, clinics, onClose, onSaved, onInvited }: {
     },
   })
 
+  const pickPosition = (x: string | null) => setV(s => x === OFF_ROTA
+    // Staff with no position would have nothing to do, so this also makes them a supervisor or admin.
+    ? { ...s, onRota: false, department: null, role: s.role === 'Officer' ? 'Supervisor' : s.role }
+    : { ...s, onRota: true, duty: x as Duty, department: hasDepartment(x as Duty) ? s.department : null })
+
+  const clinic = <Select label="Clinic" required={!person && v.duty === 'Primary'} searchable clearable
+    placeholder={clinics.length ? 'Pick a clinic' : 'Add clinics first (Manage > Clinics)'}
+    data={clinicOptions(clinics)} value={v.clinicId} onChange={id => set('clinicId', id)} />
+
   return (
-    <Modal opened onClose={onClose} title={person ? `Edit ${person.name}` : 'Add person'} size="lg">
+    <Modal opened onClose={onClose} title={person ? `Edit ${person.name}` : 'Add person'} size={720}>
       <form onSubmit={e => { e.preventDefault(); save.mutate() }}>
-        <Stack>
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput label="Name" required value={v.name} onChange={e => set('name', e.currentTarget.value)} data-autofocus />
-            <TextInput label="Code" description="Leave blank to assign the next D-number" value={v.code ?? ''}
-              onChange={e => set('code', e.currentTarget.value || null)} maxLength={32} />
-          </SimpleGrid>
-          <SimpleGrid cols={{ base: 1, sm: 2 }}>
-            <TextInput label="Email" type="email" required={!loginOptional(v)} value={v.email} onChange={e => set('email', e.currentTarget.value)}
-              maxLength={254} description={noLogin ? 'Optional for this rota: without one they stay on the rota but can’t sign in; you enter their leave.'
-                : willInvite ? 'Their sign-in. Saving sends them a temporary password.' : 'Their sign-in.'} />
-            <TextInput label="Phone" value={v.phone ?? ''} onChange={e => set('phone', e.currentTarget.value || null)} maxLength={32} />
-          </SimpleGrid>
-          <Stack gap={4}>
-            <Text fw={500} size="sm">Role</Text>
-            <SegmentedControl value={v.role} onChange={x => set('role', x as AccountRole)} disabled={isSelf}
-              data={roles.map(r => ({ value: r.value, label: r.label }))} />
-            <Text size="xs" c="dimmed">{isSelf ? "You can't change your own role." : ROLES.find(r => r.value === v.role)?.help}</Text>
-          </Stack>
-          {rota && (
+        <Stack gap="md">
+          <FormSection title="Details">
             <SimpleGrid cols={{ base: 1, sm: 2 }}>
-              <Select label="Rota" description="Each rota has its own periods, leave and publish." allowDeselect={false}
-                data={myDuties.map(d => ({ value: d, label: DUTY_LABEL[d] }))} value={v.duty}
-                onChange={x => setV(s => ({ ...s, duty: x as Duty, department: hasDepartment(x as Duty) ? s.department : null }))} />
-              {hasDepartment(v.duty) && (
-                <Stack gap={4}>
-                  <Text fw={500} size="sm">Department</Text>
-                  <SegmentedControl value={v.department ?? ''} onChange={x => set('department', x as Department)}
-                    data={[{ value: 'Omfs', label: 'OMFS' }, { value: 'Paeds', label: 'PAEDS' }]} />
-                </Stack>
-              )}
+              <TextInput {...below} label="Name" required value={v.name} onChange={e => set('name', e.currentTarget.value)} data-autofocus />
+              <TextInput {...below} label="Code" description="Blank: the next D-number" value={v.code ?? ''}
+                onChange={e => set('code', e.currentTarget.value || null)} maxLength={32} />
+              <TextInput {...below} label="Email" type="email" required={!loginOptional(v)} value={v.email} onChange={e => set('email', e.currentTarget.value)}
+                maxLength={254} description={noLogin ? 'Optional. Without one they can’t sign in, and you enter their leave.'
+                  : willInvite ? 'Saving sends them a temporary password.' : 'What they sign in with.'} />
+              <TextInput {...below} label="Phone" type="tel" value={v.phone ?? ''} onChange={e => set('phone', e.currentTarget.value || null)} maxLength={32} />
             </SimpleGrid>
-          )}
-          {allDuties && (v.role === 'Admin' || v.role === 'Supervisor') && (
-            <Chip.Group multiple value={v.managesDuties} onChange={x => set('managesDuties', x as Duty[])}>
-              <Text size="sm" fw={500}>{v.role === 'Admin' ? 'Also runs these rotas' : 'Runs these rotas'}</Text>
-              <Text size="xs" c="dimmed">
-                {v.role === 'Admin' ? 'An admin always runs their own rota. ' : 'None ticked: every rota. '}
-                They see and change only these rotas' periods and people.
-              </Text>
-              <Group gap={6}>
-                {DUTIES.filter(d => v.role === 'Supervisor' || d !== v.duty).map(d => <Chip key={d} value={d} size="xs">{DUTY_LABEL[d]}</Chip>)}
-              </Group>
-            </Chip.Group>
-          )}
-          {person && (
-            <Switch label="Can sign in" checked={v.enabled} disabled={isSelf} onChange={e => set('enabled', e.currentTarget.checked)}
-              description={isSelf ? "You can't disable yourself." : 'Switching it off signs them out straight away.'} />
-          )}
-          {rota && (
-            <Select label="Clinic" required={!person && v.duty === 'Primary'}
-              placeholder={clinics.length ? 'Pick a clinic' : 'Add clinics first (Clinics & districts)'}
-              data={clinicOptions(clinics)} value={v.clinicId} onChange={id => set('clinicId', id)} clearable={!!person} searchable />
-          )}
-          {rota && <>
-          <Stack gap={4}>
-            <Text fw={500} size="sm">Status</Text>
-            <SegmentedControl value={v.status} onChange={x => set('status', x as OfficerStatus)} data={[
-              { value: 'OnCall', label: 'On call' },
-              { value: 'Excluded', label: 'Excluded (temporary)' },
-              { value: 'Left', label: 'Left' },
-            ]} />
-          </Stack>
-          <StatusFields status={v.status} reason={v.statusReason} until={v.excludedUntil}
-            onReason={x => set('statusReason', x)} onUntil={x => set('excludedUntil', x)} />
-          <Group>
-            <Checkbox label="Prefers weekends / public holidays" checked={v.preferWeekendHoliday}
-              onChange={e => set('preferWeekendHoliday', e.currentTarget.checked)} />
-            <Checkbox label="Takes extra shifts" checked={v.extraShift} onChange={e => set('extraShift', e.currentTarget.checked)} />
-          </Group>
-          <NumberInput label="Weekend weight" description="Higher = larger share of weekend/PH shifts (1–5)" min={1} max={5}
-            value={v.weekendWeight} onChange={x => set('weekendWeight', Number(x) || 1)} w={200} />
-          <Stack gap={6}>
-            <Chip.Group multiple value={v.blockedWeekdays.map(String)}
-              onChange={x => set('blockedWeekdays', x.map(Number).sort((a, b) => a - b))}>
-              <Text size="sm" fw={500}>Can never be on call on</Text>
-              <Text size="xs" c="dimmed">
-                For example an officer who works in another state, where Sunday is a working day. The rota never gives them these days.
-                No leave points are used.
-              </Text>
-              <Group gap={6}>
-                {[1, 2, 3, 4, 5, 6, 0].map(d => <Chip key={d} value={String(d)} size="xs">{WEEKDAYS[d].slice(0, 3)}</Chip>)}
-              </Group>
-            </Chip.Group>
-            {v.blockedWeekdays.length > 0 && (
-              <TextInput label="Reason" placeholder="e.g. Works in Kedah" maxLength={200} value={v.blockedReason ?? ''}
-                onChange={e => set('blockedReason', e.currentTarget.value || null)} />
+            {person && (
+              <Switch label="Can sign in" checked={v.enabled} disabled={isSelf} onChange={e => set('enabled', e.currentTarget.checked)}
+                description={isSelf ? "You can't disable yourself." : 'Switching it off signs them out straight away.'} />
             )}
-          </Stack>
-          </>}
-          {save.error && <Text c="red" size="sm">{save.error.message}</Text>}
-          <Group justify="flex-end">
-            <Button variant="default" onClick={onClose}>Cancel</Button>
-            <Button type="submit" loading={save.isPending}
-              disabled={!v.name.trim() || (!v.email.trim() && !loginOptional(v)) || (!person && rota && v.duty === 'Primary' && !v.clinicId)
-                || (rota && hasDepartment(v.duty) && !v.department)
-                || (rota && v.status !== 'OnCall' && !v.statusReason?.trim())}>
-              {willInvite ? (person ? 'Save and invite' : 'Add and invite') : 'Save'}
-            </Button>
-          </Group>
+          </FormSection>
+
+          <FormSection title="Position" help="What they do on call.">
+            <SimpleGrid cols={{ base: 1, sm: 2 }}>
+              <Select label="On call as" allowDeselect={false} value={rota ? v.duty : OFF_ROTA} onChange={pickPosition}
+                data={[...(me?.duties ?? DUTIES).map(d => ({ value: d as string, label: DUTY_LABEL[d] })),
+                  ...(givesAccess || !rota ? [{ value: OFF_ROTA, label: 'Not on call' }] : [])]} />
+              {rota && hasDepartment(v.duty) && (
+                <Input.Wrapper label="Department" required>
+                  <SegmentedControl fullWidth value={v.department ?? ''} onChange={x => set('department', x as Department)}
+                    data={[{ value: 'Omfs', label: 'OMFS' }, { value: 'Paeds', label: 'PAEDS' }]} />
+                </Input.Wrapper>
+              )}
+              {rota && clinic}
+            </SimpleGrid>
+            {rota && person && (
+              <>
+                <Input.Wrapper label="Status">
+                  <SegmentedControl fullWidth value={v.status} onChange={x => set('status', x as OfficerStatus)} data={[
+                    { value: 'OnCall', label: 'On call' },
+                    { value: 'Excluded', label: 'Excluded for now' },
+                    ...(isSelf ? [] : [{ value: 'Left', label: 'Left' }]),
+                  ]} />
+                </Input.Wrapper>
+                <StatusFields status={v.status} reason={v.statusReason} until={v.excludedUntil}
+                  onReason={x => set('statusReason', x)} onUntil={x => set('excludedUntil', x)} />
+              </>
+            )}
+          </FormSection>
+
+          <FormSection title="Access" help={isSelf ? "What you can manage. You can't change your own access."
+            : givesAccess ? 'What they can manage. Any position can have any access.' : 'What they can manage. Only a supervisor can change this.'}>
+            <Radio.Group value={v.role} onChange={x => set('role', x as AccountRole)} aria-label="Access">
+              <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="xs">
+                {ACCESS.map(a => (
+                  <Radio.Card key={a.value} value={a.value} p="sm" radius="md" className="access-card"
+                    disabled={isSelf || !givesAccess || (a.value === 'Officer' && !rota)}>
+                    <Group gap="xs" wrap="nowrap" align="flex-start">
+                      <Radio.Indicator mt={2} />
+                      <div>
+                        <Text size="sm" fw={600}>{ACCESS_LABEL[a.value]}</Text>
+                        <Text size="xs" c="dimmed">{a.value === 'Officer' && !rota ? 'Needs a position.' : a.help}</Text>
+                      </div>
+                    </Group>
+                  </Radio.Card>
+                ))}
+              </SimpleGrid>
+            </Radio.Group>
+            {v.role === 'Admin' && givesAccess && (
+              <Input.Wrapper label={rota ? `Manages ${DUTY_LABEL[v.duty]}, and also` : 'Manages'} required={!rota}
+                error={runsNothing ? 'Choose at least one rota.' : undefined}>
+                <Chip.Group multiple value={v.managesDuties} onChange={x => set('managesDuties', x as Duty[])}>
+                  <Group gap={6} mt={4}>{extraDuties.map(d => <Chip key={d} value={d} size="sm">{DUTY_LABEL[d]}</Chip>)}</Group>
+                </Chip.Group>
+              </Input.Wrapper>
+            )}
+          </FormSection>
+
+          {rota && (
+            <details className="form-section" open={hasExtras && !!person ? true : undefined}>
+              <summary className="form-summary">Rota preferences <Text span size="sm" c="dimmed">(optional)</Text></summary>
+              <Stack gap="md" mt="sm">
+                <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                  <Stack gap="xs" justify="center">
+                    <Checkbox label="Prefers weekends and public holidays" checked={v.preferWeekendHoliday}
+                      onChange={e => set('preferWeekendHoliday', e.currentTarget.checked)} />
+                    <Checkbox label="Takes extra shifts" checked={v.extraShift} onChange={e => set('extraShift', e.currentTarget.checked)} />
+                  </Stack>
+                  <NumberInput {...below} label="Weekend weight" description="1 to 5. Higher gets more weekend and holiday shifts." min={1} max={5}
+                    value={v.weekendWeight} onChange={x => set('weekendWeight', Number(x) || 1)} />
+                </SimpleGrid>
+                <Input.Wrapper {...below} label="Never on call on" description="For example someone working in a state where Sunday is a working day. Uses no leave points.">
+                  <Chip.Group multiple value={v.blockedWeekdays.map(String)}
+                    onChange={x => set('blockedWeekdays', x.map(Number).sort((a, b) => a - b))}>
+                    <Group gap={6} my={6}>
+                      {[1, 2, 3, 4, 5, 6, 0].map(d => <Chip key={d} value={String(d)} size="sm">{WEEKDAYS[d].slice(0, 3)}</Chip>)}
+                    </Group>
+                  </Chip.Group>
+                </Input.Wrapper>
+                {v.blockedWeekdays.length > 0 && (
+                  <TextInput label="Reason" placeholder="e.g. Works in Kedah" maxLength={200} value={v.blockedReason ?? ''}
+                    onChange={e => set('blockedReason', e.currentTarget.value || null)} />
+                )}
+              </Stack>
+            </details>
+          )}
+
+          <div className="form-actions">
+            {save.error && <Text c="red" size="sm" mb="xs" role="alert">{save.error.message}</Text>}
+            <Group justify="flex-end">
+              <Button variant="default" onClick={onClose}>Cancel</Button>
+              <Button type="submit" loading={save.isPending}
+                disabled={!v.name.trim() || (!v.email.trim() && !loginOptional(v)) || (!person && rota && v.duty === 'Primary' && !v.clinicId)
+                  || (rota && hasDepartment(v.duty) && !v.department) || runsNothing
+                  || (rota && v.status !== 'OnCall' && !v.statusReason?.trim())}>
+                {willInvite ? (person ? 'Save and invite' : 'Add and invite') : person ? 'Save' : 'Add person'}
+              </Button>
+            </Group>
+          </div>
         </Stack>
       </form>
     </Modal>
+  )
+}
+
+/** Help text under the field, so fields side by side stay level whether or not they have any. */
+const below = { inputWrapperOrder: ['label', 'input', 'description', 'error'] as ('label' | 'input' | 'description' | 'error')[] }
+
+function FormSection({ title, help, children }: { title: string; help?: string; children: ReactNode }) {
+  return (
+    <section className="form-section">
+      <Text fw={600}>{title}</Text>
+      {help && <Text size="sm" c="dimmed">{help}</Text>}
+      <Stack gap="md" mt="sm">{children}</Stack>
+    </section>
   )
 }

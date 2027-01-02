@@ -50,7 +50,7 @@ public class ConfirmedLeaveTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         // The admin can still confirm it; nobody's leave is removed and the admin is told the day is over the limit.
         var result = await Read<LeaveApprovalResultDto>(await Confirm(admin, people[4].Id, Oct16, Oct18, reference: "MEMO 12/2026"));
         Assert.Equal(("Overseas trip, approved by HOD", "MEMO 12/2026"), (result.Approval.Reason, result.Approval.Reference));
-        Assert.Contains(result.Warnings, w => w.Contains("Sat 17 Oct now has 3 officers on leave, over the limit of 2 (9 of 10 officers available)"));
+        Assert.Contains(result.Warnings, w => w.Contains("Sat 17 Oct now has 3 people on leave, over the limit of 2 (9 of 10 people available)"));
         Assert.Empty(result.Approval.Conflicts);
 
         // Even a short trip (Fri 16 to Sun 18: 2 points of busy days, 1 weekday) takes one point away because the share rounds up: 2 left.
@@ -213,7 +213,7 @@ public class ConfirmedLeaveTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         DateOnly nov2 = new(2026, 11, 2), nov6 = new(2026, 11, 6);
 
         var result = await Read<LeaveApprovalResultDto>(await Confirm(admin, people[0].Id, nov2, nov6));
-        Assert.DoesNotContain(result.Warnings, w => w.Contains("officers on leave"));
+        Assert.DoesNotContain(result.Warnings, w => w.Contains("people on leave"));
 
         var nov = await Read<PeriodDto>(await admin.PostAsJsonAsync("/api/admin/periods",
             new UpsertPeriodRequest("Nov 2026", new DateOnly(2026, 11, 1), new DateOnly(2026, 11, 30), null), ApiFixture.Json));

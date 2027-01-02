@@ -8,6 +8,7 @@ import { ErrorBox, Legend, Loading, PageHeader, PeriodSelect, StatusBadge } from
 import { defaultPeriod, pick, usePhone } from '../lib'
 import { dayOfMonth, formatDow, formatLong, formatMonth, monthsBetween, todayIso } from '../dates'
 import { useDuty } from '../auth'
+import { RotaStrip } from '../components/DutySwitcher'
 
 const ALL = 'all'
 
@@ -20,7 +21,7 @@ export function OverviewPage() {
   const myId = useMe().data?.personId ?? null
   const phone = usePhone()
 
-  const { duty } = useDuty()
+  const { duty, duties } = useDuty()
   const allPeriods = useQuery({ queryKey: ['periods'], queryFn: () => api.periods() })
   const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty) }
   const periodId = pick(periods.data, chosenId, defaultPeriod(periods.data))?.id ?? null
@@ -41,7 +42,7 @@ export function OverviewPage() {
   if (periods.isLoading) return <Loading />
   if (periods.error) return <ErrorBox error={periods.error} />
   if (!periods.data?.length)
-    return <Alert icon={<IconInfoCircle />} title="No rota periods yet">The admin hasn't created any periods.</Alert>
+    return <Stack gap="md">{duties.length > 1 && <RotaStrip />}<Alert icon={<IconInfoCircle />} title="No rota periods yet">The admin hasn't created any periods.</Alert></Stack>
 
   const data = overview.data
   const total = data?.people.length ?? 0
@@ -72,6 +73,7 @@ export function OverviewPage() {
         description="Everyone's leave for the period. The bottom row shows how many people are available each day.">
         <PeriodSelect periods={periods.data} value={periodId} onChange={setPeriodId} />
       </PageHeader>
+      {duties.length > 1 && <RotaStrip />}
 
       {overview.isLoading && <Loading />}
       {overview.error && <ErrorBox error={overview.error} />}

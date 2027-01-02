@@ -9,6 +9,7 @@ import { defaultPeriod, pick, SLOT_LABEL } from '../lib'
 import { RotaCalendar } from '../components/RotaCalendar'
 import { formatLong, formatWeekday } from '../dates'
 import { useDuty } from '../auth'
+import { RotaStrip } from '../components/DutySwitcher'
 
 export function RotaPage() {
   const [chosenId, setPeriodId] = useState<string | null>(null)
@@ -17,7 +18,7 @@ export function RotaPage() {
 
   // Published rotas, plus drafts shown for review (marked as such).
   const allPeriods = useQuery({ queryKey: ['periods'], queryFn: () => api.periods() })
-  const { duty } = useDuty()
+  const { duty, duties } = useDuty()
   const periods = { ...allPeriods, data: allPeriods.data?.filter(p => p.duty === duty && (p.status === 'Published' || p.status === 'Review')) }
   const periodId = pick(periods.data, chosenId, defaultPeriod(periods.data, () => true))?.id ?? null
 
@@ -41,7 +42,7 @@ export function RotaPage() {
   if (periods.isLoading) return <Loading />
   if (periods.error) return <ErrorBox error={periods.error} />
   if (!periods.data?.length)
-    return <Alert icon={<IconInfoCircle />} title="No published rota yet">The rota appears here once the admin publishes it.</Alert>
+    return <Stack gap="md">{duties.length > 1 && <RotaStrip />}<Alert icon={<IconInfoCircle />} title="No published rota yet">The rota appears here once the admin publishes it.</Alert></Stack>
 
   const mine = rota.data?.days.filter(d => d.personId === myId) ?? []
 
@@ -57,13 +58,14 @@ export function RotaPage() {
           w={240}
         />
       </PageHeader>
+      {duties.length > 1 && <RotaStrip />}
 
       {rota.isLoading && <Loading />}
       {rota.error && <ErrorBox error={rota.error} />}
 
       {rota.data?.inReview && (
         <Alert color="gray" icon={<IconInfoCircle />} title="Draft for review – not final">
-          This rota can still change: officers are swapping dates and the admin may adjust it before publishing.
+          This rota can still change: people are swapping dates and the admin may adjust it before publishing.
           {rota.data.period.swapDeadline ? ` Swaps close after ${formatLong(rota.data.period.swapDeadline)}.` : ''}
         </Alert>
       )}

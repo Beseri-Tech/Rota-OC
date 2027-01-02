@@ -10,9 +10,10 @@ import {
   api, kindLabel, LEAVE_KINDS, openDocument, type ApprovalConflict, type LeaveKind, type LeaveRequestRange,
   type LeaveApproval, type LeaveApprovalBatchResult, type UpsertLeaveApproval,
 } from '../../api'
+import { useDuty } from '../../auth'
 import { ErrorBox, Loading } from '../../components/common'
 import { diffDays, formatLong, formatRange, todayIso } from '../../dates'
-import { notifyError, notifyOk, usePhone } from '../../lib'
+import { notifyError, notifyOk, positionText, usePhone } from '../../lib'
 
 type Editing = { id: string | null; value: Partial<UpsertLeaveApproval> }
 
@@ -25,6 +26,7 @@ export function ConfirmedLeaveTab() {
   const qc = useQueryClient()
   const approvals = useQuery({ queryKey: ['admin', 'leaveApprovals'], queryFn: () => api.admin.leaveApprovals() })
   const people = useQuery({ queryKey: ['admin', 'people'], queryFn: api.admin.people })
+  const { duty } = useDuty()
   const [f, setF] = useState<Filters>(NO_FILTERS)
   const [editing, setEditing] = useState<Editing | null>(null)
   const [result, setResult] = useState<LeaveApprovalBatchResult | null>(null)
@@ -38,7 +40,7 @@ export function ConfirmedLeaveTab() {
 
   const remove = useMutation({
     mutationFn: (id: string) => api.admin.deleteLeaveApproval(id),
-    onSuccess: () => { refresh(); setResult(null); notifyOk('Confirmed leave removed. The officer has been told.', 'Removed') },
+    onSuccess: () => { refresh(); setResult(null); notifyOk('Confirmed leave removed. The person has been told.', 'Removed') },
     onError: e => notifyError(e),
   })
 
@@ -47,7 +49,9 @@ export function ConfirmedLeaveTab() {
 
   const today = todayIso()
   const clinicOf = new Map((people.data ?? []).map(p => [p.id, { id: p.clinicId, name: p.clinicName }]))
-  const all = approvals.data ?? []
+  // The rota picked in the switcher; someone no longer on any list of yours still shows.
+  const dutyOf = new Map((people.data ?? []).map(p => [p.id, p.onRota ? p.duty : null]))
+  const all = (approvals.data ?? []).filter(a => (dutyOf.get(a.personId) ?? duty) === duty)
   const rows = all.filter(a => matches(a, f, today, clinicOf.get(a.personId)?.id ?? null))
     .sort((a, b) => a.startDate.localeCompare(b.startDate) || a.personName.localeCompare(b.personName))
   const officerOptions = [...new Map(all.map(a => [a.personId, `${a.personName} (${a.personCode})`])).entries()]
@@ -77,16 +81,16 @@ export function ConfirmedLeaveTab() {
           </Group>
         </Group>
         <Text size="sm" c="dimmed" mb="sm">
-          For leave the department has already approved, such as an overseas trip. It's never refused, even when the officer
-          is out of points or the day is full. It reduces the officer's points and weekday allowance by 33% of what its days would
+          For leave the department has already approved, such as an overseas trip. It's never refused, even when the person
+          is out of points or the day is full. It reduces the person's points and weekday allowance by 33% of what its days would
           have cost as ordinary leave (weekend and peak days 1 point, public holidays 2, each weekday 1 weekday), rounded up,
-          and it counts toward the daily limit for other officers. The officer can see it but can't change it. You can enter it before the rota period exists.
+          and it counts toward the daily limit for other people. The person can see it but can't change it. You can enter it before the rota period exists.
         </Text>
 
         {result && <ResultAlert result={result} onClose={() => setResult(null)} />}
 
         <Group gap="xs" mb="sm" align="flex-end" wrap="wrap">
-          <Select size="xs" label="Officer" placeholder="All" clearable searchable data={officerOptions} w={200}
+          <Select size="xs" label="Person" placeholder="All" clearable searchable data={officerOptions} w={200}
             value={f.personId} onChange={v => setF({ ...f, personId: v })} />
           <Select size="xs" label="Clinic" placeholder="All" clearable searchable data={clinicOptions} w={200}
             value={f.clinicId} onChange={v => setF({ ...f, clinicId: v })} />
@@ -100,7 +104,7 @@ export function ConfirmedLeaveTab() {
           {filtered && <Button size="xs" variant="subtle" onClick={() => setF(NO_FILTERS)}>Clear filters</Button>}
         </Group>
         <Text size="xs" c="dimmed" mb={6}>
-          {rows.length} {rows.length === 1 ? 'entry' : 'entries'}, {new Set(rows.map(r => r.personId)).size} officer(s)
+          {rows.length} {rows.length === 1 ? 'entry' : 'entries'}, {new Set(rows.map(r => r.personId)).size} people
         </Text>
 
         {rows.length === 0 ? (
@@ -280,7 +284,7 @@ function ResultAlert({ result, onClose }: { result: LeaveApprovalBatchResult; on
     <Alert mb="md" withCloseButton onClose={onClose} color={result.warnings.length ? 'yellow' : 'green'}
       icon={result.warnings.length ? <IconAlertTriangle size={18} /> : <IconPlaneDeparture size={18} />}
       title={`Saved: ${first.personName}, ${result.approvals.map(a => formatRange([a.startDate, a.endDate])).join('; ')}`}>
-      <Text size="sm">The officer has been told by one notification and email.</Text>
+      <Text size="sm">The person has been told by one notification and email.</Text>
       {result.warnings.length > 0 && (
         <List size="sm" mt={6} spacing={4}>
           {result.warnings.map(w => <List.Item key={w}>{w}</List.Item>)}
@@ -294,6 +298,7 @@ function ApprovalModal({ editing, onClose, onSaved }: {
   editing: Editing; onClose: () => void; onSaved: (r: LeaveApprovalBatchResult) => void
 }) {
   const phone = usePhone()
+  const { duty } = useDuty()
   const people = useQuery({ queryKey: ['admin', 'people'], queryFn: api.admin.people })
   const [v, setV] = useState(editing.value)
   // New leave can have several date ranges (saved together, one email); editing changes a single range.
@@ -319,13 +324,13 @@ function ApprovalModal({ editing, onClose, onSaved }: {
     ? !!v.startDate && !!v.endDate
     : ranges.every(([s, e]) => s && e)
   const ready = !!v.personId && datesReady && !!v.reason?.trim()
-  const officers = (people.data ?? []).filter(p => (p.role !== 'Supervisor' && p.status !== 'Left') || p.id === v.personId)
+  const officers = (people.data ?? []).filter(p => (p.onRota && p.duty === duty && p.status !== 'Left') || p.id === v.personId)
     .map(p => ({ value: p.id, label: `${p.name} (${p.code})${p.status === 'Excluded' ? ' – excluded' : ''}` }))
 
   return (
     <Modal opened onClose={onClose} title={editing.id ? 'Edit confirmed leave' : 'Add confirmed leave'} size="md" fullScreen={phone}>
       <Stack gap="sm">
-        <Select label="Officer" placeholder="Pick an officer" searchable required data={officers} value={v.personId ?? null}
+        <Select label="Person" placeholder="Pick someone" searchable required data={officers} value={v.personId ?? null}
           disabled={!!editing.id} onChange={id => setV({ ...v, personId: id ?? undefined })} />
         {editing.id ? (
           <DatePickerInput type="range" label="Dates" placeholder="First and last day away" required valueFormat="D MMM YYYY"
@@ -354,15 +359,15 @@ function ApprovalModal({ editing, onClose, onSaved }: {
             </Button>
           </Stack>
         )}
-        <Select label="Type" description="Relief duty keeps the officer off call without taking points" allowDeselect={false}
+        <Select label="Type" description="Relief duty keeps the person off call without taking points" allowDeselect={false}
           data={LEAVE_KINDS} value={v.kind ?? 'Trip'} onChange={k => setV({ ...v, kind: (k as LeaveKind) ?? 'Trip' })} />
         <TextInput label="Reason" required placeholder="e.g. Overseas trip, approved by HOD" maxLength={200}
           value={v.reason ?? ''} onChange={e => setV({ ...v, reason: e.currentTarget.value })} />
         <TextInput label="Approval reference" description="Optional, e.g. letter or memo number" maxLength={100}
           value={v.reference ?? ''} onChange={e => setV({ ...v, reference: e.currentTarget.value })} />
         <Text size="xs" c="dimmed">
-          Any leave the officer already marked on these days becomes confirmed, and preferred on-call days on them are removed.
-          The officer gets one notification and email, even with several ranges.
+          Any leave the person already marked on these days becomes confirmed, and preferred on-call days on them are removed.
+          The person gets one notification and email, even with several ranges.
         </Text>
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>Cancel</Button>
@@ -377,6 +382,9 @@ function ApprovalModal({ editing, onClose, onSaved }: {
 function RequestsPanel({ onDecided }: { onDecided: () => void }) {
   const qc = useQueryClient()
   const list = useQuery({ queryKey: ['admin', 'leaveRequests'], queryFn: () => api.admin.leaveRequests() })
+  // Requests from every rota you manage, each marked with its rota: one waiting on another rota shouldn't be missed.
+  const people = useQuery({ queryKey: ['admin', 'people'], queryFn: api.admin.people })
+  const positionOf = new Map((people.data ?? []).map(p => [p.id, positionText(p)]))
   const [rejecting, setRejecting] = useState<LeaveRequestRange | null>(null)
   const [note, setNote] = useState('')
   const [warnings, setWarnings] = useState<string[]>([])
@@ -389,12 +397,12 @@ function RequestsPanel({ onDecided }: { onDecided: () => void }) {
   }
   const approve = useMutation({
     mutationFn: (id: string) => api.admin.approveLeaveRequest(id),
-    onSuccess: r => { done(r.warnings); notifyOk('Added to confirmed leave. The officer has been told.', 'Approved') },
+    onSuccess: r => { done(r.warnings); notifyOk('Added to confirmed leave. The person has been told.', 'Approved') },
     onError: e => notifyError(e, 'Could not approve'),
   })
   const reject = useMutation({
     mutationFn: () => api.admin.rejectLeaveRequest(rejecting!.id, note.trim()),
-    onSuccess: () => { done([]); notifyOk('The officer has been told.', 'Rejected') },
+    onSuccess: () => { done([]); notifyOk('The person has been told.', 'Rejected') },
     onError: e => notifyError(e, 'Could not reject'),
   })
 
@@ -407,7 +415,7 @@ function RequestsPanel({ onDecided }: { onDecided: () => void }) {
   return (
     <Paper className="panel" p="md">
       <Group justify="space-between" mb="xs">
-        <Group gap={8}><IconUserCheck size={18} stroke={1.5} /><Title order={4}>Leave requests</Title>
+        <Group gap={8}><IconUserCheck size={18} stroke={1.5} /><Title order={4}>Leave requests, all your rotas</Title>
           {pending.length > 0 && <Badge color="yellow" variant="light">{pending.length} waiting</Badge>}</Group>
         {decided.length > 0 && <Button size="xs" variant="subtle" onClick={() => setShowAll(!showAll)}>{showAll ? 'Hide decided' : `Show decided (${decided.length})`}</Button>}
       </Group>
@@ -419,7 +427,7 @@ function RequestsPanel({ onDecided }: { onDecided: () => void }) {
       {pending.length === 0 ? <Text size="sm" c="dimmed">No requests waiting.</Text> : (
         <Stack gap="xs">
           {pending.map(r => (
-            <RequestRow key={r.id} r={r}>
+            <RequestRow key={r.id} r={r} position={positionOf.get(r.personId)}>
               <Button size="xs" leftSection={<IconCheck size={14} />} loading={approve.isPending && approve.variables === r.id}
                 onClick={() => approve.mutate(r.id)}>Approve</Button>
               <Button size="xs" variant="default" leftSection={<IconX size={14} />} onClick={() => { setNote(''); setRejecting(r) }}>Reject</Button>
@@ -429,13 +437,13 @@ function RequestsPanel({ onDecided }: { onDecided: () => void }) {
       )}
       {showAll && decided.length > 0 && (
         <Stack gap="xs" mt="md">
-          {decided.map(r => <RequestRow key={r.id} r={r} />)}
+          {decided.map(r => <RequestRow key={r.id} r={r} position={positionOf.get(r.personId)} />)}
         </Stack>
       )}
       <Modal opened={!!rejecting} onClose={() => setRejecting(null)} title="Reject this request">
         <Stack gap="sm">
           <Text size="sm">{rejecting?.personName}, {rejecting && formatRange([rejecting.startDate, rejecting.endDate])}</Text>
-          <Textarea label="Reason for the officer" required maxLength={200} autosize minRows={2} value={note} onChange={e => setNote(e.currentTarget.value)} />
+          <Textarea label="Reason for the person" required maxLength={200} autosize minRows={2} value={note} onChange={e => setNote(e.currentTarget.value)} />
           <Group justify="flex-end">
             <Button variant="default" onClick={() => setRejecting(null)}>Cancel</Button>
             <Button color="red" disabled={!note.trim()} loading={reject.isPending} onClick={() => reject.mutate()}>Reject</Button>
@@ -446,7 +454,7 @@ function RequestsPanel({ onDecided }: { onDecided: () => void }) {
   )
 }
 
-function RequestRow({ r, children }: { r: LeaveRequestRange; children?: React.ReactNode }) {
+function RequestRow({ r, position, children }: { r: LeaveRequestRange; position?: string; children?: React.ReactNode }) {
   const days = diffDays(r.startDate, r.endDate) + 1
   const color = { Pending: 'yellow', Approved: 'green', Rejected: 'red', Cancelled: 'gray', Removed: 'gray' }[r.status]
   return (
@@ -455,6 +463,7 @@ function RequestRow({ r, children }: { r: LeaveRequestRange; children?: React.Re
         <Stack gap={2} style={{ flex: 1, minWidth: 200 }}>
           <Group gap="xs">
             <Text size="sm" fw={500}>{r.personName}</Text>
+            {position && <Text size="xs" c="dimmed">{position}</Text>}
             <Text size="sm" fw={500}>{formatRange([r.startDate, r.endDate])}</Text>
             <Text size="xs" c="dimmed">{days} day{days === 1 ? '' : 's'}</Text>
             <Badge variant="light" color="gray" size="sm">{kindLabel(r.kind)}</Badge>

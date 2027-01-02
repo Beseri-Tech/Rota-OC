@@ -29,7 +29,7 @@ export function DaySheet({ date, periodId, duty, slot }: { date: string; periodI
   // Their clinic, else their department (second callers and specialists).
   const place = usePersonPlace(day?.personId).data
   const placeText = place?.clinicName ?? (place?.department ? `${place.department === 'Paeds' ? 'PAEDS' : 'OMFS'} department` : null)
-  const role = duty && slot ? SLOT_ROLE[duty][slot] ?? 'On call' : 'On-call officer'
+  const role = duty && slot ? SLOT_ROLE[duty][slot] ?? 'On call' : 'On call'
   const mine = !!day?.personId && day.personId === me.data?.personId
   const chip = day?.holidayName ?? (day?.isWeekendHoliday ? 'Weekend' : 'Weekday')
 

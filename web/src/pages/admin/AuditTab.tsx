@@ -13,7 +13,7 @@ const PAGE_SIZE = 50
 
 /** What each kind of logged thing is called on screen. */
 const ENTITIES: Record<string, string> = {
-  person: 'Officer', state: 'State', district: 'District', clinic: 'Clinic', period: 'Rota period',
+  person: 'Person', state: 'State', district: 'District', clinic: 'Clinic', period: 'Rota period',
   'period-day': 'Holiday / peak day', points: 'Leave points', holiday: 'Public holiday (master list)',
   'peak-day': 'Peak day (master list)', run: 'Rota', tally: 'Tally', account: 'Account', entries: 'Leave', swap: 'Swap', feedback: 'Feedback',
   'confirmed-leave': 'Confirmed leave', facility: 'Hospital', settings: 'Settings',
@@ -164,7 +164,7 @@ export function AuditTab() {
           data={(filters.data?.entities ?? []).map(e => ({ value: e, label: entityLabel(e) }))} />
         <Select label="Action" placeholder="Any action" clearable searchable w={240} value={action} onChange={set(setAction)}
           data={actions.map(a => ({ value: a, label: actionLabel(a) }))} />
-        {inHospital && <Select label="About officer" placeholder="Any officer" clearable searchable w={220} value={personId} onChange={set(setPersonId)}
+        {inHospital && <Select label="About person" placeholder="Anyone" clearable searchable w={220} value={personId} onChange={set(setPersonId)}
           data={(people.data ?? []).map(p => ({ value: p.id, label: `${p.name} (${p.code})` }))} />}
         {filtered && <Button variant="subtle" leftSection={<IconFilterOff size={16} />} onClick={clear}>Clear</Button>}
       </Group>

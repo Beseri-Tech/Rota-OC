@@ -103,7 +103,7 @@ public static class AdminRotaEndpoints
             if (req.PersonId is { } pid)
             {
                 var person = await db.People.FindAsync([pid], ct);
-                if (person is null) return Results.NotFound();
+                if (person is not { OnRota: true }) return Results.NotFound();
                 foreach (var a in block)
                     foreach (var w in await PlacementWarningsAsync(db, run, person, a.Date, [], ct, kind))
                         if (!warnings.Contains(w)) warnings.Add(w);
@@ -165,7 +165,7 @@ public static class AdminRotaEndpoints
                 if (slotB?.PersonId is not { } officerB)
                     return Results.Problem("Pick a second date where someone is on call.", statusCode: StatusCodes.Status400BadRequest);
                 if (officerA == officerB)
-                    return Results.Problem("Both dates belong to the same officer.", statusCode: StatusCodes.Status400BadRequest);
+                    return Results.Problem("Both dates belong to the same person.", statusCode: StatusCodes.Status400BadRequest);
                 personB = await db.People.FindAsync([officerB], ct);
                 var dateB = slotB.Date;
                 string dayB = SwapEndpoints.Day(dateB);
@@ -190,11 +190,11 @@ public static class AdminRotaEndpoints
             else
             {
                 if (req.PersonId is not { } newId)
-                    return Results.Problem("Pick the officer who takes this date.", statusCode: StatusCodes.Status400BadRequest);
+                    return Results.Problem("Pick the person who takes this date.", statusCode: StatusCodes.Status400BadRequest);
                 if (newId == officerA)
-                    return Results.Problem("That officer is already on call on this date.", statusCode: StatusCodes.Status400BadRequest);
+                    return Results.Problem("That person is already on call on this date.", statusCode: StatusCodes.Status400BadRequest);
                 personB = await db.People.FindAsync([newId], ct);
-                if (personB is null) return Results.NotFound();
+                if (personB is not { OnRota: true }) return Results.NotFound();
                 warnings.AddRange(await PlacementWarningsAsync(db, run, personB, slotA.Date, [], ct, req.Slot));
                 if (warnings.Count > 0 && !req.Force) return Results.Ok(new PublishedChangeResponse(false, warnings));
 

@@ -6,12 +6,11 @@ import { Link } from 'react-router'
 import { api, type Duty, type IsoDate, type Me, type ShiftSlot, type TimetableCell, type TimetableDay } from '../api'
 import { useMe } from '../auth'
 import { addDays, diffDays, formatLong, formatWeekday, todayIso } from '../dates'
-import { DEPARTMENT_LABEL, DUTY_LABEL, isDayCall, SLOT_LABEL, SLOT_SHORT } from '../lib'
+import { ACCESS_LABEL, isDayCall, positionText, SLOT_LABEL, SLOT_SHORT } from '../lib'
 
 const greeting = (hour: number) => (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening')
 const inDays = (n: number) => (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : `In ${n} days`)
 const initials = (name: string) => name.replace(/^dr\.?\s+/i, '').split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]!.toUpperCase()).join('')
-const ROLE_LABEL: Record<Me['role'], string> = { Officer: 'On call', Admin: 'Admin', Supervisor: 'Supervisor', Master: 'Master' }
 
 /** The on-call rotas shown on Home, in the order of the hierarchy: who the ED calls first, then who helps (specialists have their own card). */
 const DUTIES: { duty: Duty; title: string; help: string; tone: Tone }[] = [
@@ -202,8 +201,8 @@ export function HomePage() {
 function NameCard({ me }: { me: Me }) {
   const name = me.personName ?? me.email
   const tags = [
-    ROLE_LABEL[me.role],
-    me.duty && (DUTY_LABEL[me.duty] + (me.card?.department ? ` ${DEPARTMENT_LABEL[me.card.department]}` : '')),
+    me.duty && positionText({ duty: me.duty, department: me.card?.department }),
+    ACCESS_LABEL[me.role],
     me.facility?.name,
     me.card?.clinicName,
   ].filter((t): t is string => !!t)

@@ -55,7 +55,7 @@ export function NewSwap({ date, periodId }: { date: string; periodId: string }) 
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: t.appBg }} behavior="padding">
       <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled" contentInsetAdjustmentBehavior="automatic">
         <Text style={[ui.body, { color: t.ink }]}>
-          Offer your <Text style={{ fontWeight: '600' }}>{dayText(date)}</Text> and pick the date you&apos;d like instead. That officer
+          Offer your <Text style={{ fontWeight: '600' }}>{dayText(date)}</Text> and pick the date you&apos;d like instead. That person
           gets your day; nothing changes until they accept.{deadline ? ` Swaps close after ${dayText(deadline)}.` : ''}
         </Text>
 

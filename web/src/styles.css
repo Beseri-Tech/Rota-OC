@@ -934,3 +934,46 @@ body {
 .tt-name.mine { background: var(--shift-bg); color: var(--shift-text); font-weight: 600; }
 .tt-name.found { background: var(--warn-bg); font-weight: 600; }
 .tt-daycard.today { border-color: var(--brand); }
+
+/* Which rota is being managed: the switcher in the header, and the strip at the top of every page it changes. */
+.rota-tone.primary { background: var(--rota-primary-bg); color: var(--rota-primary-fg); }
+.rota-tone.second { background: var(--rota-second-bg); color: var(--rota-second-fg); }
+.rota-tone.dsa { background: var(--rota-dsa-bg); color: var(--rota-dsa-fg); }
+.rota-tone.specialist { background: var(--rota-specialist-bg); color: var(--rota-specialist-fg); }
+.rota-dot { display: block; width: 12px; height: 12px; border-radius: 50%; }
+.rota-dot.primary { background: #0f766e; }
+.rota-dot.second { background: #2563eb; }
+.rota-dot.dsa { background: #64748b; }
+.rota-dot.specialist { background: #ea580c; }
+.rota-own { font-size: 12px; font-weight: 400; color: var(--text-3); }
+.rota-switch { display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px 0 12px; border-radius: 8px; font-size: 14px; white-space: nowrap; }
+.rota-switch:hover { filter: brightness(0.97); }
+.rota-strip {
+  position: sticky; top: 56px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 42px; padding: 5px 16px; border: 1px solid currentColor; border-radius: 10px; font-size: 15px;
+}
+.rota-strip-note { margin-left: 10px; font-size: 13px; }
+.rota-strip-switch { display: none; }
+.rota-strip .rota-switch { background: #fff; }
+.rota-strip .rota-switch-label { display: none; }
+@media (max-width: 61.99em) { .rota-strip-switch { display: block; } }
+
+/* Clinics: the state and district tree. Name, count and menu line up in every row. */
+.loc-row { display: grid; grid-template-columns: 1fr 44px 32px; align-items: center; border-radius: 8px; }
+.loc-row.plain { grid-template-columns: 1fr 44px; padding-right: 32px; }
+.loc-row:hover { background: var(--app-bg); }
+.loc-row.active { background: var(--rota-primary-bg); color: var(--rota-primary-fg); font-weight: 600; }
+.loc-row > button:first-child { min-height: 38px; padding: 6px 10px; text-align: left; font-size: 15px; font-weight: inherit; }
+.loc-row.district > button:first-child { padding-left: 28px; }
+.loc-row.state { font-weight: 600; }
+.loc-count { text-align: right; font-size: 13px; font-weight: 400; color: var(--text-3); font-variant-numeric: tabular-nums; }
+
+/* Long forms in a dialog: titled sections, and the buttons always in reach. */
+.form-section + .form-section { border-top: 1px solid var(--line); padding-top: 16px; }
+.form-actions { position: sticky; bottom: calc(var(--mantine-spacing-md) * -1); z-index: 2; margin: 0 calc(var(--mantine-spacing-md) * -1) calc(var(--mantine-spacing-md) * -1); padding: 12px var(--mantine-spacing-md); background: #fff; border-top: 1px solid var(--line); }
+.form-summary { cursor: pointer; font-weight: 600; }
+.access-card { height: 100%; display: flex; align-items: flex-start; }
+.access-card[data-checked] { border-color: var(--brand); background: var(--rota-primary-bg); }
+.access-card:disabled { cursor: not-allowed; opacity: 0.6; }
+.access-card[data-checked]:disabled { opacity: 1; }
+@media (max-width: 47.99em) { .loc-tools { width: 100%; } .loc-tools > :first-child { flex: 1; } }

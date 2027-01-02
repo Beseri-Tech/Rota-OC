@@ -29,7 +29,7 @@ function EtapMonth() {
   const [month, setMonth] = useState(todayIso().slice(0, 7))
   const claim = useEtap(month, !!me?.personId)
 
-  if (me && !me.personId) return <Empty title="Officers only" hint="Only officers on the rota have an ETAP claim." />
+  if (me && !me.personId) return <Empty title="Not on a rota" hint="Only people on a rota have an ETAP claim." />
   const locked = !!claim.data && !claim.data.profileVerified
   const header = (
     <>

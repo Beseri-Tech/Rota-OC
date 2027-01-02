@@ -124,8 +124,8 @@ public sealed class LeavePolicy(
 
         var full = FullDays(before, after, othersOff, onCall, confirmedOff);
         if (full.Count > 0)
-            errors.Add($"Already full (at most {BusyDayCap(onCall)} of {onCall} officers off on a weekend/public holiday/peak day, " +
-                       $"{WeekdayCap(onCall)} on other days, counting only officers not on confirmed leave that day): " +
+            errors.Add($"Already full (at most {BusyDayCap(onCall)} of {onCall} people off on a weekend/public holiday/peak day, " +
+                       $"{WeekdayCap(onCall)} on other days, counting only people not on confirmed leave that day): " +
                        string.Join(", ", full.Select(d => d.ToString("d MMM", CultureInfo.InvariantCulture))) + ".");
 
         return errors;

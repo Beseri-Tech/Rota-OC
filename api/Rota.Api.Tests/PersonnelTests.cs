@@ -115,7 +115,7 @@ public class PersonnelTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Empty(check.Rows[0].Errors);
         var existing = Assert.Single(check.Rows[1].Errors);
         Assert.Equal(("Name", "A"), (existing.Column, existing.Letter));
-        Assert.Contains("already in the officer list", existing.Message);
+        Assert.Contains("already in the people list", existing.Message);
         // Code taken, bad email, bad role, clinic in another district: each names its column.
         Assert.Equal(["Code", "Email", "Role", "District"], check.Rows[2].Errors.Select(e => e.Column));
         Assert.Contains(check.Rows[2].Errors, e => e.Message.Contains("KP Arau is in Arau"));
@@ -187,6 +187,13 @@ public class PersonnelTests(ApiFixture fixture) : IClassFixture<ApiFixture>
         Assert.Equal((Duty.Second, Department.Paeds, (string?)null), (people["Dr Fumin"].Duty, people["Dr Fumin"].Department, people["Dr Fumin"].Email));
         Assert.Equal((Duty.Specialist, Department.Omfs), (people["Dr Rahim"].Duty, people["Dr Rahim"].Department));
         Assert.Equal((Duty.Dsa, (Department?)null, "KP Kangar"), (people["Marina"].Duty, people["Marina"].Department, people["Marina"].ClinicName));
+
+        // A supervisor is on call when a rota is written; a blank one isn't.
+        var bosses = await Read<ImportResultDto>(await admin.PostAsJsonAsync("/api/admin/people/import", new ImportPeopleRequest(
+            "Name,Email,Role,Rota,Department\nDr Boss,boss@test.local,Supervisor,Second caller,OMFS\nHead,head@test.local,Supervisor,,\n" +
+            "Clerk,clerk@test.local,Supervisor,Not on call,\nNobody,,Staff,Not on call,", Commit: false), ApiFixture.Json));
+        Assert.Equal([true, false, false, false], bosses.Rows.Select(r => r.OnRota));
+        Assert.Equal([0, 0, 0, 2], bosses.Rows.Select(r => r.Errors.Count));   // staff: needs a rota, and so an email
 
         // Marina runs the DSA rota only: she can't import a first caller.
         var marina = await ApiFixture.OfficerClientAsync(app, admin, people["Marina"].Id);

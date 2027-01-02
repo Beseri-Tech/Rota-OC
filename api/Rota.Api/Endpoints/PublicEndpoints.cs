@@ -25,7 +25,7 @@ public static class PublicEndpoints
             var facility = db.FacilityId;
             return await db.People.IgnoreQueryFilters()
                 .Where(p => (facility == null || p.FacilityId == facility) && p.Status == OfficerStatus.OnCall &&
-                            (p.Role == AccountRole.Officer || p.Role == AccountRole.Admin) && (p.Duty == Duty.Second || p.Duty == Duty.Specialist))
+                            p.OnRota && (p.Duty == Duty.Second || p.Duty == Duty.Specialist))
                 .OrderBy(p => p.Name)
                 .Select(p => new PersonSummaryDto(p.Id, p.Code, p.Name, p.Duty))
                 .ToListAsync(ct);
@@ -233,7 +233,7 @@ public static class PublicEndpoints
             if (noCover.Count > 0)
                 return Results.ValidationProblem(new Dictionary<string, string[]>
                 {
-                    ["leave"] = [$"At least one officer must stay available. Nobody else could be on call on " +
+                    ["leave"] = [$"At least one person must stay available. Nobody else could be on call on " +
                                  string.Join(", ", noCover.Select(d => d.ToString("d MMM", CultureInfo.InvariantCulture))) + "."],
                 }, extensions: new Dictionary<string, object?> { ["code"] = "day-full", ["dates"] = noCover });
 

@@ -129,8 +129,10 @@ export interface AdminPerson {
   lastLoginAt: string | null
   blockedWeekdays: number[]; blockedReason: string | null
   duty: Duty; department: Department | null
-  /** Admins and supervisors: the extra duties they run (null for others). */
+  /** Admins: the rotas they run besides their own (null for others). */
   managesDuties: Duty[] | null
+  /** On call, on duty's rota. */
+  onRota: boolean
 }
 /** One person: officer details and their sign-in. Email is required; someone not yet invited is invited by the save. */
 export interface UpsertPerson {
@@ -139,7 +141,7 @@ export interface UpsertPerson {
   /** Empty only for someone on a rota other than the first caller's who doesn't sign in (e.g. DSAs during the trial). */
   email: string; role: AccountRole; enabled: boolean
   blockedWeekdays: number[]; blockedReason: string | null
-  duty: Duty; department: Department | null; managesDuties: Duty[]
+  duty: Duty; department: Department | null; managesDuties: Duty[]; onRota: boolean
 }
 /** invite is set when the save invited them (tempPassword when email is off or not set up). */
 export interface SavePersonResult { id: string; invite: InviteResult | null }
@@ -246,7 +248,7 @@ export interface UpsertClinic { name: string; districtId: string }
 export interface ImportRow {
   line: number; name: string; code: string | null; email: string | null; role: AccountRole | null; phone: string | null
   state: string | null; district: string | null; clinic: string | null; errors: ImportError[]
-  duty: Duty; department: Department | null
+  duty: Duty; department: Department | null; onRota: boolean
 }
 /** One problem in one cell: column is the header as written in the file, letter the spreadsheet column (A, B, ...). */
 export interface ImportError { column: string; letter: string; message: string }

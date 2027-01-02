@@ -114,7 +114,7 @@ export function MyOnCallPage() {
 
       {inReview.map(p => (
         <Alert key={p.id} color="blue" icon={<IconArrowsExchange />} title={`${p.name} rota is in review`}>
-          These dates are a draft and can still change. To trade a date, press <b>Swap</b> next to it and pick another officer's
+          These dates are a draft and can still change. To trade a date, press <b>Swap</b> next to it and pick another person's
           date – if they accept, both dates change straight away.
           {p.swapDeadline ? <> Swaps close after <b>{formatLong(p.swapDeadline)}</b>.</> : ' Swaps close when the rota is published.'}
         </Alert>
@@ -228,10 +228,10 @@ function SwapModal({ shift, personId, onClose, onSent }: { shift: Shift; personI
     <Modal opened onClose={onClose} title={`Swap ${formatWeekday(shift.date)}`} size="lg">
       <Stack>
         <Text size="sm" c="dimmed">
-          Pick the date you'd like instead. That officer gets your {formatWeekday(shift.date)}. Nothing changes until they accept.
+          Pick the date you'd like instead. That person gets your {formatWeekday(shift.date)}. Nothing changes until they accept.
         </Text>
         {rota.error && <ErrorBox error={rota.error} />}
-        <Select label="Their date" placeholder={rota.isLoading ? 'Loading…' : 'Pick a date and officer'} searchable data={options}
+        <Select label="Their date" placeholder={rota.isLoading ? 'Loading…' : 'Pick a date and person'} searchable data={options}
           value={toDate} onChange={setToDate} maxDropdownHeight={300} nothingFoundMessage="No match" />
         <Textarea label="Message (optional)" placeholder="e.g. family event that weekend" maxLength={200} autosize minRows={2}
           value={note} onChange={e => setNote(e.currentTarget.value)} />

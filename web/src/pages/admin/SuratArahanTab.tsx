@@ -45,7 +45,7 @@ export function SuratArahanTab() {
         <Stack gap="sm">
           <Title order={4}>Upload a surat arahan</Title>
           <Text size="sm" c="dimmed">
-            Officers download it with their ETAP form. A new letter applies from its date; until you upload another, the latest one is used.
+            People download it with their ETAP form. A new letter applies from its date; until you upload another, the latest one is used.
           </Text>
           <Group align="flex-end" wrap="wrap">
             <FileButton accept="application/pdf,image/png,image/jpeg" onChange={setFile}>

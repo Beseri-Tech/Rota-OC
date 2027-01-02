@@ -45,7 +45,7 @@ public static class AdminLeaveApprovalEndpoints
             var approval = await db.LeaveApprovals.FindAsync([id], ct);
             if (approval is null) return Results.NotFound();
             if (approval.PersonId != req.PersonId)
-                return Problem("person", "Confirmed leave can't be moved to another officer. Delete it and add it again.");
+                return Problem("person", "Confirmed leave can't be moved to someone else. Delete it and add it again.");
             return await SaveAsync(db, limits, notify, http, approval, req, isNew: false, ct);
         });
 
@@ -81,10 +81,10 @@ public static class AdminLeaveApprovalEndpoints
         if (reference?.Length > 100) return Problem("reference", "The reference can be at most 100 characters.");
         if (req.EndDate < req.StartDate) return Problem("dates", "The end date is before the start date.");
         if (req.EndDate.DayNumber - req.StartDate.DayNumber + 1 > MaxDays)
-            return Problem("dates", $"At most {MaxDays} days at a time. For a long absence, mark the officer as excluded.");
+            return Problem("dates", $"At most {MaxDays} days at a time. For a long absence, mark the person as excluded.");
 
         var person = await db.People.FindAsync([req.PersonId], ct);
-        if (person is { OnRota: false }) person = null;   // supervisors are never on the rota
+        if (person is { OnRota: false }) person = null;   // not on call, so no leave to take
         if (person is null) return Results.NotFound();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -174,7 +174,7 @@ public static class AdminLeaveApprovalEndpoints
         {
             if (r.EndDate < r.StartDate) return Problem("dates", $"The range starting {LeaveText.Format(r.StartDate)} ends before it starts.");
             if (r.EndDate.DayNumber - r.StartDate.DayNumber + 1 > MaxDays)
-                return Problem("dates", $"At most {MaxDays} days in one range. For a long absence, mark the officer as excluded.");
+                return Problem("dates", $"At most {MaxDays} days in one range. For a long absence, mark the person as excluded.");
         }
         for (int i = 1; i < ranges.Count; i++)
             if (ranges[i].StartDate <= ranges[i - 1].EndDate)
@@ -182,7 +182,7 @@ public static class AdminLeaveApprovalEndpoints
                                         $"{Range(ranges[i].StartDate, ranges[i].EndDate)} overlap. Merge them into one range.");
 
         var person = await db.People.FindAsync([req.PersonId], ct);
-        if (person is { OnRota: false }) person = null;   // supervisors are never on the rota
+        if (person is { OnRota: false }) person = null;   // not on call, so no leave to take
         if (person is null) return Results.NotFound();
 
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -239,8 +239,8 @@ public static class AdminLeaveApprovalEndpoints
                 int available = rules.Available(d, confirmedOff), cap = rules.DayCap(d, confirmedOff);
                 var others = rules.OffOn(d).Where(id => !rules.IsConfirmedOff(id, d)).ToList();
                 if (others.Count <= cap) continue;
-                warnings.Add($"{SwapEndpoints.Day(d)} now has {others.Count} officers on leave, over the limit of {cap} " +
-                             $"({available} of {rules.OnCall} officers available). " +
+                warnings.Add($"{SwapEndpoints.Day(d)} now has {others.Count} people on leave, over the limit of {cap} " +
+                             $"({available} of {rules.OnCall} people available). " +
                              $"On leave: {string.Join(", ", others.Select(id => names.GetValueOrDefault(id, "?")).Order())}.");
             }
 

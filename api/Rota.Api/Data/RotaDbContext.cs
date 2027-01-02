@@ -19,7 +19,7 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
 
     /// <summary>
     /// The duties (rotas) this request sees, from the login: an officer their own, an admin their own plus the ones they run.
-    /// null = all (masters, supervisors without a list, background services). Scopes periods, runs and people like
+    /// null = all (masters, supervisors, background services). Scopes periods, runs and people like
     /// <see cref="FacilityId"/> scopes hospitals.
     /// </summary>
     public int? DutyMask => (int?)http?.HttpContext?.User.DutyMask();
@@ -36,8 +36,8 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
     public DbSet<Person> People => Set<Person>();
     public DbSet<Device> Devices => Set<Device>();
 
-    /// <summary>The people on the rota (officers and on-call admins): every rota, leave and tally list starts here.</summary>
-    public IQueryable<Person> Officers => People.Where(p => p.Role == AccountRole.Officer || p.Role == AccountRole.Admin);
+    /// <summary>The people on a rota, whatever their access: every rota, leave and tally list starts here.</summary>
+    public IQueryable<Person> Officers => People.Where(p => p.OnRota);
 
     /// <summary>The people on one duty's rota: a period's pool.</summary>
     public IQueryable<Person> Pool(Duty duty) => Officers.Where(p => p.Duty == duty);
@@ -81,12 +81,15 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
             e.Property(p => p.Role).HasConversion<string>().HasMaxLength(16);
             e.Property(p => p.SecurityStamp).HasMaxLength(64);
             e.Property(p => p.ResetTokenHash).HasMaxLength(64);
-            e.Ignore(p => p.OnRota);
             e.Ignore(p => p.IsAdmin);
             e.Ignore(p => p.VisibleDuties);
             e.Property(p => p.Duty).HasDefaultValue(Duty.Primary).HasSentinel((Duty)0);
             e.Property(p => p.Department).HasConversion<string>().HasMaxLength(8);
-            e.ToTable(t => t.HasCheckConstraint("ck_people_facility", "\"Role\" = 'Master' OR \"FacilityId\" IS NOT NULL"));
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("ck_people_facility", "\"Role\" = 'Master' OR \"FacilityId\" IS NOT NULL");
+                t.HasCheckConstraint("ck_people_on_rota", "\"Role\" <> 'Master' OR NOT \"OnRota\"");
+            });
             e.Property(p => p.Code).HasMaxLength(32);
             e.Property(p => p.Name).HasMaxLength(200);
             e.Property(p => p.Status).HasConversion<string>().HasMaxLength(16);
@@ -432,9 +435,9 @@ public sealed class RotaDbContext(DbContextOptions<RotaDbContext> options, IHttp
     {
         // EF reads FacilityId afresh for every query. Children are scoped through their officer or period, so a lookup by
         // their own id (a run, a leave approval, a swap...) can't reach another hospital either.
-        // Duties: someone who runs only the DSA rota sees DSA people and periods (plus themself and the supervisors).
+        // Duties: someone who runs only the DSA rota sees DSA people and periods (plus whoever is on no rota).
         b.Entity<Person>().HasQueryFilter(p => (FacilityId == null || p.FacilityId == FacilityId) &&
-            (p.Role == AccountRole.Supervisor || p.Role == AccountRole.Master || ((int)p.Duty & DutyBits) != 0));
+            (!p.OnRota || ((int)p.Duty & DutyBits) != 0));
         b.Entity<RotaPeriod>().HasQueryFilter(p => (FacilityId == null || p.FacilityId == FacilityId) &&
             ((int)p.Duty & DutyBits) != 0);
         b.Entity<ChangeLog>().HasQueryFilter(c => FacilityId == null || c.FacilityId == FacilityId);

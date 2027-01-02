@@ -74,7 +74,7 @@ function HospitalsTab() {
               <Table.Tr>
                 <Table.Th>Hospital</Table.Th>
                 <Table.Th>District</Table.Th>
-                <Table.Th ta="right">Officers</Table.Th>
+                <Table.Th ta="right">People</Table.Th>
                 <Table.Th ta="right">Accounts</Table.Th>
                 <Table.Th>Latest period</Table.Th>
                 <Table.Th />
@@ -98,7 +98,7 @@ function HospitalsTab() {
                       <ActionIcon variant="subtle" aria-label="Edit" onClick={() => setEditing(f)}><IconEdit size={16} stroke={1.5} /></ActionIcon>
                       <ActionIcon variant="subtle" color="red" aria-label="Remove" onClick={() => modals.openConfirmModal({
                         title: `Remove ${f.name}?`,
-                        children: <Text size="sm">Only a hospital with no officers, periods or accounts can be removed.</Text>,
+                        children: <Text size="sm">Only a hospital with no people, periods or accounts can be removed.</Text>,
                         labels: { confirm: 'Remove', cancel: 'Cancel' },
                         confirmProps: { color: 'red' },
                         onConfirm: () => remove.mutate(f),

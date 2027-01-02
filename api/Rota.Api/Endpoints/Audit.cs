@@ -11,7 +11,9 @@ internal static class Audit
 {
     public static async Task<object> PersonAsync(RotaDbContext db, Person p, CancellationToken ct) => new
     {
-        p.Name, p.Code, p.Status, p.StatusReason, p.ExcludedUntil,
+        p.Name, p.Code, Position = p.OnRota ? p.Duty.ToString() : "Not on call", p.Department,
+        Access = p.Role == AccountRole.Officer ? "Staff" : p.Role.ToString(),
+        Manages = p.Role == AccountRole.Admin && p.ManagesDuties != 0 ? p.ManagesDuties.ToString() : null, p.Status, p.StatusReason, p.ExcludedUntil,
         Clinic = await ClinicNameAsync(db, p.ClinicId, ct),
         p.Phone, p.ExtraShift, p.PreferWeekendHoliday, p.WeekendWeight,
         Blocked = p.BlockedWeekdays == 0 ? null : Rota.Core.Leave.BlockedDays.Describe(p.BlockedWeekdays), p.BlockedReason,

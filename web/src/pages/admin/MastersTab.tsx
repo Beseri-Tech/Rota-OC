@@ -39,7 +39,7 @@ export function MastersTab() {
   return (
     <Stack gap="md">
       <Group justify="space-between">
-        <Text size="sm" c="dimmed">Masters see and run every hospital. Hospital admins, supervisors and officers are added on each hospital’s Officers tab.</Text>
+        <Text size="sm" c="dimmed">Masters see and run every hospital. Everyone else is added on each hospital’s People tab.</Text>
         <Button leftSection={<IconUserPlus size={16} />} onClick={() => setEditing('new')}>Add master</Button>
       </Group>
       <Paper className="panel">

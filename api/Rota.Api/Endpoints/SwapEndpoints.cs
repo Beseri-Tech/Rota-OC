@@ -178,7 +178,7 @@ public static class SwapEndpoints
         if (!run.IsInReview) return "This rota is not open for swaps any more.";
         if (run.Period!.SwapDeadline is { } deadline && today > deadline)
             return $"Swaps closed on {Day(deadline)}. Ask the admin to change it.";
-        if (fromDate == toDate || from == to) return "Pick two different dates and officers.";
+        if (fromDate == toDate || from == to) return "Pick two different dates and people.";
         var owner = run.Assignments.Where(a => a.Slot == ShiftSlot.OnCall).ToDictionary(a => a.Date, a => a.PersonId);
         if (owner.GetValueOrDefault(fromDate) != from || owner.GetValueOrDefault(toDate) != to)
             return "The rota changed since this was requested; these dates no longer match.";
@@ -234,7 +234,7 @@ public static class SwapEndpoints
     }
 
     private static async Task<string> NameAsync(RotaDbContext db, Guid personId, CancellationToken ct) =>
-        await db.People.Where(p => p.Id == personId).Select(p => p.Name).FirstOrDefaultAsync(ct) ?? "An officer";
+        await db.People.Where(p => p.Id == personId).Select(p => p.Name).FirstOrDefaultAsync(ct) ?? "Someone";
 
     internal static string Day(DateOnly d) => d.ToString("ddd d MMM", CultureInfo.InvariantCulture);
 

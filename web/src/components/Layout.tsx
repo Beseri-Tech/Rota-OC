@@ -7,7 +7,8 @@ import {
 import { Suspense, lazy, useEffect, useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router'
 import { api } from '../api'
-import { isAdmin, isManualRota, isMaster, useMe } from '../auth'
+import { ACCESS_LABEL, positionText } from '../lib'
+import { isAdmin, isManualRota, isMaster, useDuty, useMe } from '../auth'
 import { ADMIN_SECTIONS, adminSectionOf } from '../pages/admin/adminSections'
 import { FacilitySwitcher } from './FacilitySwitcher'
 import { Loading } from './common'
@@ -15,7 +16,7 @@ import { FeedbackButton, FeedbackModal } from './FeedbackButton'
 import { APP_VERSION } from '../changelog'
 import { setWeekendDays } from '../dates'
 import { NotificationBell } from './NotificationBell'
-import { DutySwitcher } from './DutySwitcher'
+import { DutySwitcher, followsSwitcher } from './DutySwitcher'
 
 const HospitalsPage = lazy(() => import('../pages/HospitalsPage').then(m => ({ default: m.HospitalsPage })))
 
@@ -49,39 +50,36 @@ export function Layout() {
   // A master works in one hospital at a time; until they pick one they get the hospitals page.
   const master = isMaster(me)
   const allHospitals = master && !me?.facility && !['/changelog', '/account'].some(p => pathname.startsWith(p))
-  const subtitle = `Dental Officers, ${me?.facility?.name ?? 'All hospitals'}`
+  const { duty } = useDuty()
+  const whoAmI = me && [me.duty && positionText({ duty: me.duty, department: me.card?.department }), ACCESS_LABEL[me.role]].filter(Boolean).join(' · ')
+  const subtitle = `On-call rota, ${me?.facility?.name ?? 'All hospitals'}`
 
-  // Officers get their leave and on-call pages. Supervisors aren't on the rota: no leave or on call of their own, so a plain
-  // Leave page (everyone's leave) and the case log. Admins also get the admin sections.
+  // "Mine" is about your own shifts, so only for people on a rota. "On call" is for everyone; "Manage" for admins and up.
   const adminTab = adminSectionOf(pathname.split('/')[2])
   const etap = !!me?.personId && me.duty !== 'Dsa'
   const groups: NavGroup[] = allHospitals
     ? [{ items: [{ to: '/hospitals', label: 'Hospitals', icon: IconBuildingHospital, end: true }] }]
     : [
         { items: [{ to: '/home', label: 'Home', icon: IconHome, end: true }] },
-        // No leave entry on a rota the admin assigns by hand.
-        ...(isManualRota(me, me?.duty) ? [] : [{ heading: 'Leave', items: me?.personId
-          ? [
-              { to: '/my-leave', label: 'My leave', icon: IconCalendarUser, end: true },
-              { to: '/leave-requests', label: 'Request leave', icon: IconPlaneDeparture },
-            ]
-          : [{ to: '/leave', label: 'Leave', icon: IconCalendarUser }] }]),
-        { heading: 'On call', items: me?.personId
-          ? [
-              { to: '/my-oncall', label: 'My on-call', icon: IconCalendarCheck },
-              { to: '/cases', label: 'Case log', icon: IconStethoscope },
-              // DSAs don't claim ETAP.
-              ...(etap ? [{ to: '/etap', label: 'ETAP Claim', icon: IconReceipt2 }] : []),
-            ]
-          : [{ to: '/cases', label: 'Case log', icon: IconStethoscope }] },
-        { heading: 'Rota', items: [
-          { to: '/overview', label: 'Overview', icon: IconLayoutGrid },
-          { to: '/rota', label: 'Rota', icon: IconCalendarEvent },
+        ...(me?.personId ? [{ heading: 'Mine', items: [
+          { to: '/my-oncall', label: 'My on-call', icon: IconCalendarCheck },
+          // No leave entry on a rota the admin assigns by hand.
+          ...(isManualRota(me, me.duty) ? [] : [
+            { to: '/my-leave', label: 'My leave', icon: IconCalendarUser, end: true },
+            { to: '/leave-requests', label: 'Request leave', icon: IconPlaneDeparture },
+          ]),
+          // DSAs don't claim ETAP.
+          ...(etap ? [{ to: '/etap', label: 'ETAP Claim', icon: IconReceipt2 }] : []),
+        ] }] : []),
+        { heading: 'On call', items: [
           { to: '/timetable', label: 'Timetable', icon: IconTable },
+          { to: '/rota', label: 'Rota', icon: IconCalendarEvent },
+          { to: '/overview', label: 'Overview', icon: IconLayoutGrid },
+          { to: '/cases', label: 'Case log', icon: IconStethoscope },
         ] },
-        ...(isAdmin(me) ? [{ heading: 'Admin', items: ADMIN_SECTIONS.map(s => ({
-          to: `/admin/${s.value}`, label: s.label, icon: s.icon, active: pathname.startsWith('/admin') && adminTab === s.value,
-        })) }] : []),
+        ...(isAdmin(me) ? [{ heading: 'Manage', items: ADMIN_SECTIONS
+          .filter(s => s.value !== 'leave-entry' || !isManualRota(me, duty))
+          .map(s => ({ to: `/admin/${s.value}`, label: s.label, icon: s.icon, active: pathname.startsWith('/admin') && adminTab === s.value })) }] : []),
         { items: [{ to: '/help', label: 'Help', icon: IconBook }] },
       ]
 
@@ -126,7 +124,7 @@ export function Layout() {
             </Link>
           </Group>
           <Group gap={4} wrap="nowrap">
-            {!allHospitals && <Box visibleFrom={SIDE_BELOW}><DutySwitcher /></Box>}
+            {!allHospitals && followsSwitcher(pathname) && <Box visibleFrom={SIDE_BELOW}><DutySwitcher /></Box>}
             {master && <Box visibleFrom={SIDE_BELOW}><FacilitySwitcher /></Box>}
             <FeedbackButton onClick={() => setFeedback(true)} />
             <NotificationBell />
@@ -142,7 +140,7 @@ export function Layout() {
                   <Menu.Label>
                     <Text size="sm" fw={600} c="var(--ink)">{me?.personName ?? me?.email}</Text>
                     <Text size="xs" c="dimmed">{me?.email}</Text>
-                    <Text size="xs" c="dimmed">{me?.role}</Text>
+                    <Text size="xs" c="dimmed">{whoAmI}</Text>
                   </Menu.Label>
                   {etap && <Menu.Item leftSection={<IconId size={16} />} component={Link} to="/profile">My ETAP profile</Menu.Item>}
                   <Menu.Item leftSection={<IconKey size={16} />} component={Link} to="/account/password">Change password</Menu.Item>
@@ -159,7 +157,6 @@ export function Layout() {
         <ScrollArea style={{ flex: 1 }} type="auto">
           <div className="side-list">
             {master && <Box hiddenFrom={SIDE_BELOW} pb="xs"><FacilitySwitcher w="100%" /></Box>}
-            {!allHospitals && <Box hiddenFrom={SIDE_BELOW} pb="xs"><DutySwitcher w="100%" /></Box>}
             {groups.map((g, i) => (
               <div key={g.heading ?? i} className="side-group">
                 {g.heading && <Text className="side-heading">{g.heading}</Text>}
@@ -173,8 +170,8 @@ export function Layout() {
                 <IconUserCircle size={28} stroke={1.5} color="var(--text-3)" style={{ flexShrink: 0 }} />
                 <div style={{ minWidth: 0 }}>
                   <Text size="sm" fw={600} truncate>{me?.personName ?? me?.email}</Text>
-                  <Text size="xs" c="dimmed" truncate>{me?.personName ? me.email : me?.role}</Text>
-                  {me?.personName && <Text size="xs" c="dimmed" truncate>{me.role}</Text>}
+                  <Text size="xs" c="dimmed" truncate>{me?.personName ? me.email : whoAmI}</Text>
+                  {me?.personName && <Text size="xs" c="dimmed" truncate>{whoAmI}</Text>}
                 </div>
               </Group>
               {phoneLink('Send feedback', IconMessage2, { onClick: () => { close(); setFeedback(true) } })}

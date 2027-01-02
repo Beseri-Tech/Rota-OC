@@ -73,15 +73,18 @@ public static class AdminEndpoints
         {
             var person = await db.People.FindAsync([id], ct);
             if (person is null) return Results.NotFound();
-            // Blocking self-demotion/disable also guarantees at least one enabled admin remains.
-            if (id == http.User.AccountId() && (!req.Enabled || req.Role != person.Role || req.Status == OfficerStatus.Left))
-                return Results.Problem("You can't disable yourself, change your own role or mark yourself as left.",
+            // Only a supervisor or master can change a supervisor, and nobody can demote or disable themself: so a hospital
+            // never loses its last supervisor unless a master does it.
+            if (id == http.User.AccountId() && (!req.Enabled || req.Role != person.Role || (req.IsOnRota && req.Status == OfficerStatus.Left)))
+                return Results.Problem("You can't disable yourself, change your own access or mark yourself as left.",
                     statusCode: StatusCodes.Status409Conflict);
+            if (!http.User.CanManage(person)) return MoreAccess(person);
             if (await ValidateAsync(db, http, req, id, ct) is { } problem) return problem;
 
             var before = await Audit.PersonAsync(db, person, ct);
             var oldDuties = person.VisibleDuties;
-            bool rightsChanged = person.Role != req.Role || person.Enabled != req.Enabled;
+            bool rightsChanged = person.Role != req.Role || person.Enabled != req.Enabled || person.OnRota != req.IsOnRota ||
+                (person.OnRota && person.Duty != req.Duty);
             Apply(person, req, http.User.DutyMask() is null);
             rightsChanged |= person.VisibleDuties != oldDuties;
             if (rightsChanged) person.SecurityStamp = Guid.NewGuid().ToString("N");   // new rights apply at their next request
@@ -127,8 +130,9 @@ public static class AdminEndpoints
             if (old is null) return Results.NotFound();
             if (id == http.User.AccountId())
                 return Results.Problem("You can't transfer yourself. Ask another admin.", statusCode: StatusCodes.Status409Conflict);
+            if (!http.User.CanManage(old)) return MoreAccess(old);
             if (!old.OnRota)
-                return Results.Problem("Only officers and admins on the rota can be transferred. Ask a master to move a supervisor.",
+                return Results.Problem("Only people on a rota can be transferred. Give them a position first, or ask a master.",
                     statusCode: StatusCodes.Status409Conflict);
             // Someone already marked as left (e.g. PINDAH before transfers existed) can still take their sign-in along.
             if (old.Status == OfficerStatus.Left && old.Email is null)
@@ -144,7 +148,8 @@ public static class AdminEndpoints
 
             var moved = new Person
             {
-                Name = old.Name, FacilityId = target.Id, Role = AccountRole.Officer,   // admin rights don't travel: the new hospital grants them
+                Name = old.Name, FacilityId = target.Id, Role = AccountRole.Officer,   // access doesn't travel: the new hospital grants it
+                Duty = old.Duty, Department = old.Department,
                 Email = old.Email, PasswordHash = old.PasswordHash, Enabled = old.Enabled,
                 MustChangePassword = old.MustChangePassword, TempPasswordExpiresAt = old.TempPasswordExpiresAt,
                 LastLoginAt = old.LastLoginAt, Phone = old.Phone,
@@ -180,6 +185,7 @@ public static class AdminEndpoints
             if (person is null) return Results.NotFound();
             if (id == http.User.AccountId())
                 return Results.Problem("You can't remove yourself.", statusCode: StatusCodes.Status409Conflict);
+            if (!http.User.CanManage(person)) return MoreAccess(person);
             if (await db.Assignments.AnyAsync(a => a.PersonId == id, ct) || await db.Cases.AnyAsync(c => c.PersonId == id, ct))
                 return Results.Problem("This person has shifts in a rota or recorded cases. Mark them as Left instead so their history is kept.",
                     statusCode: StatusCodes.Status409Conflict);
@@ -200,21 +206,26 @@ public static class AdminEndpoints
                 p.Clinic?.District?.State?.Name, p.Phone, p.SortOrder, p.ExtraShift, p.PreferWeekendHoliday, p.WeekendWeight,
                 p.Email, p.Role, p.MustChangePassword, p.Enabled && p.Email != null && p.PasswordHash != null,
                 BlockedDays.FromMask(p.BlockedWeekdays), p.BlockedReason, p.Enabled, p.PasswordHash != null, p.LastLoginAt,
-                p.Duty, p.Department, Mapping.DutyList(p.ManagesDuties)))
+                p.Duty, p.Department, Mapping.DutyList(p.ManagesDuties), p.OnRota))
             .ToList();
     }
 
-    /// <param name="allDuties">The admin runs every duty, so they can give someone other duties to run.</param>
+    /// <summary>Refusal when an admin reaches for someone with more access than them; see <see cref="Session.CanManage"/>.</summary>
+    internal static IResult MoreAccess(Person p) =>
+        Results.Problem($"{p.Name} has more access than you. Ask a supervisor.", statusCode: StatusCodes.Status403Forbidden);
+
+    /// <param name="allDuties">A supervisor or master: only they decide which rotas an admin runs.</param>
     private static void Apply(Person p, UpsertPersonRequest req, bool allDuties)
     {
         p.Name = Regex.Replace(req.Name.Trim(), @"\s+", " ");
-        p.Duty = req.Duty;
-        p.Department = req.Duty is Duty.Second or Duty.Specialist ? req.Department : null;
-        if (allDuties) p.ManagesDuties = req.Role is AccountRole.Admin or AccountRole.Supervisor ? Mapping.DutyMask(req.ManagesDuties) : 0;
+        p.OnRota = req.IsOnRota;
+        if (p.OnRota) p.Duty = req.Duty;
+        p.Department = p.OnRota && req.Duty is Duty.Second or Duty.Specialist ? req.Department : null;
+        if (allDuties) p.ManagesDuties = req.Role == AccountRole.Admin ? Mapping.DutyMask(req.ManagesDuties) : 0;
         p.Email = AuthEndpoints.NormalizeEmail(req.Email) is { Length: > 0 } email ? email : null;   // none: on the rota without a sign-in
         p.Role = req.Role;
         p.Enabled = req.Enabled;
-        // Rota status is for people on the rota; supervisors leave by being switched off.
+        // Rota status is for people on a rota; the others leave by being switched off.
         if (!p.OnRota) req = req with { Status = OfficerStatus.OnCall, StatusReason = null, ExcludedUntil = null };
         p.Status = req.Status;
         p.StatusReason = req.Status == OfficerStatus.OnCall ? null : Clean(req.StatusReason);
@@ -243,7 +254,7 @@ public static class AdminEndpoints
             errors["code"] = [$"Code {req.Code.Trim()} is already used."];
 
         if (!Enum.IsDefined(req.Status)) errors["status"] = ["Unknown status."];
-        else if (req.Role is AccountRole.Officer or AccountRole.Admin && req.Status != OfficerStatus.OnCall && Clean(req.StatusReason) is null)
+        else if (req.IsOnRota && req.Status != OfficerStatus.OnCall && Clean(req.StatusReason) is null)
             errors["statusReason"] = ["Give a reason (e.g. CUTI BERSALIN, PINDAH)."];
         if (Clean(req.StatusReason)?.Length > 200) errors["statusReason"] = ["Reason is too long (max 200)."];
         if (Clean(req.Phone)?.Length > 32) errors["phone"] = ["Phone number is too long."];
@@ -254,26 +265,30 @@ public static class AdminEndpoints
 
         // Duties: one rota each; second callers and specialists belong to OMFS or PAEDS.
         if (!Enum.IsDefined(req.Duty)) errors["duty"] = ["Unknown duty."];
-        else if (req.Duty is Duty.Second or Duty.Specialist && req.Department is null)
+        else if (req.IsOnRota && req.Duty is Duty.Second or Duty.Specialist && req.Department is null)
             errors["department"] = ["Choose OMFS or PAEDS."];
+        if (!req.IsOnRota && req.Role == AccountRole.Officer)
+            errors["onRota"] = ["Staff need a position. Someone not on call is an admin or a supervisor."];
         var mine = http.User.DutyMask();
         if (mine is { } m)
         {
-            // An admin who runs some duties only adds and edits people on those, and can't hand out more.
-            var current = id is { } pid ? await db.People.Where(p => p.Id == pid).Select(p => (Duty?)p.Duty).FirstOrDefaultAsync(ct) : null;
-            if (!m.HasFlag(req.Duty) || current is { } c && !m.HasFlag(c))
-                errors["duty"] = ["You can only add or change people on the rotas you run."];
-            if (req.Role == AccountRole.Supervisor)
-                errors["role"] = ["Only a supervisor who runs every rota, or a master, can add supervisors."];
+            // An admin only adds and edits people on the rotas they run, and never changes anyone's access.
+            var current = id is { } pid ? await db.People.Where(p => p.Id == pid).Select(p => new { p.Duty, p.OnRota, p.Role })
+                .FirstOrDefaultAsync(ct) : null;
+            if (req.IsOnRota && !m.HasFlag(req.Duty)) errors["duty"] = ["You can only add or change people on the rotas you run."];
+            if (req.Role != (current?.Role ?? AccountRole.Officer) || req.IsOnRota != (current?.OnRota ?? true))
+                errors["role"] = ["Only a supervisor or master can change what someone can manage, or take them off call."];
         }
+        else if (req.Role == AccountRole.Admin && !req.IsOnRota && Mapping.DutyMask(req.ManagesDuties) == 0)
+            errors["managesDuties"] = ["Choose the rotas this admin runs."];
 
         // People without a sign-in (e.g. DSAs during the trial): only on a rota other than the first callers'.
-        bool noLogin = string.IsNullOrWhiteSpace(req.Email) && req.Duty != Duty.Primary && req.Role == AccountRole.Officer;
+        bool noLogin = string.IsNullOrWhiteSpace(req.Email) && req.IsOnRota && req.Duty != Duty.Primary && req.Role == AccountRole.Officer;
         if (!noLogin && await AdminAccountEndpoints.EmailErrorAsync(db, AuthEndpoints.NormalizeEmail(req.Email), id, ct) is { } emailError)
             errors["email"] = [emailError];
         if (req.Role is not (AccountRole.Officer or AccountRole.Admin or AccountRole.Supervisor))
-            errors["role"] = ["Role is Officer, Admin or Supervisor (masters are added on All hospitals)."];
-        if (id is null && req.Role is AccountRole.Officer or AccountRole.Admin && req.Status == OfficerStatus.Left) errors["status"] = ["Someone new can't start as left."];
+            errors["role"] = ["Access is Staff, Admin or Supervisor (masters are added on All hospitals)."];
+        if (id is null && req.IsOnRota && req.Status == OfficerStatus.Left) errors["status"] = ["Someone new can't start as left."];
 
         return errors.Count > 0 ? Results.ValidationProblem(errors) : null;
     }

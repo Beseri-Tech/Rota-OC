@@ -43,8 +43,8 @@ export function useSwitchFacility() {
 }
 
 /**
- * The rota the pages work on (periods, leave, rota, tally). Officers are on one rota; admins pick among the rotas they run,
- * and the choice is kept on this device. Every page using it updates together.
+ * The rota being managed: the one picked in the switcher (kept on this device), among those the signed-in person runs. Staff
+ * only have their own. Pages about yourself (My leave, My on-call, ETAP) use me.duty instead, whatever is picked here.
  */
 export function useDuty(): { duty: Duty; duties: Duty[]; setDuty: (d: Duty) => void } {
   const me = useMe().data

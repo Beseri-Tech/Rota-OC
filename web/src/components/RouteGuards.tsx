@@ -9,8 +9,8 @@ const HomePage = lazy(() => import('../pages/HomePage').then(m => ({ default: m.
 // Who may open what:
 //   anyone            /, /login, /forgot-password, /reset-password (and unknown addresses go to /)
 //   signed in         everything else; signed out, you go to /login and come back after signing in
-//   officers only     their own leave, leave requests, on call, ETAP Claim and profile
-//   admins only       /leave (everyone's leave) and /admin
+//   on call only      their own leave, leave requests, on call, ETAP Claim and profile
+//   admins only       /admin
 // A signed-in account that may not open a page goes to /home, which picks its start page.
 
 /** Signed in with a real password, or off to sign in (remembering where they were going). */
@@ -29,7 +29,7 @@ export function AdminOnly() {
   return isAdmin(me.data) ? <Outlet /> : <Navigate to="/home" replace />
 }
 
-/** Officers on the rota: pages about their own leave and on call. */
+/** People on a rota, whatever their access: pages about their own leave and on call. */
 export function OfficerOnly() {
   const me = useMe()
   return me.data?.personId ? <Outlet /> : <Navigate to="/home" replace />
